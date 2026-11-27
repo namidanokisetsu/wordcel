@@ -237,6 +237,27 @@ class DictionaryPresentationTests(unittest.TestCase):
         self.assertIn("Written in reverse.", text)
         self.assertNotIn("From right to left.", text)
 
+    def test_hidden_wiktionary_grammar_leaves_no_empty_preamble(self):
+        grammar = {"tag": "details", "data": {"content": "details-entry-Grammar"},
+                   "content": [{"tag": "summary", "content": "Grammar"}, "Plural form"]}
+        preamble = {"tag": "div", "content": [{"tag": "div", "data": {"content": "preamble"},
+                                               "content": [grammar]}]}
+        senses = {"tag": "ol", "data": {"content": "glosses"},
+                  "content": [{"tag": "li", "content": "A beautiful person"}]}
+
+        def lookup(content):
+            definition = {"type": "structured-content", "content": content}
+            entry = Entry("noun", "güzel", "", "wty-tr-en", "tr", (definition,), ("n",))
+            return SearchResult("güzel", "tr", "en", (entry,))
+
+        for preview in (False, True):
+            with self.subTest(preview=preview):
+                options = dict(preview=preview, compact=False)
+                self.assertIn("Grammar", self.render(lookup([preamble, senses]), **options))
+                self.assertEqual(render_result(lookup([preamble, senses]), **options,
+                                               hidden_sections={"wty-tr-en": {"grammar"}}),
+                                 render_result(lookup([senses]), **options))
+
     def test_transitivity_details_follow_grammar_setting_without_becoming_pos_headings(self):
         for detail in ("vt", "vi", "transitive verb", "intransitive verb"):
             definition = {"type": "structured-content", "content": {"tag": "ol", "content": [

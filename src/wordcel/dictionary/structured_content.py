@@ -231,6 +231,8 @@ class StructuredContentConverter:
 
         # ── Render inner content first ────────────────────────────────────
         inner = self._node_to_html(content)
+        if tag in ('span', 'div') and not inner.strip():
+            return ''
 
         # ── No-op wrapper collapsing ──────────────────────────────────────
         # If a span or div carries no style and no data, it is a structural
