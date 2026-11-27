@@ -2182,6 +2182,7 @@ class QuickLookupWindow(QDialog):
         groups = self._presentation_groups()
         if self._translation_view or self._peek and not self.is_pinned:
             groups = {}
+        rows_changed = tuple(self._headword_rows) != tuple(groups)
         for key in list(self._headword_rows):
             if key not in groups:
                 row, _, _ = self._headword_rows.pop(key)
@@ -2214,6 +2215,8 @@ class QuickLookupWindow(QDialog):
         if self._headword_rows:
             self.anki_button.hide()
             self.audio_button.hide()
+        if rows_changed:
+            self.update_anki()
 
     def _headword_action(self, name, headword):
         variants = self._presentation_groups().get(headword, {})

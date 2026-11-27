@@ -56,7 +56,7 @@ class LookupAnki(QObject):
             saved = headword in saved_words or headword in existing
             if self._pending(headword, options):
                 state = "anki_checking", "Adding to Anki…", False
-            elif saved and options.duplicate_action == "prevent":
+            elif headword in saved_words or saved and options.duplicate_action == "prevent":
                 state = "anki_saved", "Show in Anki", ready
             elif saved:
                 state = "anki_duplicate", "Add another note", ready
@@ -128,7 +128,7 @@ class LookupAnki(QObject):
             return
         query = ""
         existing = self._existing_notes((window.revision, options, tuple(groups)))
-        if (options.duplicate_action == "prevent" and self._saved_revision == window.revision
+        if (self._saved_revision == window.revision
                 and headword in self._saved_notes and self._saved_notes[headword][1] == options):
             note_id, saved_options = self._saved_notes[headword]
             query = f"nid:{note_id}"

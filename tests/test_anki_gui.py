@@ -299,8 +299,9 @@ class AnkiGuiTests(unittest.TestCase):
     def test_existing_word_can_still_be_mined_when_duplicates_are_allowed(self):
         window = self.anki_window()
         self.settings.setValue("profiles/ja/anki/duplicate_action", "allow")
-        with patch("wordcel.anki.AnkiClient.existing_notes", return_value={"cat": (123,)}):
-            window.show_entries([Entry("1", "cat", "", "Words", "ja", ("cat",))], "cat")
+        entry = Entry("1", "cat", "", "Words", "ja", ("cat",))
+        with patch("wordcel.anki.AnkiClient.existing_notes", return_value={"cat": (123, 456)}):
+            window.show_entries([entry], "cat")
             window.pin.setChecked(True)
             self.app.processEvents()
             geometry = window.anki_button.geometry()
@@ -311,15 +312,39 @@ class AnkiGuiTests(unittest.TestCase):
         self.assertEqual(window.anki_button.size(), window.audio_button.size())
         self.assertEqual(window.anki_button.iconSize(), window.audio_button.iconSize())
         self.assertEqual(window.anki_button.geometry().center().y(), window.audio_button.geometry().center().y())
-        with patch("wordcel.gui.anki.AnkiClient") as client:
+        with patch("wordcel.gui.anki.AnkiClient") as client, \
+                patch("wordcel.anki.AnkiClient.existing_notes", return_value={"cat": (123, 456)}), \
+                patch("wordcel.anki.AnkiClient.call") as browse:
             client.return_value.add.return_value = 456
             window.anki_button.click()
             self.wait_until(lambda: window.lookup_anki._task is None)
+            self.wait_until(lambda: window.lookup_anki._check_task is None)
             client.return_value.add.assert_called_once()
-            self.assertEqual(window.anki_button.property("action_name"), "anki_duplicate")
+            self.assertEqual(window.anki_button.property("action_name"), "anki_saved")
+            self.assertEqual(window.anki_button.toolTip(), "Show in Anki")
             window.anki_button.click()
-            self.wait_until(lambda: window.lookup_anki._task is None)
-            self.assertEqual(client.return_value.add.call_count, 2)
+            self.wait_until(lambda: window.lookup_anki._browse_task is None)
+            browse.assert_called_once_with("guiBrowse", query="nid:456")
+            client.return_value.add.assert_called_once()
+
+            window.show_entries([entry], "cat")
+            self.wait_until(lambda: window.lookup_anki._check_task is None)
+            _, button, _ = window._headword_rows[("cat", "")]
+            self.assertEqual(button.property("action_name"), "anki_duplicate")
+            self.assertEqual(button.toolTip(), "Add another note")
+
+    def test_pinning_a_hover_result_keeps_its_duplicate_status(self):
+        window = self.anki_window()
+        self.settings.setValue("profiles/ja/anki/duplicate_action", "allow")
+        with patch("wordcel.anki.AnkiClient.existing_notes", return_value={"cat": (123,)}) as existing:
+            window.show_entries([Entry("1", "cat", "", "Words", "ja", ("cat",))], "cat", peek=True)
+            self.wait_until(lambda: window.lookup_anki._check_task is None)
+            self.assertEqual(window.anki_button.property("action_name"), "anki_duplicate")
+            window.pin.setChecked(True)
+            _, button, _ = window._headword_rows[("cat", "")]
+            self.assertEqual(button.property("action_name"), "anki_duplicate")
+            self.assertEqual(button.toolTip(), "Add another note")
+            existing.assert_called_once_with(("cat",))
 
     def test_different_words_can_be_queued_while_first_save_runs(self):
         window = self.anki_window()
