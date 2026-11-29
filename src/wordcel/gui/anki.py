@@ -407,7 +407,7 @@ class AnkiSettingsPanel(QWidget):
 
 
 def export_note(entries, sentence, selection, options, *, translation="", screenshot=None,
-                directory=None, audio_clip=None, kanji=(), encountered=""):
+                directory=None, audio_clip=None, kanji=(), encountered="", extra_media=None):
     """Prepare and save a captured lookup on an AnkiTask worker."""
     mark("anki_check_begin")
     client = AnkiClient(options)
@@ -430,7 +430,7 @@ def export_note(entries, sentence, selection, options, *, translation="", screen
     if "kanji-details" in mapped and entries[0].language == "ja":
         from wordcel.gui.kanji_panel import render_kanji_export
         values["kanji-details"] = render_kanji_export(kanji, entries[0].term)
-    media = {}
+    media = dict(extra_media or {})
     if screenshot is not None and "picture" in mapped:
         from io import BytesIO
         buffer = BytesIO()

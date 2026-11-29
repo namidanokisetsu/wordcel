@@ -28,7 +28,7 @@ FIELD_SOURCES = {
     "sentence": "Sentence", "source": "Dictionary", "frequency": "Frequency",
     "pitch": "Pitch accent", "language": "Language",
     "sentence_furigana": "Sentence furigana", "sentence_translation": "Sentence translation",
-    "picture": "Screenshot", "word_audio": "Word audio",
+    "picture": "Screenshot", "word_audio": "Word audio", "sentence_audio": "Sentence audio",
     "pitch_positions": "Pitch positions", "pitch_categories": "Pitch categories",
 }
 
