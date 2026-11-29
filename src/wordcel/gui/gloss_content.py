@@ -180,7 +180,8 @@ class _GlossConverter(StructuredContentConverter):
 
     def _details_to_html(self, node):
         from wordcel.dictionary.wiktionary_sections import section_kind
-        if section_kind(node) in self.hidden_sections:
+        section = section_kind(node)
+        if section in self.hidden_sections:
             return ""
         if self.compact:
             self.clipped = True
@@ -198,9 +199,12 @@ class _GlossConverter(StructuredContentConverter):
             body = self._node_to_html([child for child in children if child is not summary]) if opened else ""
         finally:
             self.expanded, self.remaining = expanded, remaining
+        muted = self.colors["muted"]
+        if body and section:
+            body = f'<div style="color:{muted}">{body}</div>'
         return (f'<div><a name="details-{key}"></a><a href="details:{key}" '
-                f'title="{"Collapse" if opened else "Expand"}"><small>'
-                f'{disclosure_html(opened, self.colors["muted"], round(config.font_size_definitions * .6))} '
+                f'title="{"Collapse" if opened else "Expand"}" style="color:{muted}"><small>'
+                f'{disclosure_html(opened, muted, round(config.font_size_definitions * .6))} '
                 f'{label}</small></a></div>{body}')
 
     def _ruby_to_html(self, content):
@@ -274,7 +278,7 @@ class _GlossConverter(StructuredContentConverter):
             if kind == "form-notation":
                 description = str(data.get("description", ""))
                 return (f'<a href="{TAG_PREFIX}{quote(description, safe="")}" '
-                        f'style="color:{config.color_foreground};text-decoration:none">'
+                        f'style="color:{self.colors["muted"]};text-decoration:none">'
                         f'{self._node_to_html(content)}</a>')
             if kind == "backlink" or semantic_kind == "formslabel":
                 return ""
@@ -299,11 +303,13 @@ class _GlossConverter(StructuredContentConverter):
                 finally:
                     self._sense_depth -= 1
                 label = {"synonyms": "Synonyms", "antonyms": "Antonyms"}.get(semantic_kind)
-                return (f'<p class="source"><small>{label}</small></p>' if label else "") + body
+                if label:
+                    body = f'<p class="source"><small>{label}</small></p>' + body
+                return f'<div style="color:{self.colors["muted"]}">{body}</div>' if body else ""
             if kind == "section-heading":
                 if self.compact:
                     return ""
-                return f'<p style="margin:6px 0 2px;font-weight:bold">{self._node_to_html(content)}</p>'
+                return f'<p class="source" style="margin:6px 0 2px">{self._node_to_html(content)}</p>'
             style = node.get("style", {})
             style = style if isinstance(style, dict) else {}
             heading_text = content[0] if isinstance(content, list) and len(content) == 1 else content
@@ -403,6 +409,8 @@ class _GlossConverter(StructuredContentConverter):
                                   padding="4px", color=config.color_foreground)
                 if tag == "th":
                     safe_style["backgroundColor"] = self.colors["hover"]
+            if turkdict_example or "example" in semantic_kind or semantic_kind in ("grammar", "etymology", "extrainfo"):
+                safe_style["color"] = self.colors["muted"]
             size = style.get("fontSize", "")
             if isinstance(size, str) and re.fullmatch(r"0?\.[7-9]em", size):
                 safe_style["fontSize"] = size
