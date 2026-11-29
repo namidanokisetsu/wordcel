@@ -158,7 +158,7 @@ def render_result(result, expanded=(), preview=False, overlay_actions=False, sho
                   preview_frequency=True, preview_pitch=True, preview_definitions=3,
                   pinned_frequency=True, pinned_pitch=True, grammar=None, separate_headwords=False,
                   headword_actions=0, hidden_sections=None, dictionary_labels=True, compact=None, groups=None,
-                  parts_of_speech=True, compact_sources=()):
+                  parts_of_speech=True, compact_sources=(), inline_unnamed_details=False):
     """Share lexical headings while preserving the configured dictionary order."""
     preview_definitions = max(0, min(50, preview_definitions))
     compact = preview if compact is None else preview and compact
@@ -283,6 +283,7 @@ def render_result(result, expanded=(), preview=False, overlay_actions=False, sho
                                         details_expanded=details_expanded, detail_prefix=f"{group_index}:{index}",
                                         definition_furigana=definition_furigana,
                                         grammar=grammar_tags, language=result.source, parts_of_speech=parts_of_speech,
+                                        inline_unnamed_details=inline_unnamed_details,
                                         definitions=tuple(definition for definitions in normalized for definition in definitions))
             definitions, sections = [], []
             visible_entries = () if hidden else zip(entry_tags, normalized)

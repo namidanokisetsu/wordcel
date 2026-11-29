@@ -164,6 +164,7 @@ class BrowserLookup:
                 details_expanded={key.removeprefix("details:") for key in details},
                 parts_of_speech=parts_of_speech_visible(self.settings, profile, preview),
                 hidden_sections=hidden_sections,
+                inline_unnamed_details=True,
                 compact_sources={entry.source for entry in result.entries if "tureng" in entry.source.casefold()},
             )
             entries = [{"term": term, "reading": reading} for term, reading in groups]
