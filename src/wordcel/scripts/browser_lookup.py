@@ -5,9 +5,10 @@ import json
 from pathlib import Path
 import re
 import sys
+from threading import Event, Thread
 from urllib.parse import unquote
 
-from PyQt6.QtCore import QSettings
+from PyQt6.QtCore import QEventLoop, QObject, QSettings, QTimer, pyqtSignal
 
 from wordcel.anki import AnkiClient, load_settings, media_value
 from wordcel.config.config import config
@@ -104,6 +105,7 @@ class BrowserLookup:
         self.settings = settings if settings is not None else QSettings("wordcel", "wordcel")
         warmup()
         self.engine = SearchEngine(directory)
+        self.audio = None
 
     def handle(self, request):
         self.settings.sync()
@@ -133,6 +135,12 @@ class BrowserLookup:
             groups.setdefault((entry.term, entry.reading), []).append(entry)
         if request["action"] == "mine":
             return self.mine(request, options, groups, word)
+        if request["action"] == "audio":
+            entries = groups.get((request.get("term"), request.get("reading", "")))
+            if not entries:
+                raise ValueError("Look up this word again before playing it.")
+            self.play_audio(entries[0], profile)
+            return {}
         if request["action"] != "lookup":
             raise ValueError("Unknown lookup action.")
 
@@ -221,9 +229,77 @@ class BrowserLookup:
                 path = Path(item["path"])
                 media[source] = media_value(path.read_bytes(), path.suffix[1:])
         options = replace(options, fields=fields, tags=tuple(dict.fromkeys((*options.tags, "shisuko-wordcel"))))
+        clip = self.audio.current_clip if self.audio else None
         note = export_note(entries, request["context"], request.get("selection", ""),
-                           options, encountered=word, extra_media=media)
-        return {"note": note}
+                           options, encountered=word, extra_media=media, audio_clip=clip)
+        return {"note": note, "sentence_audio": "sentence_audio" in media}
+
+    def play_audio(self, entry, profile):
+        from PyQt6.QtMultimedia import QMediaPlayer
+        from PyQt6.QtTextToSpeech import QTextToSpeech
+        from wordcel.gui.lookup_audio import LookupAudio
+        if self.audio is None:
+            self.audio = LookupAudio()
+        loop = QEventLoop()
+        poll = QTimer(loop)
+        timeout = QTimer(loop)
+        error = None
+
+        def complete(message=None):
+            nonlocal error
+            error = message
+            loop.quit()
+
+        def check_playback():
+            player, speech = self.audio.player, self.audio.speech
+            if (player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+                    or speech and speech.state() == QTextToSpeech.State.Speaking):
+                complete()
+
+        poll.timeout.connect(check_playback)
+        timeout.setSingleShot(True)
+        timeout.timeout.connect(lambda: complete("Pronunciation did not start."))
+        self.audio.failed.connect(complete)
+        try:
+            self.audio.play(entry, 0, self.settings, profile)
+            if error is None:
+                poll.start(25)
+                timeout.start(12000)
+                loop.exec()
+            if error:
+                self.audio.cancel()
+                raise ValueError(error)
+        finally:
+            self.audio.failed.disconnect(complete)
+
+
+class RequestPipe(QObject):
+    requested = pyqtSignal(str)
+    closed = pyqtSignal()
+
+    def __init__(self, lookup, output):
+        super().__init__()
+        self.lookup = lookup
+        self.output = output
+        self.responded = Event()
+        self.requested.connect(self.respond)
+
+    def read(self):
+        for line in sys.stdin:
+            self.responded.clear()
+            self.requested.emit(line)
+            self.responded.wait()
+        self.closed.emit()
+
+    def respond(self, line):
+        try:
+            response = {"ok": True, **self.lookup.handle(json.loads(line))}
+        except Exception as error:
+            response = {"ok": False, "error": str(error)[:240]}
+        try:
+            print(json.dumps(response, ensure_ascii=False), file=self.output, flush=True)
+        finally:
+            self.responded.set()
 
 
 def main():
@@ -232,16 +308,15 @@ def main():
     app = QApplication(["wordcel-browser-lookup", "-platform", "offscreen"])
     output, sys.stdout = sys.stdout, sys.stderr
     lookup = BrowserLookup()
+    pipe = RequestPipe(lookup, output)
+    pipe.closed.connect(app.quit)
+    Thread(target=pipe.read, name="browser-lookup-input", daemon=True).start()
     try:
-        for line in sys.stdin:
-            try:
-                response = {"ok": True, **lookup.handle(json.loads(line))}
-            except Exception as error:
-                response = {"ok": False, "error": str(error)[:240]}
-            print(json.dumps(response, ensure_ascii=False), file=output, flush=True)
+        app.exec()
     finally:
+        if lookup.audio:
+            lookup.audio.shutdown()
         lookup.engine.close()
-        app.quit()
 
 
 if __name__ == "__main__":
