@@ -3,7 +3,9 @@ from dataclasses import replace
 from html.parser import HTMLParser
 import json
 from pathlib import Path
+import re
 import sys
+from urllib.parse import unquote
 
 from PyQt6.QtCore import QSettings
 
@@ -11,8 +13,11 @@ from wordcel.anki import AnkiClient, load_settings, media_value
 from wordcel.config.config import config
 from wordcel.config.profiles import dictionary_preferences, profile_ids, profile_language
 from wordcel.dictionary.search import SearchEngine
+from wordcel.dictionary.wiktionary_sections import SECTIONS
 from wordcel.gui.gloss_content import _GlossConverter, normalize_definitions
+from wordcel.gui.lookup_render import render_result
 from wordcel.gui.profile_appearance import load_appearance
+from wordcel.gui.profile_preferences import parts_of_speech_visible
 from wordcel.language.turkish_analyzer import warmup
 
 
@@ -32,6 +37,66 @@ class GlossText(HTMLParser):
 
     def lines(self):
         return [" ".join(line.split()) for line in "".join(self.parts).splitlines() if line.strip()]
+
+
+class PopupDocument(HTMLParser):
+    """Turn Wordcel's rendered HTML into elements safe to build in a content script."""
+
+    tags = set("a b br div em h2 hr i li ol p small span strong sub sup table tbody td th thead tr u ul".split())
+    styles = set("background-color color font-size font-style font-weight margin margin-top margin-bottom "
+                 "padding border-width border-style border-color".split())
+    value = re.compile(r"(?:#[0-9a-fA-F]{6}|(?:-?\d+(?:\.\d+)?(?:px|em)? ?){1,4}|"
+                       r"bold|normal|italic|solid|none)")
+
+    def __init__(self, html):
+        super().__init__()
+        self.nodes = []
+        self.stack = [("", self.nodes)]
+        self.in_style = False
+        self.feed(html)
+        self.close()
+
+    def handle_starttag(self, tag, attributes):
+        if tag == "style":
+            self.in_style = True
+        if tag not in self.tags:
+            return
+        attrs = dict(attributes)
+        if tag == "a" and "href" not in attrs:
+            return
+        options = {}
+        if attrs.get("class") in {"source", "part-of-speech", "metadata"}:
+            options["class"] = attrs["class"]
+        styles = {}
+        for declaration in (attrs.get("style") or "").split(";"):
+            key, _, value = (part.strip() for part in declaration.partition(":"))
+            if key in self.styles and self.value.fullmatch(value):
+                styles[key] = value
+        if styles:
+            options["style"] = styles
+        if tag == "a":
+            href = attrs.get("href") or ""
+            if re.fullmatch(r"collapse:\d+:\d+|details:\d+:\d+:\d+|inflections:\d+", href):
+                options["action"] = href
+                options["open"] = attrs.get("title") == "Collapse"
+            elif href.startswith("frequency:"):
+                options["title"] = unquote(href.removeprefix("frequency:"))
+        children = []
+        self.stack[-1][1].append(["span" if tag == "a" else tag, options, children])
+        if tag not in {"br", "hr"}:
+            self.stack.append((tag, children))
+
+    def handle_endtag(self, tag):
+        if tag == "style":
+            self.in_style = False
+        for index in range(len(self.stack) - 1, 0, -1):
+            if self.stack[index][0] == tag:
+                del self.stack[index:]
+                break
+
+    def handle_data(self, data):
+        if not self.in_style:
+            self.stack[-1][1].append(data)
 
 
 class BrowserLookup:
@@ -72,7 +137,39 @@ class BrowserLookup:
             raise ValueError("Unknown lookup action.")
 
         load_appearance(self.settings, profile)
-        sense_limit = self.settings.value(f"profiles/{profile}/preview_definitions", 3, int)
+        prefix = f"profiles/{profile}/"
+        sense_limit = self.settings.value(prefix + "preview_definitions", 3, int)
+        view = request.get("view")
+        if view in ("peek", "pinned"):
+            preview = view == "peek"
+            mode = "preview" if preview else "pinned"
+            details = request.get("details", [])
+            if (not isinstance(details, list) or len(details) > 64
+                    or any(not isinstance(key, str) or not re.fullmatch(
+                        r"details:\d{1,3}:\d{1,3}:\d{1,5}|inflections:\d{1,3}", key) for key in details)):
+                raise ValueError("Invalid dictionary details.")
+            titles = {meta["resource_id"]: meta["title"] for _, meta, _ in self.engine.library.packs}
+            hidden_sections = {}
+            for section in SECTIONS:
+                for identity in self.settings.value(prefix + f"hidden_{section}_dictionaries", [], type=list):
+                    hidden_sections.setdefault(titles.get(identity, identity), set()).add(section)
+            html = render_result(
+                result, preview=preview, compact=preview, show_source=False,
+                dictionary_labels=self.settings.value(prefix + "dictionary_labels", True, bool),
+                grammar=self.settings.value(prefix + mode + "_grammar", not preview, bool),
+                preview_frequency=self.settings.value(prefix + "preview_frequency", True, bool),
+                pinned_frequency=self.settings.value(prefix + "pinned_frequency", True, bool),
+                combine_frequencies=self.settings.value(prefix + "combine_frequencies", True, bool),
+                preview_definitions=sense_limit or 3,
+                details_expanded={key.removeprefix("details:") for key in details},
+                parts_of_speech=parts_of_speech_visible(self.settings, profile, preview),
+                hidden_sections=hidden_sections,
+                compact_sources={entry.source for entry in result.entries if "tureng" in entry.source.casefold()},
+            )
+            entries = [{"term": term, "reading": reading} for term, reading in groups]
+            return dict(self.appearance(options), entries=entries, content=PopupDocument(html).nodes)
+
+        # Plain definition lists are still available to callers of the original protocol.
         entries = []
         for (term, reading), records in list(groups.items())[:6]:
             sources = {}
@@ -88,9 +185,12 @@ class BrowserLookup:
             definitions = [{"source": name, "lines": list(dict.fromkeys(glosses))[:12]}
                            for name, glosses in sources.items() if glosses]
             entries.append({"term": term, "reading": reading, "definitions": definitions})
+        return dict(self.appearance(options), entries=entries,
+                    message=result.message or ("No entry found." if not entries else ""))
+
+    @staticmethod
+    def appearance(options):
         return {
-            "entries": entries,
-            "message": result.message or ("No entry found." if not entries else ""),
             "anki": options.available,
             "appearance": {
                 "background": config.color_background, "text": config.color_foreground,

@@ -158,7 +158,7 @@ def render_result(result, expanded=(), preview=False, overlay_actions=False, sho
                   preview_frequency=True, preview_pitch=True, preview_definitions=3,
                   pinned_frequency=True, pinned_pitch=True, grammar=None, separate_headwords=False,
                   headword_actions=0, hidden_sections=None, dictionary_labels=True, compact=None, groups=None,
-                  parts_of_speech=True):
+                  parts_of_speech=True, compact_sources=()):
     """Share lexical headings while preserving the configured dictionary order."""
     preview_definitions = max(0, min(50, preview_definitions))
     compact = preview if compact is None else preview and compact
@@ -275,8 +275,10 @@ def render_result(result, expanded=(), preview=False, overlay_actions=False, sho
                 normalized = [definitions for _, definitions in prepared]
             from wordcel.dictionary.wiktionary_sections import is_wiktionary
             hidden_details = (hidden_sections or {}).get(source, ()) if is_wiktionary(source) else ()
+            compact_source = source in compact_sources
             converter = _GlossConverter(expanded=full, limit=None, hidden_sections=hidden_details,
-                                        preview=preview, compact=compact, preview_definitions=preview_definitions,
+                                        preview=preview or compact_source, compact=compact or compact_source,
+                                        preview_definitions=preview_definitions,
                                         generic_source=generic_source, term=term,
                                         details_expanded=details_expanded, detail_prefix=f"{group_index}:{index}",
                                         definition_furigana=definition_furigana,
