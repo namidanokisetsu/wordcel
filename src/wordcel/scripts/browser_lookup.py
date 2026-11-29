@@ -176,7 +176,7 @@ class BrowserLookup:
                 compact_sources={entry.source for entry in result.entries if "tureng" in entry.source.casefold()},
             )
             entries = [{"term": term, "reading": reading} for term, reading in groups]
-            return dict(self.appearance(options), entries=entries, content=PopupDocument(html).nodes)
+            return dict(self.popup_options(options, prefix), entries=entries, content=PopupDocument(html).nodes)
 
         # Plain definition lists are still available to callers of the original protocol.
         entries = []
@@ -194,13 +194,16 @@ class BrowserLookup:
             definitions = [{"source": name, "lines": list(dict.fromkeys(glosses))[:12]}
                            for name, glosses in sources.items() if glosses]
             entries.append({"term": term, "reading": reading, "definitions": definitions})
-        return dict(self.appearance(options), entries=entries,
+        return dict(self.popup_options(options, prefix), entries=entries,
                     message=result.message or ("No entry found." if not entries else ""))
 
-    @staticmethod
-    def appearance(options):
+    def popup_options(self, options, prefix):
         return {
             "anki": options.available,
+            "cursorExit": {
+                "enabled": self.settings.value(prefix + "close_on_cursor_leave", False, bool),
+                "margin": max(0, self.settings.value(prefix + "cursor_close_margin", 60, int)),
+            },
             "appearance": {
                 "background": config.color_background, "text": config.color_foreground,
                 "word": config.color_highlight_word, "muted": config.color_highlight_reading,
