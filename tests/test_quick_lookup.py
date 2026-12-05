@@ -4038,6 +4038,17 @@ class QuickLookupTests(unittest.TestCase):
         self.assertTrue(self.window.isVisible())
         self.window.settings_menu.hide()
 
+    def test_settings_reopen_inside_the_work_area_and_menu_offers_quit(self):
+        self.window.open_settings()
+        dialog = self.window._setup
+        area = dialog.screen().availableGeometry()
+        dialog.hide()
+        dialog.move(area.bottomRight() + QPoint(100, 100))
+        self.window.open_settings()
+        self.app.processEvents()
+        self.assertTrue(area.contains(dialog.frameGeometry()))
+        self.assertTrue(any(action.text() == "Quit Wordcel" for action in self.window.settings_menu.actions()))
+
     def test_closing_pinned_result_releases_scan_lock(self):
         self.window.show_entries((entry(),), "猫", peek=True)
         self.window.pin.setChecked(True)

@@ -131,14 +131,21 @@ def popup_entry_path_contains(geometry, anchor, point, *, vertical=True):
             and across + progress * (start - across) <= position <= across + progress * (end - across))
 
 
-def lookup_geometry(anchor, requested, expanded_size, area, preference="more_room", vertical=False, *, expand_down=False):
+def lookup_geometry(anchor, requested, expanded_size, area, preference="more_room", vertical=False, *,
+                    expand_down=False, source_bounds=None):
     from PyQt6.QtCore import QRect, QSize
 
     offset = POPUP_GAP
     sides = ("left", "right") if vertical else ("above", "below")
     position = anchor.x() if vertical else anchor.y()
     start, end = (area.left(), area.right() + 1) if vertical else (area.top(), area.bottom() + 1)
-    room = (max(0, position - offset - start), max(0, end - position - offset))
+    near, far = position, position
+    if source_bounds:
+        near, far = ((source_bounds.left(), source_bounds.right() + 1) if vertical
+                     else (source_bounds.top(), source_bounds.bottom() + 1))
+        if near <= start + offset and far >= end - offset:
+            near = far = position
+    room = (max(0, near - offset - start), max(0, end - far - offset))
     required = expanded_size.width() if vertical else expanded_size.height()
     side = int(room[1] >= room[0])
     if preference in sides and room[sides.index(preference)] >= required:
@@ -152,15 +159,15 @@ def lookup_geometry(anchor, requested, expanded_size, area, preference="more_roo
         reserved_height = min(max(height, expanded_size.height()), available_height)
     x, y = popup_position(anchor.x(), anchor.y(), QSize(width, reserved_height), area, "visual_novel_mode", vertical)
     if vertical:
-        x = position + offset if side else position - offset - width
+        x = far + offset if side else near - offset - width
     else:
-        y = position + offset if side else position - offset - reserved_height
+        y = far + offset if side else near - offset - reserved_height
     x = max(area.left(), min(x, area.right() + 1 - width))
     y = max(area.top(), min(y, area.bottom() + 1 - height))
     return QRect(x, y, width, height)
 
 
-def expanded_geometry(previous, requested, area, anchor=None, vertical=False, *, expand_down=False):
+def expanded_geometry(previous, requested, area, anchor=None, vertical=False, *, expand_down=False, source_bounds=None):
     from PyQt6.QtCore import QRect
     width, height = min(requested.width(), area.width()), min(requested.height(), area.height())
     x, y = previous.x(), previous.y()
@@ -175,7 +182,8 @@ def expanded_geometry(previous, requested, area, anchor=None, vertical=False, *,
                 height = min(height, area.bottom() + 1 - y)
         elif previous.bottom() < anchor.y():
             if expand_down:
-                height = min(height, max(previous.height(), anchor.y() - POPUP_GAP - y))
+                source_top = source_bounds.top() if source_bounds else anchor.y()
+                height = min(height, max(previous.height(), source_top - POPUP_GAP - y))
             else:
                 height = min(height, previous.bottom() + 1 - area.top())
                 y = previous.bottom() + 1 - height

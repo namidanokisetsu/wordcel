@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from PyQt6.QtCore import QLocale, QSettings
+from PyQt6.QtCore import QLocale, QPoint, QSettings, QSize
 from PyQt6.QtWidgets import QApplication
 from wordcel.gui.lookup_audio import LookupAudio
 from wordcel.dictionary.library import Entry
@@ -297,12 +297,14 @@ class SentenceAudioTests(unittest.TestCase):
         from types import SimpleNamespace
         from wordcel.gui.quick_lookup import QuickLookupWindow
         with tempfile.TemporaryDirectory() as folder, patch("wordcel.gui.quick_lookup.QMenu") as menu_type:
+            menu_type.return_value.sizeHint.return_value = QSize(150, 100)
             settings = QSettings(str(Path(folder) / "settings.ini"), QSettings.Format.IniFormat)
             settings.setValue("profiles/tr/audio_priority", ["db:Turkish recordings", "online"])
             settings.setValue("profiles/tr/audio_database", "turkish.db")
             window = SimpleNamespace(_result=SimpleNamespace(entries=[SimpleNamespace(language="en")]),
                                      revision=1, _presentation_groups=lambda: {},
-                                     preferred_foreign="tr", settings=settings, audio_button=Mock(),
+                                     preferred_foreign="tr", settings=settings,
+                                     audio_button=Mock(mapToGlobal=Mock(return_value=QPoint())),
                                      audio=None, play_audio=Mock(), open_audio_settings=Mock())
             QuickLookupWindow.audio_source_menu(window, None)
             labels = [call.args[0] for call in menu_type.return_value.addAction.call_args_list]

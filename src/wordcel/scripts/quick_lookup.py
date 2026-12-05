@@ -272,7 +272,7 @@ def main(argv=None):
             action.triggered.connect(lambda _, code=code: window.set_mode(code))
     profiles.aboutToShow.connect(populate_profiles)
     menu.addSeparator()
-    menu.addAction("Settings", window.open_settings)
+    menu.addAction("Settings", lambda: QTimer.singleShot(0, window.open_settings))
     menu.addSeparator()
     menu.addAction("Quit", app.quit)
     if sys.platform == "darwin":

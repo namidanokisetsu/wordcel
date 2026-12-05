@@ -7,7 +7,7 @@ import re
 import math
 import sys
 
-from PyQt6.QtCore import QEvent, QPoint, QSettings, QSignalBlocker, QSize, Qt, QTimer, QUrl, pyqtSignal
+from PyQt6.QtCore import QEvent, QPoint, QRect, QSettings, QSignalBlocker, QSize, Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QCursor, QFontMetricsF, QImage, QKeyEvent, QKeySequence, QShortcut, QTextCursor, QTextDocument, QTextFormat, QTextListFormat
 from PyQt6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel,
@@ -341,6 +341,7 @@ class QuickLookupWindow(QDialog):
         self._auto_fit_size = None
         self._preview_viewport_height = 0
         self._lookup_anchor = None
+        self._lookup_source_bounds = None
         self._lookup_vertical = False
         self._lookup_expand_down = False
         self._lookup_entry_pending = False
@@ -384,9 +385,10 @@ class QuickLookupWindow(QDialog):
         self.copy_button.clicked.connect(self.copy_sentence)
         self.settings_button = self._action("settings", "Settings")
         self.settings_menu = QMenu(self.settings_button)
-        self.settings_menu.addAction("Settings", self.open_settings)
-        self.settings_button.setMenu(self.settings_menu)
-        self.settings_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.settings_menu.addAction("Settings", lambda: QTimer.singleShot(0, self.open_settings))
+        self.settings_menu.addSeparator()
+        self.settings_menu.addAction("Quit Wordcel", lambda: QTimer.singleShot(0, QApplication.quit))
+        self.settings_button.clicked.connect(self.open_settings_menu)
         self.settings_button.setParent(self)
         self.settings_button.hide()
         close = self._action("close", "Close")
@@ -1628,7 +1630,7 @@ class QuickLookupWindow(QDialog):
             else:
                 self.setMinimumHeight(minimum_height)
                 self.resize(self.width(), height)
-        if self.isVisible() and self._needs_place:
+        if self._needs_place:
             self._place()
             self._needs_place = False
         self._auto_fit_size = self.size()
@@ -2024,8 +2026,9 @@ class QuickLookupWindow(QDialog):
                 self._lookup_expand_down = self.settings.value(prefix + "popup_expansion") == "down"
                 geometry = lookup_geometry(point, QSize(self._normal_size.width(), self.height()), self._normal_size, area,
                                            self.settings.value(prefix + key, "more_room"), self._lookup_vertical,
-                                           expand_down=self._lookup_expand_down)
-                if self._lookup_expand_down and geometry.bottom() < point.y():
+                                           expand_down=self._lookup_expand_down,
+                                           source_bounds=self._lookup_source_bounds)
+                if self._lookup_source_bounds is not None or self._lookup_expand_down and geometry.bottom() < point.y():
                     self._lookup_entry_pending = True
                 self.setMinimumSize(min(340, geometry.width()), min(self.minimumHeight(), geometry.height()))
                 self.setGeometry(geometry)
@@ -2055,24 +2058,27 @@ class QuickLookupWindow(QDialog):
         self.search.setVisible(not self._peek)
 
     def _resize_expanded(self, requested=None, *, minimum_height=190):
+        from wordcel.gui.window_placement import fit_in_area
+
         requested = requested or self._normal_size
         previous = self.geometry()
         screen = QApplication.screenAt(previous.center()) or QApplication.primaryScreen()
         if screen is None:
             self.resize(requested)
             return
-        geometry = expanded_geometry(previous, requested, screen.availableGeometry(),
+        area = screen.availableGeometry()
+        geometry = expanded_geometry(previous, requested, area,
                                      self._lookup_anchor if self._peek else None,
-                                     self._peek and self._lookup_vertical, expand_down=self._lookup_expand_down)
+                                     self._peek and self._lookup_vertical, expand_down=self._lookup_expand_down,
+                                     source_bounds=self._lookup_source_bounds if self._peek else None)
+        if not self._peek and not self._manual_at_cursor:
+            if sys.platform == "darwin":
+                geometry.moveTop(previous.top())
+            else:
+                geometry.moveBottom(previous.bottom())
+            geometry = fit_in_area(geometry, area)
         self.setMinimumSize(min(340, geometry.width()), min(minimum_height, geometry.height()))
         self.setGeometry(geometry)
-        if not self._peek and not self._manual_at_cursor:
-            rect = self.geometry()
-            if sys.platform == "darwin":
-                rect.moveTop(previous.top())
-            else:
-                rect.moveBottom(previous.bottom())
-            self.setGeometry(rect)
 
     def _place_actions(self):
         if self._shutting_down:
@@ -2242,7 +2248,8 @@ class QuickLookupWindow(QDialog):
                 action.setEnabled(ready)
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         menu.setToolTipsVisible(name == "anki")
-        menu.popup(button.mapToGlobal(button.rect().bottomLeft()))
+        from wordcel.gui.window_placement import popup_menu
+        popup_menu(menu, QRect(button.mapToGlobal(QPoint()), button.size()))
         return menu
 
     def _headword_clearance(self):
@@ -2445,9 +2452,10 @@ class QuickLookupWindow(QDialog):
             credit.setToolTip(clip.attribution)
             menu.setToolTipsVisible(True)
         menu.addSeparator()
-        menu.addAction("Audio settings…", self.open_audio_settings)
+        menu.addAction("Audio settings…", lambda: QTimer.singleShot(0, self.open_audio_settings))
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        menu.popup(button.mapToGlobal(point))
+        from wordcel.gui.window_placement import popup_menu
+        popup_menu(menu, QRect(button.mapToGlobal(point), QSize(1, 1)))
         return menu
 
     def open_audio_settings(self):
@@ -2505,10 +2513,15 @@ class QuickLookupWindow(QDialog):
         self.audio.play_text(text, language, self.revision, self.settings, profile=self.active_profile)
 
     def show_entries(self, entries, text="", source="ja", peek=False, kanji=(), analyses=(), suggestions=(), message="",
-                     vertical=False):
+                     vertical=False, source_bounds=None):
         if peek and self.is_pinned:
             return False
         previous_vertical = self._lookup_vertical
+        previous_bounds = self._lookup_source_bounds
+        self._lookup_source_bounds = None
+        if (peek and source_bounds is not None and not source_bounds.isEmpty()
+                and self.settings.value(f"profiles/{self.active_profile}/avoid_source_text", False, bool)):
+            self._lookup_source_bounds = source_bounds
         self._lookup_vertical = bool(vertical and peek and self.settings.value(
             f"profiles/{self.active_profile}/vertical_popup_sides", True, bool))
         entries = tuple(entries or ())
@@ -2517,7 +2530,7 @@ class QuickLookupWindow(QDialog):
                 and self._result.analyses == tuple(analyses) and self._result.suggestions == tuple(suggestions)
                 and self._result.message == message
                 and self._result.kanji == tuple(kanji) and self.isVisible()):
-            if self._lookup_vertical != previous_vertical:
+            if self._lookup_vertical != previous_vertical or self._lookup_source_bounds != previous_bounds:
                 self._lookup_anchor = QCursor.pos()
                 self._place()
             if self._autoplayed is not None and audio_autoplay_mode(self.settings, self.active_profile) == "lookup":
@@ -2548,7 +2561,8 @@ class QuickLookupWindow(QDialog):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, bool(peek))
         if peek and self.compact_preview():
             self._needs_place = True
-            self.fit_timer.start(0)
+            self.fit_timer.stop()
+            self._fit_preview()
         elif not self.is_pinned:
             self._place()
         self.show()
@@ -3008,18 +3022,20 @@ class QuickLookupWindow(QDialog):
         self.hide()
         event.ignore()
 
+    def open_settings_menu(self):
+        from wordcel.gui.window_placement import popup_menu
+        popup_menu(self.settings_menu, QRect(self.settings_button.mapToGlobal(QPoint()), self.settings_button.size()))
+
     def open_settings(self):
         from wordcel.gui.dictionary_manager import SetupDialog
-        if self._setup is None:
+        from wordcel.gui.window_placement import present_dialog
+        first_open = self._setup is None
+        if first_open:
             self._setup = SetupDialog(self.directory, self.settings, self.apply_shortcut, self)
             self._setup.dictionaries_changed.connect(self.refresh_library)
         if not self._setup.isVisible():
             self._setup.sync_profile(self.active_profile)
-        self._setup.showNormal()
-        self._setup.raise_()
-        from wordcel.utils.window_focus import activate_application
-        activate_application()
-        self._setup.activateWindow()
+        present_dialog(self._setup, first_open=first_open)
 
     def record_encounter(self, *, restored=False):
         if self._result is None:

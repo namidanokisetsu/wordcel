@@ -259,8 +259,11 @@ def focus_pinned_popup(window, focus_widget=None):
 
 
 def focus_search(window):
-    from PyQt6.QtWidgets import QApplication
-    activate_application()
-    _focus_native_window(window)
+    focus_dialog(window)
     window.search.setFocus()
     window.search.selectAll()
+
+
+def focus_dialog(window):
+    activate_application()
+    _focus_native_window(window)

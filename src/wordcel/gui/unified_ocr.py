@@ -5,7 +5,7 @@ import threading
 from queue import SimpleQueue
 from time import monotonic
 
-from PyQt6.QtCore import QEvent, QObject, QPoint, QRect, Qt, QTimer, QSignalBlocker, pyqtSignal
+from PyQt6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, Qt, QTimer, QSignalBlocker, pyqtSignal
 from PyQt6.QtGui import QCursor, QImage
 from PyQt6.QtWidgets import QApplication, QTextEdit
 
@@ -1468,6 +1468,13 @@ class UnifiedOCR(QObject):
             return
         if hit.is_vertical:
             extras["vertical"] = True
+        if frame is not None and hit.source_box is not None:
+            box = hit.source_box
+            x, y, width, height = frame.request.crop
+            bounds = QRectF(x + (box.center_x - box.width / 2) * width,
+                            y + (box.center_y - box.height / 2) * height,
+                            box.width * width, box.height * height)
+            extras["source_bounds"] = bounds.toAlignedRect().intersected(QRect(*frame.request.crop))
         if self.window.show_entries(result.entries, text=result.text, source=result.source,
                                     peek=True, kanji=result.kanji, **extras):
             mark("hit_delivery", frame.request.revision if frame is not None else generation,

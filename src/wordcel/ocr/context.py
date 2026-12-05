@@ -1,8 +1,9 @@
 """Keep recognized context and lookup offsets together through the OCR pipeline."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 import unicodedata
 from wordcel.language.profiles import get_profile
+from wordcel.ocr.interface import BoundingBox
 
 
 @dataclass(frozen=True)
@@ -13,6 +14,7 @@ class ContextHit:
     end: int
     language: str = "ja"
     is_vertical: bool = False
+    source_box: BoundingBox | None = field(default=None, compare=False)
 
     @property
     def sentence(self):
@@ -83,7 +85,7 @@ def hit_paragraphs(paragraphs, point, language="ja"):
                 start += word.text.find(query)
                 end = start + len(query)
             if query:
-                hit = ContextHit(query, paragraph.full_text, start, end, language, paragraph.is_vertical)
+                hit = ContextHit(query, paragraph.full_text, start, end, language, paragraph.is_vertical, paragraph.box)
                 if not unspaced:
                     return hit
                 # Native glyph boxes can overlap, especially with preposed vowels.
@@ -197,7 +199,7 @@ def paddle_paragraphs(results, width, height, language="tr"):
 
 def fragment_paragraphs(lines, width, height, language="tr"):
     """Normalize local OCR word/symbol fragments with complete source offsets."""
-    from .interface import BoundingBox, Paragraph, Word
+    from .interface import Paragraph, Word
     if width <= 0 or height <= 0:
         raise ValueError("OCR image dimensions must be positive.")
 

@@ -272,7 +272,7 @@ PROFILE_PAGE_KEYS = {
                    "preview_frequency", "preview_pitch", "preview_grammar", "preview_definitions", "parts_of_speech",
                    "preview_parts_of_speech", "pinned_parts_of_speech",
                    "pinned_frequency", "pinned_pitch", "pinned_grammar", "dictionary_labels", "pinned_sentence", "snap_scrolling",
-                   "close_on_cursor_leave", "cursor_close_margin", "vertical_popup_sides", "horizontal_popup_position",
+                   "close_on_cursor_leave", "cursor_close_margin", "avoid_source_text", "vertical_popup_sides", "horizontal_popup_position",
                    "vertical_popup_position", "popup_expansion", "translation_side_by_side"),
     "Audio": ("audio_volume", "audio_autoplay_mode", "audio_priority"),
     "Translation": ("target", "translation_source", "translation_target"),

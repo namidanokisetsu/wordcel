@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtCore import QSettings
+from PyQt6.QtCore import QPoint, QSettings, QSize
 from PyQt6.QtWidgets import QApplication
 
 from wordcel.audio.sources import source_order
@@ -311,11 +311,13 @@ class YomitanSettingsTests(unittest.TestCase):
     def test_custom_source_menu_enabled_without_database(self):
         from wordcel.gui.quick_lookup import QuickLookupWindow
         with tempfile.TemporaryDirectory() as folder, patch("wordcel.gui.quick_lookup.QMenu") as menu:
+            menu.return_value.sizeHint.return_value = QSize(150, 100)
             settings = QSettings(str(Path(folder) / "settings.ini"), QSettings.Format.IniFormat)
             settings.setValue("profiles/tr/audio_priority", [descriptor()])
             window = SimpleNamespace(_result=SimpleNamespace(entries=[SimpleNamespace(language="tr")]),
                                      revision=1, _presentation_groups=lambda: {},
-                                     preferred_foreign="tr", settings=settings, audio_button=Mock(),
+                                     preferred_foreign="tr", settings=settings,
+                                     audio_button=Mock(mapToGlobal=Mock(return_value=QPoint())),
                                      audio=None, play_audio=Mock(), open_audio_settings=Mock())
             QuickLookupWindow.audio_source_menu(window, None)
             menu.return_value.addAction.return_value.setEnabled.assert_called_once_with(True)

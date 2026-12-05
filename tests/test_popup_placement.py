@@ -1,9 +1,42 @@
 import unittest
 from PyQt6.QtCore import QPoint, QRect, QSize
 from wordcel.gui.popup_style import expanded_geometry, lookup_geometry, popup_entry_path_contains, popup_position
+from wordcel.gui.window_placement import fit_in_area, menu_geometry
 
 
 class PopupPlacementTests(unittest.TestCase):
+    def test_tall_source_block_is_clear_during_preview_and_expansion(self):
+        area = QRect(-1280, -160, 1280, 900)
+        text = QRect(-990, 275, 650, 200)
+        anchor = QPoint(-625, 370)
+        expanded = QSize(480, 340)
+        preview = lookup_geometry(anchor, QSize(480, 100), expanded, area, expand_down=True,
+                                  source_bounds=text)
+        result = expanded_geometry(preview, QSize(480, 500), area, anchor, expand_down=True,
+                                   source_bounds=text)
+        self.assertTrue(area.contains(result))
+        self.assertFalse(preview.intersects(text))
+        self.assertFalse(result.intersects(text))
+        self.assertEqual(preview.topLeft(), result.topLeft())
+        self.assertTrue(popup_entry_path_contains(preview, anchor, anchor - QPoint(0, 100), vertical=False))
+
+    def test_vertical_block_keeps_the_adjacent_columns_visible(self):
+        area = QRect(0, 0, 1200, 900)
+        text = QRect(445, 200, 210, 510)
+        preview = lookup_geometry(text.center(), QSize(440, 130), QSize(480, 340), area,
+                                  "right", vertical=True, source_bounds=text)
+        self.assertFalse(preview.intersects(text))
+        self.assertGreater(preview.left(), text.right())
+
+    def test_menu_flips_above_the_control_and_clamps_to_the_work_area(self):
+        area = QRect(-1440, 100, 1440, 880)
+        anchor = QRect(-40, 912, 36, 34)
+        menu = menu_geometry(anchor, QSize(240, 190), area)
+        self.assertTrue(area.contains(menu))
+        self.assertEqual(menu.bottom() + 1, anchor.top())
+        self.assertEqual(menu.right(), area.right())
+        self.assertTrue(area.contains(fit_in_area(QRect(-1450, 80, 1750, 970), area)))
+
     def test_vertical_text_uses_available_side_and_clamps_height(self):
         for area in (QRect(0, 0, 1920, 1040), QRect(-1920, -200, 1920, 1040)):
             size = QSize(480, 340)
