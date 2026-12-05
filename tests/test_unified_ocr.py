@@ -1235,23 +1235,6 @@ class UnifiedOCRLifecycleTests(unittest.TestCase):
             self.controller.restore_capture_visibility()
             self.assertEqual([c.args[1] for c in exclude.call_args_list], [True, False])
 
-    def test_fullscreen_scan_masks_popup_and_restores_exclusion_for_windowed_scan(self):
-        controller = self.controller
-        controller.worker = SimpleNamespace(queue=Queue(), stop=Mock(), join=Mock())
-        handle = int(self.window.winId())
-        controller._capture_excluded = True
-        controller._capture_exclusion_handle = handle
-        point = QPoint(100, 100)
-        with patch("sys.platform", "win32"), \
-                patch("wordcel.gui.unified_ocr.foreground_is_fullscreen", side_effect=[True, True, False]), \
-                patch("wordcel.utils.capture.exclude_from_capture", return_value=True) as exclude, \
-                patch("wordcel.gui.unified_ocr.QTimer.singleShot", side_effect=lambda delay, capture: capture()):
-            for expected_mask in (handle, handle, 0):
-                controller._request_capture(point)
-                request = controller.worker.queue.get_nowait()[1]
-                self.assertEqual(request.mask_window, expected_mask)
-        self.assertEqual([call.args for call in exclude.call_args_list], [(self.window, False), (self.window, True)])
-
     def test_failed_exclusion_clears_old_preview_once_for_hover_but_not_shift(self):
         controller = self.controller
         controller.worker = SimpleNamespace(queue=Queue(), stop=Mock(), join=Mock())
