@@ -200,6 +200,7 @@ class ScanWorkerTests(unittest.TestCase):
             ("tam olarak ne", .2, "tam olarak", 0, 10),
             ("tam olarak böyle", .2, "tam olarak böyle", 0, 16),
             ("tam\n  olarak ne", .2, "tam olarak", 0, 12),
+            ("tam\n  olarak ne", .7, "tam olarak", 0, 12),
             ("tam, olarak ne", .2, "tam", 0, 3),
             ("tam olarak ne", .7, "olarak", 4, 10),
         )
@@ -216,22 +217,24 @@ class ScanWorkerTests(unittest.TestCase):
             worker = HitWorker(sink, library)
             worker.queue = Queue()
             frame = SimpleNamespace(language="tr", request=SimpleNamespace(revision=1))
+            anchors = []
             for generation, (text, x, _, _, _) in enumerate(cases, 1):
                 words = [Word("tam", " ", BoundingBox(.2, .5, .3, .3)),
                          Word("olarak", " ", BoundingBox(.7, .5, .3, .3))]
                 paragraph = Paragraph(text, words, BoundingBox(.5, .5, 1, .5), False)
                 hit = hit_paragraphs([paragraph], (x, .5), "tr")
+                anchors.append(hit.anchor)
                 worker.queue.put((generation, frame, hit, False))
             worker.queue.put(None)
             worker.run()
-        for outcome, (text, _, term, start, end) in zip(sink.emit.call_args_list, cases, strict=True):
+        for outcome, (text, _, term, start, end), anchor in zip(sink.emit.call_args_list, cases, anchors, strict=True):
             with self.subTest(text=text, term=term):
                 _, result, (_, hit), error = outcome.args
                 self.assertEqual(error, "")
                 self.assertEqual(result.text, term)
                 self.assertEqual([entry.term for entry in result.entries], [term])
                 self.assertEqual(hit.sentence, (text, start, end))
-                self.assertEqual(hit.query, text[start:].split()[0].rstrip(","))
+                self.assertEqual(hit.anchor, anchor)
 
     def make_worker(self, jobs):
         sink = SimpleNamespace(emit=Mock())

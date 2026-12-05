@@ -1097,7 +1097,7 @@ class QuickLookupWindow(QDialog):
         self.debounce.stop()
         if not text:
             return
-        exact_only = translate is None and not selected and lookup_span is None and is_sentence(text)
+        exact_only = translate is None and not selected and lookup_span is None and not saved_encounter and is_sentence(text)
         if translate is None:
             translate = False
         self._invalidate()

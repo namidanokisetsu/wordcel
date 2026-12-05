@@ -1,9 +1,10 @@
 """Keep recognized context and lookup offsets together through the OCR pipeline."""
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import math
 import unicodedata
 from wordcel.language.profiles import get_profile
-from wordcel.ocr.interface import BoundingBox
+from wordcel.ocr.interface import BoundingBox, Paragraph, Word
+from wordcel.ocr.providers.postprocessing import _merge_bounding_boxes
 
 
 @dataclass(frozen=True)
@@ -15,19 +16,24 @@ class ContextHit:
     language: str = "ja"
     is_vertical: bool = False
     source_box: BoundingBox | None = field(default=None, compare=False)
+    pointed_start: int | None = field(default=None, compare=False)
+
+    @property
+    def anchor(self):
+        return (self.text, self.start if self.pointed_start is None else self.pointed_start, self.query)
 
     @property
     def sentence(self):
         return sentence_at(self.text, self.start, self.end, self.language)
 
-    def phrase_prefixes(self, max_length):
-        """Return dictionary queries with their original end offsets, longest first."""
+    def phrase_spans(self, max_length):
+        """Return source spans containing the pointer, longest first."""
         remaining = max_length - (self.end - self.start)
         if remaining <= 1:
             return ()
         # Keep lookahead for a word or internal joiner that straddles the limit.
         following = self.text[self.end:self.end + remaining + 2]
-        candidates = []
+        ends = []
         previous = 0
         profile = get_profile(self.language)
         for start, end in profile.word_spans(following):
@@ -36,9 +42,27 @@ class ContextHit:
                 break
             source_end = self.end + end
             if not profile.number_continues_after(following[start:end], self.text, source_end):
-                candidates.append((" ".join(self.text[self.start:source_end].split()), source_end))
+                ends.append(source_end)
             previous = end
-        return tuple(reversed(candidates))
+
+        starts = [self.start]
+        left_limit = max(0, self.end - max_length)
+        if "\n" in self.text[left_limit:self.start + max_length]:
+            lookbehind = max(0, left_limit - 2)
+            previous = self.start
+            for start, end in reversed(profile.word_spans(self.text[lookbehind:self.start])):
+                start, end = lookbehind + start, lookbehind + end
+                separator = self.text[end:previous]
+                if start < left_limit or not separator.isspace() or separator.count("\n") > 1:
+                    break
+                starts.append(start)
+                previous = start
+        if not profile.number_continues_after(self.query, self.text, self.end):
+            ends.insert(0, self.end)
+        candidates = ((start, end) for start in starts for end in ends
+                      if (start, end) != (self.start, self.end) and end - start <= max_length
+                      and (start == self.start or "\n" in self.text[start:end]))
+        return tuple(sorted(candidates, key=lambda span: span[0] - span[1]))
 
 
 def sentence_at(text, start, end=None, language="ja"):
@@ -66,19 +90,23 @@ def _in_character_gap(box, neighbour, point, vertical):
             <= min(a[2] + a[3] / 2, b[2] + b[3] / 2))
 
 
+def _positioned_words(paragraph):
+    offset = 0
+    for index, word in enumerate(paragraph.words):
+        start = word.source_start if word.source_start is not None else paragraph.full_text.find(word.text, offset)
+        if start < offset or not paragraph.full_text.startswith(word.text, start):
+            continue
+        offset = start + len(word.text)
+        yield index, word, start
+
+
 def hit_paragraphs(paragraphs, point, language="ja"):
     """Use source offsets (including spaces), with interpolation for OCR word boxes."""
     x, y = point
     unspaced = get_profile(language).word_mode == "unspaced"
     for paragraph in paragraphs or ():
-        offset = 0
         nearest = None
-        for index, word in enumerate(paragraph.words):
-            # OCR engines can normalize spaces; align against their actual full text.
-            start = word.source_start if word.source_start is not None else paragraph.full_text.find(word.text, offset)
-            if start < offset or not paragraph.full_text.startswith(word.text, start):
-                continue
-            offset = start + len(word.text)
+        for index, word, start in _positioned_words(paragraph):
             box = word.box
             if not box or not word.text:
                 continue
@@ -179,9 +207,8 @@ def _bounds(boxes):
             max(box[2] for box in boxes), max(box[3] for box in boxes))
 
 
-def _paddle_groups(lines, language="tr"):
+def _line_groups(lines, language, *, centered=False):
     """Join close, aligned wrapped lines without crossing columns or large gaps."""
-    lines = [(text, words, _bounds([word[3] for word in words])) for text, words in lines]
     groups = []
     for line in sorted(lines, key=lambda row: (row[2][1], row[2][0])):
         left, top, right, bottom = line[2]
@@ -192,17 +219,55 @@ def _paddle_groups(lines, language="tr"):
             height, prior_height = bottom - top, pbottom - ptop
             overlap = min(right, pright) - max(left, pleft)
             alignment = abs(right - pright) if language == "ar" else abs(left - pleft)
+            alignment_limit = max(2 * height, 0.25 * max(right - left, pright - pleft))
+            if centered:
+                alignment = min(alignment, abs((left + right) - (pleft + pright)) / 2)
+                alignment_limit = min(height, prior_height)
             if (0.65 <= height / prior_height <= 1.55
                     and top - ptop >= 0.6 * min(height, prior_height)
                     and -0.2 * min(height, prior_height) <= top - pbottom <= 1.1 * max(height, prior_height)
                     and overlap >= 0.5 * min(right - left, pright - pleft)
-                    and alignment <= max(2 * height, 0.25 * max(right - left, pright - pleft))):
+                    and alignment <= alignment_limit):
                 candidates.append((abs(top - pbottom) + alignment, group))
         if candidates:
             min(candidates, key=lambda pair: pair[0])[1].append(line)
         else:
             groups.append([line])
     return groups
+
+
+def join_wrapped_lines(paragraphs, image_size, language):
+    """Combine neighboring single-line OCR blocks for spaced-script hover lookup."""
+    if not paragraphs or get_profile(language).word_mode != "spaced":
+        return paragraphs
+    width, height = image_size
+    lines = []
+    for index, paragraph in enumerate(paragraphs):
+        box = paragraph.box
+        if (paragraph.is_vertical or not box or not box.width or not box.height
+                or not paragraph.full_text.strip() or "\n" in paragraph.full_text):
+            continue
+        bounds = ((box.center_x - box.width / 2) * width, (box.center_y - box.height / 2) * height,
+                  (box.center_x + box.width / 2) * width, (box.center_y + box.height / 2) * height)
+        lines.append((paragraph.full_text, index, bounds))
+
+    blocks = list(paragraphs)
+    for group in _line_groups(lines, language, centered=True):
+        if len(group) < 2:
+            continue
+        pieces, words, boxes = [], [], []
+        offset = 0
+        first = min(index for _, index, _ in group)
+        for text, index, _ in group:
+            paragraph = paragraphs[index]
+            pieces.append(text)
+            words.extend(replace(word, source_start=offset + start)
+                         for _, word, start in _positioned_words(paragraph))
+            boxes.append(paragraph.box)
+            offset += len(text) + 1
+            blocks[index] = None
+        blocks[first] = Paragraph("\n".join(pieces), words, _merge_bounding_boxes(boxes), False)
+    return [block for block in blocks if block is not None]
 
 
 def paddle_paragraphs(results, width, height, language="tr"):
@@ -219,7 +284,6 @@ def paddle_paragraphs(results, width, height, language="tr"):
 
 def fragment_paragraphs(lines, width, height, language="tr"):
     """Normalize local OCR word/symbol fragments with complete source offsets."""
-    from .interface import Paragraph, Word
     if width <= 0 or height <= 0:
         raise ValueError("OCR image dimensions must be positive.")
 
@@ -229,7 +293,9 @@ def fragment_paragraphs(lines, width, height, language="tr"):
                            (right - left) / width, (bottom - top) / height)
 
     paragraphs = []
-    for group in _paddle_groups(fragment_lines(lines, language), language):
+    lines = [(text, words, _bounds([word[3] for word in words]))
+             for text, words in fragment_lines(lines, language)]
+    for group in _line_groups(lines, language):
         items = []
         line_offset = 0
         for text, words, _ in group:

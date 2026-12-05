@@ -10,7 +10,7 @@ from PyQt6.QtGui import QCursor, QImage
 from PyQt6.QtWidgets import QApplication, QTextEdit
 
 from wordcel.config.config import config
-from wordcel.ocr.context import hit_paragraphs, paddle_paragraphs
+from wordcel.ocr.context import hit_paragraphs, join_wrapped_lines, paddle_paragraphs
 from wordcel.ocr.scan_cache import ScanCache
 from wordcel.ocr.frames import RecognizedFrame
 from wordcel.utils.lastest_queue import LatestValueQueue
@@ -36,10 +36,14 @@ def _lookup_hit(engine, hit, language, morphology):
     if get_profile(language).word_mode == "unspaced":
         options["max_lookup_length"] = config.max_lookup_length
     else:
-        for phrase, end in hit.phrase_prefixes(config.max_lookup_length):
-            result = engine.search(phrase, exact_only=True, **options)
+        for start, end in hit.phrase_spans(config.max_lookup_length):
+            surface = hit.text[start:end]
+            if language == "tr" and morphology:
+                result = engine.search(surface, phrase=True, morphology=True, context=(hit.text, start, end), **options)
+            else:
+                result = engine.search(" ".join(surface.split()), exact_only=True, **options)
             if result.entries:
-                return result, replace(hit, end=end)
+                return result, replace(hit, start=start, end=end, pointed_start=hit.start)
     if morphology:
         options.update(morphology=True, context=(hit.text, hit.start, hit.end))
     result = engine.search(hit.query, **options)
@@ -257,7 +261,8 @@ class ScanWorker(threading.Thread):
                             scanner = providers[model_key]
                             if isinstance(scanner, PaddleScan):
                                 scanner = lambda image, shared=scanner, code=language: shared.scan(image, code)
-                            scanners[provider_key] = scanner
+                            scanners[provider_key] = lambda image, scan=scanner, code=language: join_wrapped_lines(
+                                scan(image), image.size, code)
                         scanner = scanners[provider_key]
                         paragraphs = cache.scan(image, scanner)
                         mark("ocr_done", generation)
@@ -1415,7 +1420,7 @@ class UnifiedOCR(QObject):
             self._hit_key = None
             self._hide_preview()
             return
-        key = (self.frame.identity, hit.text, hit.start, hit.query, self.morphology)
+        key = (self.frame.identity, hit.anchor, self.morphology)
         if key == self._hit_key and now - self._last_dictionary_at < 2:
             mark("duplicate_hit", self.frame.request.revision)
             return
@@ -1460,8 +1465,7 @@ class UnifiedOCR(QObject):
             point = QCursor.pos()
             current = hit_paragraphs(frame.paragraphs, frame.point(point.x(), point.y()), frame.language)
             if (not self._valid_frame(frame, point, monotonic()) or self.frame is None or
-                    frame.identity != self.frame.identity or current is None or
-                    (current.text, current.start, current.query) != (hit.text, hit.start, hit.query)):
+                    frame.identity != self.frame.identity or current is None or current.anchor != hit.anchor):
                 mark("discard", frame.request.revision, reason="lexical_hit_changed")
                 return
         if error:

@@ -111,7 +111,7 @@ class SearchEngine:
 
     def search(self, text, source="auto", foreign="ja", translate=False, target=None, pair=None, translation_settings=None,
                morphology=False, context=None, translation_progress=None, translation_state=None, cancelled=None, request_id=0,
-               exact_only=False, max_lookup_length=25, romaji=False, analysis_progress=None):
+               exact_only=False, max_lookup_length=25, romaji=False, analysis_progress=None, phrase=False):
         if cancelled is not None and cancelled.is_set():
             raise RuntimeError("Translation cancelled.")
         self.refresh_if_changed()
@@ -123,21 +123,22 @@ class SearchEngine:
         foreign = language_code(foreign)
         if isinstance(self.translator, LocalTranslator):
             self.translator.settings_override = translation_settings
+        query = " ".join(text.split()) if phrase or (context is not None and "\n" in text) else text
         translator_key = getattr(self.translator, "cache_key", lambda: None)() if translate else None
         requested_target = language_code(target) if target else None
         pair = tuple(language_code(code) for code in pair) if pair else None
-        cache_key = (self.library.revision, text, source, foreign, translate, translator_key, requested_target, pair,
-                     morphology, context if morphology else None, exact_only, max_lookup_length, romaji)
+        cache_key = (self.library.revision, text, query, source, foreign, translate, translator_key, requested_target, pair,
+                     morphology, context if morphology else None, exact_only, max_lookup_length, romaji, phrase)
         if cache_key in self.cache:
             self.cache.move_to_end(cache_key)
             return self.cache[cache_key]
         automatic_source = source == "auto"
         exact_entries = ()
-        if exact_only and not translate:
+        if (exact_only or phrase) and not translate:
             # Phrase headwords establish their language even without separate word entries.
             candidates = dict.fromkeys((foreign, *(pair or ("en",)))) if automatic_source else (source,)
             for language in candidates:
-                exact_entries = self.library.lookup(text, language, tolerant=False,
+                exact_entries = self.library.lookup(query, language, tolerant=False,
                                                    target_language=foreign if language != foreign else None)
                 if exact_entries:
                     source = language
@@ -159,14 +160,20 @@ class SearchEngine:
         self._analyses = ()
         matched_length = 0
         if text and not translate:
-            if exact_only:
+            if exact_only or phrase:
                 entries = exact_entries
+                if phrase and not exact_only and not entries and morphology and source == "tr":
+                    try:
+                        entries = self._turkish_phrase(text, context)
+                    except (ImportError, OSError, RuntimeError) as error:
+                        import logging
+                        logging.getLogger(__name__).debug("Turkish phrase analysis unavailable: %s", error)
                 matched_length = len(text) if entries else 0
             elif (source == "en" and foreign != "en") or pair and source == pair[1]:
                 dictionary_language = foreign if pair else target
-                entries = self.library.lookup(text, source, target_language=dictionary_language)
+                entries = self.library.lookup(query, source, target_language=dictionary_language)
                 if not entries:
-                    entries = self.library.reverse(text, dictionary_language,
+                    entries = self.library.reverse(query, dictionary_language,
                                                    exact_gloss=dictionary_language == "tr")
                 if entries:
                     matched_length = len(text)
@@ -183,7 +190,7 @@ class SearchEngine:
                     matched_length = self._matched_length
                 else:
                     from wordcel.language.profiles import get_profile
-                    entries = self.library.lookup(text, source)
+                    entries = self.library.lookup(query, source)
                     if not entries and source == "fa":
                         entries = self._persian_lookup(text)
                     if not entries and source == "ar":
@@ -324,15 +331,39 @@ class SearchEngine:
                 entries.setdefault(entry.id, replace(entry, route="lemma", inflection=("lemma",)))
         return tuple(entries.values())
 
-    def _turkish_lookup(self, text, context):
-        from wordcel.language.turkish_analyzer import TurkishAnalyzer, grammar_labels
+    def _turkish_readings(self, original, start, end):
+        from wordcel.language.turkish_analyzer import TurkishAnalyzer
         if self._turkish_analyzer is None:
             self._turkish_analyzer = TurkishAnalyzer()
+        return self._turkish_analyzer.candidates(original, start, end)
+
+    def _turkish_phrase(self, text, context):
+        from wordcel.language.turkish_analyzer import grammar_labels
+        original, start, end = context or (text, 0, len(text))
+        parts = text.rsplit(maxsplit=1)
+        if len(parts) != 2 or original[start:end] != text or not self.library._active("tr"):
+            return ()
+        prefix, word = parts
+        prefix = " ".join(prefix.split())
+        for reading in self._turkish_readings(original, end - len(word), end):
+            if reading.pos1 != "VERB":
+                continue
+            entries = self.library.lookup(f"{prefix} {reading.lemma}", "tr", tolerant=False)
+            if entries:
+                labels = grammar_labels((reading,))
+                return tuple(replace(entry, route="morphology", morphology=(reading,),
+                                     inflection=(*labels, *entry.inflection)) for entry in entries)
+        return ()
+
+    def _turkish_lookup(self, text, context):
+        from wordcel.language.turkish_analyzer import grammar_labels
         original, start, end = context or (text, 0, len(text))
         if original[start:end] != text:
             return ()
+        if len(text.split()) > 1:
+            return self._turkish_phrase(text, context)
         entries, candidates = {}, {}
-        self._analyses = self._turkish_analyzer.candidates(original, start, end)
+        self._analyses = self._turkish_readings(original, start, end)
         for reading in self._analyses:
             if reading.pos1 != "X":
                 candidates.setdefault(reading.lemma, []).append(reading)

@@ -1,6 +1,6 @@
 import unittest
 
-from wordcel.ocr.context import ContextHit, hit_paragraphs, sentence_at, paddle_paragraphs, paddle_lines
+from wordcel.ocr.context import ContextHit, hit_paragraphs, join_wrapped_lines, sentence_at, paddle_paragraphs, paddle_lines
 from wordcel.ocr.interface import BoundingBox, Paragraph, Word
 
 
@@ -38,12 +38,36 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(sentence, 'Bu araç 3.5 metre uzun!')
         self.assertEqual(sentence[first:last], 'araç')
 
-    def test_phrase_prefixes_do_not_split_a_turkish_number(self):
+    def test_phrase_spans_do_not_split_a_turkish_number(self):
         full_number = ContextHit("yüzde", "yüzde on iki arttı", 0, 5, "tr")
-        self.assertEqual(full_number.phrase_prefixes(12), (("yüzde on iki", 12),))
-        self.assertEqual(full_number.phrase_prefixes(8), ())
+        self.assertEqual(full_number.phrase_spans(12), ((0, 12),))
+        self.assertEqual(full_number.phrase_spans(8), ())
         whole_phrase = ContextHit("yüzde", "yüzde on arttı", 0, 5, "tr")
-        self.assertEqual(whole_phrase.phrase_prefixes(8), (("yüzde on", 8),))
+        self.assertEqual(whole_phrase.phrase_spans(8), ((0, 8),))
+        wrapped = ContextHit("on", "yüzde\non iki", 6, 8, "tr")
+        self.assertNotIn((0, 8), wrapped.phrase_spans(25))
+
+    def test_grouped_line_geometry_supports_phrase_lookup_from_either_line(self):
+        def line(text, x, y, width):
+            box = BoundingBox(x, y, width, .05)
+            return Paragraph(text, [Word(text, "", box, 0)], box, False)
+
+        top = line("tam", .37, .30, .20)
+        bottom = line("olarak", .37, .37, .36)
+        other_column = line("başka", .86, .37, .18)
+        far_below = line("yine", .37, .60, .12)
+        paragraphs = join_wrapped_lines([top, other_column, bottom, far_below], (800, 400), "tr")
+        self.assertEqual([p.full_text for p in paragraphs], ["tam\nolarak", "başka", "yine"])
+        for token, point in (("tam", (.37, .30)), ("olarak", (.37, .37))):
+            hit = hit_paragraphs(paragraphs, point, "tr")
+            self.assertEqual(hit.query, token)
+            self.assertEqual(hit.phrase_spans(25), ((0, 10),))
+        self.assertEqual(ContextHit("olarak", "tam.\nolarak", 5, 11, "tr").phrase_spans(25), ())
+        longer = "rahat bir nefes\naldım"
+        for token in ("nefes", "aldım"):
+            offset = longer.index(token)
+            hit = ContextHit(token, longer, offset, offset + len(token), "tr")
+            self.assertEqual(hit.phrase_spans(25)[0], (0, len(longer)))
 
     def test_truncated_visible_text_is_preserved(self):
         text = 'çünkü oğlum bugün'

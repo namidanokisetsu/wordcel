@@ -114,6 +114,8 @@ class TurkishLookupTests(unittest.TestCase):
         rows = [(word, [word]) for word in ['pervane', 'divane', 'kırk', 'kırklar', 'mestanelik', 'Sıtkı', 'sıdk', 'gelmek']]
         rows += [('kırk', [['kırkmak', ['imperative']]]), ('kırkmak', ['shear'])]
         rows += [('çevirmek', ['turn']), ('çevir', [['çevirmek', ['imperative']]])]
+        rows += [('dalga geçmek', ['make fun of']), ('kafaya takmak', ['dwell on']),
+                 ('rahat bir nefes', ['fresh air']), ('rahat bir nefes almak', ['breathe a sigh of relief'])]
         with zipfile.ZipFile(archive, 'w') as bundle:
             bundle.writestr('index.json', json.dumps(dict(title='fixture', format=3, sourceLanguage='tr')))
             bundle.writestr('term_bank_1.json', json.dumps([[word, '', '', '', 0, definitions, -1, ''] for word, definitions in rows]))
@@ -132,6 +134,38 @@ class TurkishLookupTests(unittest.TestCase):
 
     def search(self, text, **kwargs):
         return self.engine.search(text, source='tr', morphology=True, **kwargs)
+
+    def test_phrase_analysis_changes_only_the_final_verb(self):
+        text = 'Bunu kafaya\ntakma lütfen.'
+        start, end = text.index('kafaya'), text.index(' lütfen')
+        reading = TrAnalysis('takmak', 'VERB')
+        self.analyzer.candidates.return_value = (TrAnalysis('takma', 'NOUN'), reading)
+        result = self.search(text[start:end], phrase=True, context=(text, start, end))
+        self.analyzer.candidates.assert_called_once_with(text, text.index('takma'), end)
+        self.assertEqual(result.text, 'kafaya\ntakma')
+        self.assertEqual([(entry.term, entry.morphology) for entry in result.entries], [('kafaya takmak', (reading,))])
+        self.assertEqual(self.search(result.text, context=(text, start, end)).entries, result.entries)
+
+    def test_longer_inflected_phrase_beats_shorter_exact_phrase_at_hover(self):
+        from wordcel.gui.unified_ocr import _lookup_hit
+        from wordcel.ocr.context import ContextHit
+
+        self.analyzer.candidates.return_value = (TrAnalysis('almak', 'VERB'),)
+        text = 'Rahat bir nefes aldım.'
+        hit = ContextHit('Rahat', text, 0, 5, 'tr')
+        result, matched = _lookup_hit(self.engine, hit, 'tr', True)
+        self.assertEqual([entry.term for entry in result.entries], ['rahat bir nefes almak'])
+        self.assertEqual(matched.sentence, (text, 0, len(text) - 1))
+        self.analyzer.candidates.assert_called_once_with(text, text.index('aldım'), len(text) - 1)
+
+    def test_exact_phrase_matches_before_analysis_and_missing_phrases_stay_empty(self):
+        exact = self.search('dalga\ngeçmek', phrase=True, foreign='tr')
+        self.assertEqual([entry.term for entry in exact.entries], ['dalga geçmek'])
+        restored = self.engine.search(exact.text, source='tr', foreign='tr', context=(exact.text, 0, len(exact.text)))
+        self.assertEqual(restored.entries, exact.entries)
+        self.analyzer.candidates.assert_not_called()
+        self.analyzer.candidates.return_value = (TrAnalysis('geçmek', 'VERB'),)
+        self.assertEqual(self.search('nehir geçti', phrase=True).entries, ())
 
     def test_dictionary_supported_alternatives_keep_analyzer_order(self):
         self.analyzer.candidates.return_value = (TrAnalysis('kırklar', 'NOUN'), TrAnalysis('kırk', 'NUM'))

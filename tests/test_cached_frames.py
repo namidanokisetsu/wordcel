@@ -175,7 +175,7 @@ class CachedFrameTests(unittest.TestCase):
         book = Entry("book", "kitap", "", "Fixture", "tr", ("book",))
         engine = Mock()
         engine.search.side_effect = lambda text, **options: SearchResult(
-            text, "tr", "en", () if options.get("exact_only") else (book,))
+            text, "tr", "en", () if options.get("exact_only") or options.get("phrase") else (book,))
         with patch("wordcel.dictionary.search.SearchEngine", return_value=engine), \
                 patch("wordcel.gui.unified_ocr.QCursor.pos", return_value=QPoint(80, 100)), \
                 patch.object(QApplication, "activeWindow", return_value=None), \
