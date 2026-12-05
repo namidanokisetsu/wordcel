@@ -6,6 +6,7 @@ PANE_PADDING = 4
 FRAME_PADDING = 6
 DIVIDER_WIDTH = 2
 POPUP_GAP = 15
+TEXT_BLOCK_GAP = 8
 
 
 def surface_colors(background, foreground):
@@ -131,20 +132,24 @@ def popup_entry_path_contains(geometry, anchor, point, *, vertical=True):
             and across + progress * (start - across) <= position <= across + progress * (end - across))
 
 
+def _lookup_edges(anchor, area, vertical, source_bounds):
+    position = anchor.x() if vertical else anchor.y()
+    if source_bounds:
+        start, end = (area.left(), area.right() + 1) if vertical else (area.top(), area.bottom() + 1)
+        near, far = ((source_bounds.left(), source_bounds.right() + 1) if vertical
+                     else (source_bounds.top(), source_bounds.bottom() + 1))
+        if near > start + TEXT_BLOCK_GAP or far < end - TEXT_BLOCK_GAP:
+            return near, far, TEXT_BLOCK_GAP
+    return position, position, POPUP_GAP
+
+
 def lookup_geometry(anchor, requested, expanded_size, area, preference="more_room", vertical=False, *,
                     expand_down=False, source_bounds=None):
     from PyQt6.QtCore import QRect, QSize
 
-    offset = POPUP_GAP
     sides = ("left", "right") if vertical else ("above", "below")
-    position = anchor.x() if vertical else anchor.y()
     start, end = (area.left(), area.right() + 1) if vertical else (area.top(), area.bottom() + 1)
-    near, far = position, position
-    if source_bounds:
-        near, far = ((source_bounds.left(), source_bounds.right() + 1) if vertical
-                     else (source_bounds.top(), source_bounds.bottom() + 1))
-        if near <= start + offset and far >= end - offset:
-            near = far = position
+    near, far, offset = _lookup_edges(anchor, area, vertical, source_bounds)
     room = (max(0, near - offset - start), max(0, end - far - offset))
     required = expanded_size.width() if vertical else expanded_size.height()
     side = int(room[1] >= room[0])
@@ -182,8 +187,8 @@ def expanded_geometry(previous, requested, area, anchor=None, vertical=False, *,
                 height = min(height, area.bottom() + 1 - y)
         elif previous.bottom() < anchor.y():
             if expand_down:
-                source_top = source_bounds.top() if source_bounds else anchor.y()
-                height = min(height, max(previous.height(), source_top - POPUP_GAP - y))
+                source_top, _, offset = _lookup_edges(anchor, area, vertical, source_bounds)
+                height = min(height, max(previous.height(), source_top - offset - y))
             else:
                 height = min(height, previous.bottom() + 1 - area.top())
                 y = previous.bottom() + 1 - height

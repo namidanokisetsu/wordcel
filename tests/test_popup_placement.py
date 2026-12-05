@@ -18,6 +18,7 @@ class PopupPlacementTests(unittest.TestCase):
         self.assertFalse(preview.intersects(text))
         self.assertFalse(result.intersects(text))
         self.assertEqual(preview.topLeft(), result.topLeft())
+        self.assertEqual(text.top() - result.bottom() - 1, 8)
         self.assertTrue(popup_entry_path_contains(preview, anchor, anchor - QPoint(0, 100), vertical=False))
 
     def test_vertical_block_keeps_the_adjacent_columns_visible(self):
@@ -26,7 +27,18 @@ class PopupPlacementTests(unittest.TestCase):
         preview = lookup_geometry(text.center(), QSize(440, 130), QSize(480, 340), area,
                                   "right", vertical=True, source_bounds=text)
         self.assertFalse(preview.intersects(text))
-        self.assertGreater(preview.left(), text.right())
+        self.assertEqual(preview.left() - text.right() - 1, 8)
+
+    def test_text_edge_gap_below_and_cursor_fallback(self):
+        area = QRect(0, 0, 1200, 900)
+        size = QSize(440, 130)
+        text = QRect(240, 180, 680, 60)
+        preview = lookup_geometry(text.center(), size, size, area, "below", source_bounds=text)
+        self.assertEqual(preview.top() - text.bottom() - 1, 8)
+        cursor = lookup_geometry(text.center(), size, size, area, "below")
+        fallback = lookup_geometry(text.center(), size, size, area, "below", source_bounds=area)
+        self.assertEqual(fallback, cursor)
+        self.assertEqual(cursor.top() - text.center().y(), 15)
 
     def test_menu_flips_above_the_control_and_clamps_to_the_work_area(self):
         area = QRect(-1440, 100, 1440, 880)
