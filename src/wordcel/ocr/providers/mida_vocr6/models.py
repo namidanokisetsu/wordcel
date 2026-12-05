@@ -8,10 +8,12 @@ from wordcel.utils.paths import paths
 
 PROVIDER = "mida_vocr6"
 MODELS = (
-    ("mida_ocr_l.onnx", 1751881, "9f72bce58b50b1837bb16e81c5c035d32d9cd45d84dcef56f0b6fb2ef25e8aed",
-     "https://huggingface.co/rtr46/mida/resolve/5f43c02b48bfa8ed11778a0b52cf4fe6d572fc54/mida_l_alpha_v0.0.1.onnx"),
+    ("mida_l_alpha_v0.0.2.onnx", 1751881, "7a09988b2596ef3fda2e5dfa815bfebbba6d3dcc385cc905cbb329cd8c95a4fa",
+     "https://huggingface.co/rtr46/mida/resolve/404d04c6a51d0d8632b872b055876867d20c1878/mida_l_alpha_v0.0.2.onnx"),
     ("VOCR6.2_L_fast.onnx", 2525242, "3084fb3bd1332832c872009d869d267d5acd1bd69d26c80f742aa2f31a80c938",
-     "https://github.com/bee-san/vita-vn-ocr/releases/download/v0.5.1-onnx.2/VOCR6.2_L_fast.onnx"),
+     "https://huggingface.co/rtr46/vocr6/resolve/242cd93e53777e405450d7b41ea7e901ecb02fc5/VOCR6.2_L_fast.onnx"),
+    ("VOCR6_V_fast.onnx", 836932, "080f0651fe2f23e87befea16995c21089e02da85be96b6189c26c2ab413ac5eb",
+     "https://huggingface.co/rtr46/vocr6/resolve/242cd93e53777e405450d7b41ea7e901ecb02fc5/VOCR6_V_fast.onnx"),
 )
 
 

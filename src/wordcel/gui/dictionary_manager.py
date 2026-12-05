@@ -1244,7 +1244,7 @@ class SetupDialog(SettingsNavigation, QDialog):
         with QSignalBlocker(provider):
             provider.setCurrentIndex(index)
         provider.setEnabled(bool(supported))
-        provider.setToolTip("Horizontal Japanese text only. For non-commercial use." if selected == "mida_vocr6" and experimental
+        provider.setToolTip("Horizontal and vertical Japanese text. For non-commercial use." if selected == "mida_vocr6" and experimental
                             else "" if selected in supported
                             else "No OCR provider supports this language on this computer" if not supported
                             else "The saved OCR provider does not support this language")
