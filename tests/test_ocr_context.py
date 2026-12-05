@@ -38,6 +38,13 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(sentence, 'Bu araç 3.5 metre uzun!')
         self.assertEqual(sentence[first:last], 'araç')
 
+    def test_phrase_prefixes_do_not_split_a_turkish_number(self):
+        full_number = ContextHit("yüzde", "yüzde on iki arttı", 0, 5, "tr")
+        self.assertEqual(full_number.phrase_prefixes(12), (("yüzde on iki", 12),))
+        self.assertEqual(full_number.phrase_prefixes(8), ())
+        whole_phrase = ContextHit("yüzde", "yüzde on arttı", 0, 5, "tr")
+        self.assertEqual(whole_phrase.phrase_prefixes(8), (("yüzde on", 8),))
+
     def test_truncated_visible_text_is_preserved(self):
         text = 'çünkü oğlum bugün'
         self.assertEqual(ContextHit('oğlum', text, 6, 11).sentence, (text, 6, 11))

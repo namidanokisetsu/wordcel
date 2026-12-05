@@ -16,6 +16,10 @@ _WORD_JOINERS = _APOSTROPHES | frozenset("\u200c\u200d")
 _CLOSERS = frozenset("'\"’”»›」』）)]}｣】〉》")
 _TERMINATORS = frozenset(".!?。！？｡．؟।։")
 _ABBREVIATIONS = frozenset({"dr", "prof", "mr", "mrs", "ms", "e.g", "i.e"})
+_TURKISH_NUMBER_WORDS = frozenset(
+    "sıfır bir iki üç dört beş altı yedi sekiz dokuz on yirmi otuz kırk elli altmış yetmiş seksen doksan "
+    "yüz bin milyon milyar trilyon katrilyon".split())
+_FOLLOWING_LETTERS = re.compile(r"\s+([^\W\d_]+)")
 _NAMES = {"ja": "日本語", "tr": "Türkçe", "en": "English", "zh": "中文",
           "ko": "한국어", "de": "Deutsch", "fr": "Français", "es": "Español",
           "ru": "Русский", "uk": "Українська", "ar": "العربية", "el": "Ελληνικά"}
@@ -63,6 +67,13 @@ class LanguageProfile:
         elif self.code == "ar":
             text = text.translate(str.maketrans("کی", "كي"))
         return text.lower()
+
+    def number_continues_after(self, word: str, text: str, end: int) -> bool:
+        """Keep a Turkish multiword number together when matching a phrase prefix."""
+        if self.code != "tr" or self.lookup_key(word) not in _TURKISH_NUMBER_WORDS:
+            return False
+        following = _FOLLOWING_LETTERS.match(text, end)
+        return bool(following and self.lookup_key(following[1]) in _TURKISH_NUMBER_WORDS)
 
     def word_spans(self, text: str) -> tuple[tuple[int, int], ...]:
         """Exact source spans, not guessed lemmas or inferred word boundaries.

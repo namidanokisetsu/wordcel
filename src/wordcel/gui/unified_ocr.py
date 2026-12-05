@@ -31,6 +31,21 @@ def _matched_hit(hit, result, language):
     return hit
 
 
+def _lookup_hit(engine, hit, language, morphology):
+    options = dict(source=language, foreign=language)
+    if get_profile(language).word_mode == "unspaced":
+        options["max_lookup_length"] = config.max_lookup_length
+    else:
+        for phrase, end in hit.phrase_prefixes(config.max_lookup_length):
+            result = engine.search(phrase, exact_only=True, **options)
+            if result.entries:
+                return result, replace(hit, end=end)
+    if morphology:
+        options.update(morphology=True, context=(hit.text, hit.start, hit.end))
+    result = engine.search(hit.query, **options)
+    return result, _matched_hit(hit, result, language)
+
+
 class PaddleScan:
     def __init__(self, provider, language):
         self.provider, self.language = provider, language
@@ -267,11 +282,7 @@ class ScanWorker(threading.Thread):
                         continue
                     engine.refresh_if_changed()
                     morphology = bool(options[1]) if len(options) > 1 else False
-                    analysis = {"morphology": True, "context": (hit.text, hit.start, hit.end)} if morphology else {}
-                    if get_profile(language).word_mode == "unspaced":
-                        analysis["max_lookup_length"] = config.max_lookup_length
-                    result = engine.search(hit.query, source=language, foreign=language, **analysis)
-                    hit = _matched_hit(hit, result, language)
+                    result, hit = _lookup_hit(engine, hit, language, morphology)
                     self._emit(generation, result, hit, "")
                 except Exception as error:
                     detail = str(error).strip() or type(error).__name__
@@ -374,11 +385,7 @@ class HitWorker(threading.Thread):
                         if before != engine.library.revision:
                             engine.cache.clear()
                     mark("hit_lookup_begin", frame.request.revision)
-                    options = {"morphology": True, "context": (hit.text, hit.start, hit.end)} if morphology else {}
-                    if get_profile(frame.language).word_mode == "unspaced":
-                        options["max_lookup_length"] = config.max_lookup_length
-                    result = engine.search(hit.query, source=frame.language, foreign=frame.language, **options)
-                    hit = _matched_hit(hit, result, frame.language)
+                    result, hit = _lookup_hit(engine, hit, frame.language, morphology)
                     mark("hit_lookup_done", frame.request.revision)
                     if not self.stopped.is_set():
                         self.completed.emit(generation, result, (frame, hit), "")

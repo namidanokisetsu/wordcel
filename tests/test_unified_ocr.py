@@ -188,6 +188,51 @@ class ScanWorkerTests(unittest.TestCase):
                 self.assertEqual([(e.term, e.reading) for e in result.entries], [(term, reading)])
                 self.assertEqual((hit.text, hit.start, hit.end, hit.sentence), (text, start, 4, (text, start, 4)))
 
+    def test_turkish_ocr_checks_phrase_headwords_at_the_hovered_word(self):
+        import json
+        from pathlib import Path
+        import zipfile
+        from wordcel.dictionary.library import import_yomitan
+        from wordcel.ocr.context import hit_paragraphs
+
+        cases = (
+            ('neden "tam olarak"', .2, "tam olarak", 7, 17),
+            ("tam olarak ne", .2, "tam olarak", 0, 10),
+            ("tam olarak böyle", .2, "tam olarak böyle", 0, 16),
+            ("tam\n  olarak ne", .2, "tam olarak", 0, 12),
+            ("tam, olarak ne", .2, "tam", 0, 3),
+            ("tam olarak ne", .7, "olarak", 4, 10),
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            archive = Path(folder) / "dictionary.zip"
+            with zipfile.ZipFile(archive, "w") as bundle:
+                bundle.writestr("index.json", json.dumps({"title": "Turkish", "format": 3, "sourceLanguage": "tr"}))
+                bundle.writestr("term_bank_1.json", json.dumps([
+                    [term, "", "", "", 0, ["fixture meaning"], -1, ""]
+                    for term in ("tam", "olarak", "tam olarak", "tam olarak böyle")]))
+            library = Path(folder) / "library"
+            import_yomitan(archive, library)
+            sink = SimpleNamespace(emit=Mock())
+            worker = HitWorker(sink, library)
+            worker.queue = Queue()
+            frame = SimpleNamespace(language="tr", request=SimpleNamespace(revision=1))
+            for generation, (text, x, _, _, _) in enumerate(cases, 1):
+                words = [Word("tam", " ", BoundingBox(.2, .5, .3, .3)),
+                         Word("olarak", " ", BoundingBox(.7, .5, .3, .3))]
+                paragraph = Paragraph(text, words, BoundingBox(.5, .5, 1, .5), False)
+                hit = hit_paragraphs([paragraph], (x, .5), "tr")
+                worker.queue.put((generation, frame, hit, False))
+            worker.queue.put(None)
+            worker.run()
+        for outcome, (text, _, term, start, end) in zip(sink.emit.call_args_list, cases, strict=True):
+            with self.subTest(text=text, term=term):
+                _, result, (_, hit), error = outcome.args
+                self.assertEqual(error, "")
+                self.assertEqual(result.text, term)
+                self.assertEqual([entry.term for entry in result.entries], [term])
+                self.assertEqual(hit.sentence, (text, start, end))
+                self.assertEqual(hit.query, text[start:].split()[0].rstrip(","))
+
     def make_worker(self, jobs):
         sink = SimpleNamespace(emit=Mock())
         worker = ScanWorker(sink)
@@ -212,11 +257,12 @@ class ScanWorkerTests(unittest.TestCase):
         image = image_bytes()
         worker, sink = self.make_worker([(1, image, (0.2, 0.5), "tr"), (2, None, (0.7, 0.5), "tr"), None])
         engine, provider = Mock(), Mock(return_value=recognized())
+        engine.search.return_value = SimpleNamespace(entries=())
         with patch("wordcel.dictionary.search.SearchEngine", return_value=engine), \
                 patch.object(worker, "provider", return_value=provider):
             worker.run()
         provider.assert_called_once()
-        self.assertEqual([call.args[0] for call in engine.search.call_args_list], ["kitap", "ev"])
+        self.assertEqual([call.args[0] for call in engine.search.call_args_list], ["kitap ev", "kitap", "ev"])
         self.assertEqual([call.args[2].text for call in sink.emit.call_args_list], ["kitap ev", "kitap ev"])
         engine.refresh.assert_not_called()
 
@@ -356,11 +402,12 @@ class ScanWorkerTests(unittest.TestCase):
     def test_optional_morphology_receives_original_ocr_context(self):
         worker, _ = self.make_worker([(1, image_bytes(), (.2, .5), "tr", ("paddle", ""), True), None])
         engine = Mock()
+        engine.search.return_value = SimpleNamespace(entries=())
         with patch("wordcel.dictionary.search.SearchEngine", return_value=engine), \
                 patch.object(worker, "provider", return_value=lambda image: recognized()):
             worker.run()
-        engine.search.assert_called_once_with("kitap", source="tr", foreign="tr", morphology=True,
-                                              context=("kitap ev", 0, 5))
+        engine.search.assert_called_with("kitap", source="tr", foreign="tr", morphology=True,
+                                         context=("kitap ev", 0, 5))
 
     def test_receiver_deleted_during_inference_does_not_crash_worker(self):
         worker, sink = self.make_worker([(1, image_bytes(), (0.2, 0.5), "tr"), None])

@@ -174,7 +174,8 @@ class CachedFrameTests(unittest.TestCase):
         controller.hit_worker = hit_worker
         book = Entry("book", "kitap", "", "Fixture", "tr", ("book",))
         engine = Mock()
-        engine.search.return_value = SearchResult("kitap", "tr", "en", (book,))
+        engine.search.side_effect = lambda text, **options: SearchResult(
+            text, "tr", "en", () if options.get("exact_only") else (book,))
         with patch("wordcel.dictionary.search.SearchEngine", return_value=engine), \
                 patch("wordcel.gui.unified_ocr.QCursor.pos", return_value=QPoint(80, 100)), \
                 patch.object(QApplication, "activeWindow", return_value=None), \
@@ -229,13 +230,13 @@ class CachedFrameTests(unittest.TestCase):
                 for point in (QPoint(80, 100), QPoint(280, 100)):
                     controller.hit_latest(point, monotonic())
                     results.get(timeout=2)
-                self.assertEqual([call.args[0] for call in engine.search.call_args_list], ["kitap", "ev"])
+                self.assertEqual([call.args[0] for call in engine.search.call_args_list], ["kitap ev", "kitap", "ev"])
                 controller.hit_latest(QPoint(282, 100), monotonic())
                 self.assertFalse(release.is_set())
-                self.assertEqual(engine.search.call_count, 2)
+                self.assertEqual(engine.search.call_count, 3)
                 controller.invalidate()
                 controller.hit_latest(QPoint(80, 100), monotonic())
-                self.assertEqual(engine.search.call_count, 2)
+                self.assertEqual(engine.search.call_count, 3)
             finally:
                 release.set()
                 scan.stop()

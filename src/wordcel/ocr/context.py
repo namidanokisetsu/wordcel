@@ -20,6 +20,26 @@ class ContextHit:
     def sentence(self):
         return sentence_at(self.text, self.start, self.end, self.language)
 
+    def phrase_prefixes(self, max_length):
+        """Return dictionary queries with their original end offsets, longest first."""
+        remaining = max_length - (self.end - self.start)
+        if remaining <= 1:
+            return ()
+        # Keep lookahead for a word or internal joiner that straddles the limit.
+        following = self.text[self.end:self.end + remaining + 2]
+        candidates = []
+        previous = 0
+        profile = get_profile(self.language)
+        for start, end in profile.word_spans(following):
+            separator = following[previous:start]
+            if end > remaining or not separator.isspace() or separator.count("\n") > 1:
+                break
+            source_end = self.end + end
+            if not profile.number_continues_after(following[start:end], self.text, source_end):
+                candidates.append((" ".join(self.text[self.start:source_end].split()), source_end))
+            previous = end
+        return tuple(reversed(candidates))
+
 
 def sentence_at(text, start, end=None, language="ja"):
     """Return visible sentence and word span; never invent text outside OCR."""
