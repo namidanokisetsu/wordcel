@@ -26,25 +26,23 @@ class TextCaptureTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def test_wrapped_lines_and_paragraphs(self):
-        self.assertEqual(passage_text([paragraph("First line\nwraps here.\n\nNew paragraph.")], "en"),
-                         "First line wraps here.\n\nNew paragraph.")
-        self.assertEqual(passage_text([paragraph("日本語\nの文章")], "ja"), "日本語の文章")
-        self.assertEqual(passage_text([paragraph("some\nEnglish")], "ja"), "some English")
+        text = "First line\nwraps here.\n\nNew paragraph."
+        self.assertEqual(passage_text([paragraph(text)]), text)
+        self.assertEqual(passage_text([paragraph("日本語\nの文章")]), "日本語\nの文章")
 
-    def test_native_lines_reuse_adjacency_and_keep_separate_paragraphs(self):
+    def test_detected_blocks_are_joined_without_inserting_blank_lines(self):
         blocks = [paragraph("Last paragraph", .8), paragraph("wrapped", .27), paragraph("First", .2)]
-        self.assertEqual(passage_text(blocks, "en", "windows"), "First wrapped\n\nLast paragraph")
-        self.assertEqual(passage_text(blocks, "en", "paddle"), "First\n\nwrapped\n\nLast paragraph")
+        self.assertEqual(passage_text(blocks), "First\nwrapped\nLast paragraph")
 
     def test_vertical_reading_order(self):
         self.assertEqual(passage_text([paragraph("左", vertical=True, x=.2),
-                                      paragraph("右", vertical=True, x=.8)], "ja"), "右\n\n左")
+                                      paragraph("右", vertical=True, x=.8)]), "右\n左")
 
     def test_hover_copy_keeps_lines_joined_for_lookup(self):
         from wordcel.ocr.providers.postprocessing import _merge_lines_into_paragraph
         block = _merge_lines_into_paragraph([paragraph("右", .1), paragraph("左", .2)])
         self.assertEqual(block.full_text, "右左")
-        self.assertEqual(passage_text([block], "ja", preserve_lines=True), "右\n左")
+        self.assertEqual(passage_text([block]), "右\n左")
 
     def test_selection_crops_native_pixels_in_reverse_drag(self):
         image = QPixmap(300, 150)
@@ -106,7 +104,8 @@ class TextCaptureTests(unittest.TestCase):
             UnifiedOCR._accept_passage(controller, -3, SimpleNamespace(paragraphs=[paragraph("Copied")], language="en"), "")
             self.assertEqual(self.app.clipboard().text(), "Copied")
             feedback.assert_not_called()
-            controller._copy_pending = (-4, "en", ("windows", ""), True)
             blocks = [paragraph("Last line", .8), paragraph("First line\nSecond line", .2)]
-            UnifiedOCR._accept_passage(controller, -4, SimpleNamespace(paragraphs=blocks, language="en"), "")
-            self.assertEqual(self.app.clipboard().text(), "First line\nSecond line\nLast line")
+            for hover_area in (False, True):
+                controller._copy_pending = (-4, "en", ("windows", ""), hover_area)
+                UnifiedOCR._accept_passage(controller, -4, SimpleNamespace(paragraphs=blocks, language="en"), "")
+                self.assertEqual(self.app.clipboard().text(), "First line\nSecond line\nLast line")

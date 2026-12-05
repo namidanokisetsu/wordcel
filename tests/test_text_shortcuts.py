@@ -34,6 +34,26 @@ class ShortcutUpdateTests(unittest.TestCase):
         listener._on_press(KeyCode.from_char("a"))
         callback.assert_called_once_with()
 
+    def test_extra_modifier_cannot_trigger_shorter_copy_shortcut(self):
+        from pynput.keyboard import Key, KeyCode
+        grab, hover = Mock(), Mock()
+        shorter = TextHotKeys({"<shift>+c": grab})
+        longer = TextHotKeys({"<ctrl>+<shift>+c": hover})
+        key = KeyCode.from_char("c")
+        for listener in (shorter, longer):
+            listener._on_press(Key.shift)
+            listener._on_press(Key.ctrl)
+            listener._on_press(key)
+            listener._on_release(Key.ctrl)
+            listener._on_press(key)
+        grab.assert_not_called()
+        hover.assert_called_once_with()
+        for listener in (shorter, longer):
+            listener._on_release(key)
+            listener._on_press(key)
+        grab.assert_called_once_with()
+        hover.assert_called_once_with()
+
 
 @unittest.skipUnless(sys.platform == "win32", "Windows key propagation")
 class ShortcutPropagationTests(unittest.TestCase):
@@ -41,7 +61,7 @@ class ShortcutPropagationTests(unittest.TestCase):
         listener = TextHotKeys({"<ctrl>+a": Mock()})
         listener._message_loop = Mock()
         listener.suppress_event = Mock()
-        listener._key_state = Mock(return_value=0x8000)
+        listener._key_state = Mock(side_effect=lambda vk: 0x8000 if vk == 0x11 else 0)
         with patch.object(GlobalHotKeys, "_convert", return_value=(0x100, 0x41)):
             listener._convert(0, 0x100, None)
         listener.update_bindings({"<ctrl>+b": Mock()})
@@ -52,11 +72,12 @@ class ShortcutPropagationTests(unittest.TestCase):
         listener = TextHotKeys({"<ctrl>+<alt>+s": Mock()})
         listener._message_loop = Mock()
         listener.suppress_event = Mock()
-        listener._key_state = Mock(return_value=0x8000)
+        listener._key_state = Mock(side_effect=lambda vk: 0x8000 if vk in (0x11, 0x12) else 0)
         with patch.object(GlobalHotKeys, "_convert", return_value=(0x100, 0x53)):
             listener._convert(0, 0x100, None)
         listener._message_loop.post.assert_called_once_with(listener._WM_PROCESS, 0x100, 0x53)
         listener.suppress_event.assert_called_once()
+        listener._key_state.side_effect = None
         listener._key_state.return_value = 0
         with patch.object(GlobalHotKeys, "_convert", return_value=(0x101, 0x53)):
             listener._convert(0, 0x101, None)
@@ -75,3 +96,12 @@ class ShortcutPropagationTests(unittest.TestCase):
             self.assertEqual(listener._convert(0, 0x100, None), (0x100, 0x43))
         listener.suppress_event.assert_not_called()
         listener._message_loop.post.assert_not_called()
+
+    def test_extra_modifier_leaves_longer_chord_for_its_listener(self):
+        listener = TextHotKeys({"<shift>+c": Mock()})
+        listener._message_loop = Mock()
+        listener.suppress_event = Mock()
+        listener._key_state = Mock(side_effect=lambda vk: 0x8000 if vk in (0x10, 0x11) else 0)
+        with patch.object(GlobalHotKeys, "_convert", return_value=(0x100, 0x43)):
+            self.assertEqual(listener._convert(0, 0x100, None), (0x100, 0x43))
+        listener.suppress_event.assert_not_called()

@@ -6,6 +6,9 @@ from pynput.keyboard import GlobalHotKeys, HotKey, Key, KeyCode
 from wordcel.gui.keyboard_listener import MacListenerMixin
 
 
+MODIFIER_VKS = {Key.ctrl: (0x11,), Key.shift: (0x10,), Key.alt: (0x12,), Key.cmd: (0x5B, 0x5C)}
+
+
 class TextHotKeys(MacListenerMixin, GlobalHotKeys):
     def __init__(self, bindings):
         self._bindings_lock = threading.RLock()
@@ -14,18 +17,14 @@ class TextHotKeys(MacListenerMixin, GlobalHotKeys):
         self.update_bindings(bindings)
 
     def update_bindings(self, bindings):
-        hotkeys = [HotKey(HotKey.parse(binding), callback) for binding, callback in bindings.items()]
+        hotkeys = [(frozenset(HotKey.parse(binding)), callback) for binding, callback in bindings.items()]
         chords = []
         if sys.platform == "win32":
             import ctypes
             self._key_state = ctypes.windll.user32.GetAsyncKeyState
-            modifiers = {Key.ctrl: (0x11,), Key.shift: (0x10,), Key.alt: (0x12,), Key.cmd: (0x5B, 0x5C)}
-            for binding in bindings:
-                parsed = HotKey.parse(binding)
-                required = [modifiers[key] for key in parsed if key in modifiers]
-                for key in parsed:
-                    if key in modifiers:
-                        continue
+            for keys, _ in hotkeys:
+                required = keys & MODIFIER_VKS.keys()
+                for key in keys - required:
                     native = getattr(key, "value", key)
                     vk = native.vk or (ord(native.char.upper()) if native.char and len(native.char) == 1 else None)
                     if vk:
@@ -36,6 +35,7 @@ class TextHotKeys(MacListenerMixin, GlobalHotKeys):
             self._bindings = dict(bindings)
             self._hotkeys = hotkeys
             self._native_chords = chords
+            self._held = set()
 
     def _convert(self, code, msg, data):
         with self._bindings_lock:
@@ -46,9 +46,13 @@ class TextHotKeys(MacListenerMixin, GlobalHotKeys):
         if converted is not None:
             message, vk = converted
             down = msg in self._PRESS_MESSAGES
-            if down and any(vk == key and all(any(self._key_state(mod) & 0x8000 for mod in group)
-                                             for group in modifiers) for key, modifiers in self._native_chords):
-                self._swallowed.add(vk)
+            if down:
+                matches = [required for key, required in self._native_chords if key == vk]
+                if matches:
+                    held = {key for key, group in MODIFIER_VKS.items()
+                            if any(self._key_state(modifier) & 0x8000 for modifier in group)}
+                    if held in matches:
+                        self._swallowed.add(vk)
             if vk in self._swallowed:
                 if not down:
                     self._swallowed.discard(vk)
@@ -66,13 +70,19 @@ class TextHotKeys(MacListenerMixin, GlobalHotKeys):
 
     def _on_press(self, key, injected=False):
         with self._bindings_lock:
-            for hotkey in self._hotkeys:
-                hotkey.press(self.canonical(key))
+            key = self.canonical(key)
+            if key in self._held:
+                return
+            self._held.add(key)
+            modifiers = self._held & MODIFIER_VKS.keys()
+            for keys, callback in self._hotkeys:
+                if (key in keys and keys <= self._held and keys & MODIFIER_VKS.keys() == modifiers
+                        and (key not in MODIFIER_VKS or keys == modifiers)):
+                    callback()
 
     def _on_release(self, key, injected=False):
         with self._bindings_lock:
-            for hotkey in self._hotkeys:
-                hotkey.release(self.canonical(key))
+            self._held.discard(self.canonical(key))
 
 
 def validate_shortcuts(values):

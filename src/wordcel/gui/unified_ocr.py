@@ -629,8 +629,7 @@ class UnifiedOCR(QObject):
         if pending[1:3] != (self.window.preferred_foreign, (self.profile_ocr_provider, self.screenai_directory)):
             QToolTip.hideText()
             return
-        text = (passage_text(frame.paragraphs, frame.language, pending[2][0], preserve_lines=pending[3])
-                if frame is not None and not error else "")
+        text = passage_text(frame.paragraphs) if frame is not None and not error else ""
         if text:
             QApplication.clipboard().setText(text)
         else:
