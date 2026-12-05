@@ -4,11 +4,13 @@ import re
 from wordcel.ocr.providers.postprocessing import _are_lines_adjacent
 
 
-def passage_text(paragraphs, language, provider=None):
+def passage_text(paragraphs, language, provider=None, *, preserve_lines=False):
     blocks = [p for p in paragraphs if p.full_text.strip()]
     vertical = bool(blocks) and all(p.is_vertical for p in blocks)
     blocks.sort(key=(lambda p: (-p.box.center_x, p.box.center_y)) if vertical else
                 (lambda p: (p.box.center_y - p.box.height / 2, p.box.center_x)))
+    if preserve_lines:
+        return "\n".join(line for block in blocks for line in (block.source_lines or (block.full_text,)))
     groups = []
     for block in blocks:
         # Native providers return lines; other adapters already return paragraphs.

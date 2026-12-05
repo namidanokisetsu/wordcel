@@ -15,9 +15,9 @@ class LookupShortcutTests(unittest.TestCase):
             settings = QSettings(str(Path(directory) / "settings.ini"), QSettings.Format.IniFormat)
             window = SimpleNamespace(settings=settings, active_profile="ja", translation_available=Mock(return_value=True),
                                      **{name + "_requested": Mock() for name in
-                                        ("hotkey", "translation", "hover_toggle", "copy", "next_profile", "previous_profile")})
+                                        ("hotkey", "translation", "hover_toggle", "copy", "copy_hover", "next_profile", "previous_profile")})
             for profile, modifier in (("ja", "shift"), ("tr", "alt")):
-                for name, key in (("hotkey", "d"), ("translation", "t"), ("hover", "h"), ("copy", "x")):
+                for name, key in (("hotkey", "d"), ("translation", "t"), ("hover", "h"), ("copy", "x"), ("copy_hover", "y")):
                     setting = "hotkey" if name == "hotkey" else name + "_hotkey"
                     settings.setValue(f"profiles/{profile}/{setting}", f"<ctrl>+<{modifier}>+{key}")
             settings.setValue("next_profile_hotkey", "<ctrl>+<page_down>")
@@ -33,10 +33,10 @@ class LookupShortcutTests(unittest.TestCase):
                 shortcuts = LookupShortcuts(window)
                 factory.assert_not_called()
                 shortcuts.restore()
-                self.assertEqual(factory.call_count, 5)
+                self.assertEqual(factory.call_count, 6)
                 window.active_profile = "tr"
                 shortcuts.restore()
-                self.assertEqual(factory.call_count, 5)
+                self.assertEqual(factory.call_count, 6)
                 for listener in listeners:
                     listener.start.assert_called_once_with()
                     listener.update_bindings.assert_called_once()
@@ -44,7 +44,7 @@ class LookupShortcutTests(unittest.TestCase):
                     listener.join.assert_not_called()
                     for callback in listener.update_bindings.call_args.args[0].values():
                         callback()
-                for name in ("hotkey", "translation", "hover_toggle", "copy", "next_profile", "previous_profile"):
+                for name in ("hotkey", "translation", "hover_toggle", "copy", "copy_hover", "next_profile", "previous_profile"):
                     getattr(window, name + "_requested").emit.assert_called_once_with()
                 self.assertEqual(tuple(shortcuts._listeners["hotkey"].update_bindings.call_args.args[0]),
                                  ("<ctrl>+<alt>+d",))

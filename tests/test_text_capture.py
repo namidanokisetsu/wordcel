@@ -40,6 +40,12 @@ class TextCaptureTests(unittest.TestCase):
         self.assertEqual(passage_text([paragraph("左", vertical=True, x=.2),
                                       paragraph("右", vertical=True, x=.8)], "ja"), "右\n\n左")
 
+    def test_hover_copy_keeps_lines_joined_for_lookup(self):
+        from wordcel.ocr.providers.postprocessing import _merge_lines_into_paragraph
+        block = _merge_lines_into_paragraph([paragraph("右", .1), paragraph("左", .2)])
+        self.assertEqual(block.full_text, "右左")
+        self.assertEqual(passage_text([block], "ja", preserve_lines=True), "右\n左")
+
     def test_selection_crops_native_pixels_in_reverse_drag(self):
         image = QPixmap(300, 150)
         image.fill(Qt.GlobalColor.white)
@@ -84,7 +90,7 @@ class TextCaptureTests(unittest.TestCase):
 
     def test_errors_and_profile_changes_preserve_clipboard(self):
         self.app.clipboard().setText("Keep this")
-        controller = SimpleNamespace(_copy_pending=(-1, "en", ("windows", "")),
+        controller = SimpleNamespace(_copy_pending=(-1, "en", ("windows", ""), False),
             window=SimpleNamespace(preferred_foreign="en"), profile_ocr_provider="windows", screenai_directory="",
             _selecting_text=False, session=SimpleNamespace(suspended=True), _sync_timer=Mock(), _sync_pin_ready=Mock())
         controller._cancel_passage = lambda: UnifiedOCR._cancel_passage(controller)
@@ -93,10 +99,14 @@ class TextCaptureTests(unittest.TestCase):
             self.assertEqual(self.app.clipboard().text(), "Keep this")
             self.assertEqual(feedback.call_args.args[1], "OCR unavailable")
             feedback.reset_mock()
-            controller._copy_pending = (-2, "ja", ("windows", ""))
+            controller._copy_pending = (-2, "ja", ("windows", ""), False)
             UnifiedOCR._accept_passage(controller, -2, SimpleNamespace(paragraphs=[paragraph("Wrong profile")], language="ja"), "")
             self.assertEqual(self.app.clipboard().text(), "Keep this")
-            controller._copy_pending = (-3, "en", ("windows", ""))
+            controller._copy_pending = (-3, "en", ("windows", ""), False)
             UnifiedOCR._accept_passage(controller, -3, SimpleNamespace(paragraphs=[paragraph("Copied")], language="en"), "")
             self.assertEqual(self.app.clipboard().text(), "Copied")
             feedback.assert_not_called()
+            controller._copy_pending = (-4, "en", ("windows", ""), True)
+            blocks = [paragraph("Last line", .8), paragraph("First line\nSecond line", .2)]
+            UnifiedOCR._accept_passage(controller, -4, SimpleNamespace(paragraphs=blocks, language="en"), "")
+            self.assertEqual(self.app.clipboard().text(), "First line\nSecond line\nLast line")

@@ -90,7 +90,8 @@ def _merge_lines_into_paragraph(lines: List[Paragraph]) -> Paragraph:
         full_text=full_text,
         words=all_words,
         box=merged_box,
-        is_vertical=is_vertical
+        is_vertical=is_vertical,
+        source_lines=tuple(text for line in lines for text in (line.source_lines or (line.full_text,))),
     )
 
 

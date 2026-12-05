@@ -31,6 +31,7 @@ class Paragraph:
     words: List[Word]
     box: BoundingBox
     is_vertical: bool  # True if text is top-to-bottom - optional
+    source_lines: tuple[str, ...] = ()
 
 
 class OcrProvider(abc.ABC):

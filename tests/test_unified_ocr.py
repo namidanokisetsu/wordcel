@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from PyQt6.QtCore import QPoint, QRect, QSettings, Qt, pyqtSignal
-from PyQt6.QtGui import QImage
+from PyQt6.QtGui import QImage, QPixmap
 from PyQt6.QtWidgets import QApplication, QCheckBox, QLineEdit, QToolButton, QWidget
 
 from wordcel.gui.unified_ocr import HitWorker, PaddleScan, ScanWorker, UnifiedOCR
@@ -808,7 +808,7 @@ class UnifiedOCRLifecycleTests(unittest.TestCase):
         region = QRect(self.controller.hover_region)
         self.controller.busy = True
         def cancel(**options):
-            self.assertEqual(options, {"logical": True})
+            self.assertEqual(options, {})
             self.assertTrue(self.controller.session.suspended)
             self.assertFalse(self.controller.timer.isActive())
             self.assertFalse(self.controller.session.accepts(old))
@@ -833,19 +833,33 @@ class UnifiedOCRLifecycleTests(unittest.TestCase):
         self.controller._update_hover(replacement.center())
         self.assertFalse(self.controller.session.scanning())
 
-    def test_selector_retains_logical_and_physical_coordinates_for_mixed_dpi(self):
-        from wordcel.gui.region_selector import RegionSelector
-        with patch("pynput.mouse.Controller") as mouse, \
-                patch("wordcel.gui.region_selector.QCursor.pos", return_value=QPoint(0, 0)) as cursor:
-            mouse.return_value.position = (1000, 200)
-            selector = RegionSelector()
-            selector.mousePressEvent(None)
-            cursor.return_value = QPoint(200, 100)
-            mouse.return_value.position = (1300, 350)
-            selector.mouseReleaseEvent(None)
-            self.assertEqual(selector.logical_selection_rect, QRect(0, 0, 201, 101))
-            self.assertEqual(selector.selection_rect, QRect(1000, 200, 301, 151))
-            selector.deleteLater()
+    def test_copy_hover_area_captures_fresh_saved_rectangle_without_the_picker(self):
+        controller = self.controller
+        controller.hover_enabled = True
+        controller.hover_region = QRect(-180, 130, 40, 20)
+        screen = Mock()
+        screen.name.return_value = "secondary"
+        screen.geometry.return_value = QRect(-200, 100, 200, 100)
+        screen.devicePixelRatio.return_value = 1.5
+        controller.hover_screen = controller._screen_key(screen)
+        frames = [QPixmap(300, 150), QPixmap(300, 150)]
+        frames[0].fill(Qt.GlobalColor.red)
+        frames[1].fill(Qt.GlobalColor.blue)
+        screen.grabWindow.side_effect = frames
+        controller.worker = Mock()
+        with patch.object(QApplication, "screens", return_value=[screen]), \
+                patch("wordcel.gui.unified_ocr.QCursor.pos", return_value=QPoint(500, 300)), \
+                patch("wordcel.gui.region_selector.TextRegionSelector.get_image") as picker:
+            for color in ("#ff0000", "#0000ff"):
+                controller.copy_hover_area()
+                revision, image, *_ = controller.worker.copy_passage.call_args.args[0]
+                self.assertLess(revision, 0)
+                self.assertEqual((image.width(), image.height()), (60, 30))
+                self.assertEqual(image.pixelColor(0, 0).name(), color)
+                self.assertTrue(controller._copy_pending[3])
+                controller._cancel_passage()
+        picker.assert_not_called()
+        self.assertEqual(screen.grabWindow.call_count, 2)
 
     def test_tray_enable_cancel_is_unchecked_and_reselection_is_disabled(self):
         from PyQt6.QtWidgets import QMenu
@@ -853,12 +867,13 @@ class UnifiedOCRLifecycleTests(unittest.TestCase):
         self.controller.holding = False
         before = menu.addAction("Translate")
         self.controller.add_tray_actions(menu, before)
-        copy, hover, area, _ = menu.actions()
+        copy, hover, area, copy_hover, _ = menu.actions()
         self.assertEqual([action.text() for action in menu.actions()[:-1]],
-                         ["Grab text…", "Hover scan", "Select hover scan area…"])
+                         ["Grab text…", "Hover scan", "Select hover scan area…", "Copy hover area"])
         self.assertTrue(copy.isEnabled())
         self.assertFalse(hover.isChecked())
         self.assertFalse(area.isEnabled())
+        self.assertFalse(copy_hover.isEnabled())
         with patch("wordcel.gui.region_selector.RegionSelector.get_region", return_value=None):
             hover.trigger()
             self.app.processEvents()

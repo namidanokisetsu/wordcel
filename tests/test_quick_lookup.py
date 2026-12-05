@@ -714,6 +714,21 @@ class QuickLookupTests(unittest.TestCase):
             hotkeys.return_value.stop.assert_called_once()
             self.assertIsNone(self.window.lookup_shortcuts._listeners["hover"])
 
+    def test_hover_area_copy_can_be_enabled_separately_from_grab_text(self):
+        callbacks = self.window.lookup_shortcuts._listeners
+        self.assertIsNone(callbacks["copy_hover"])
+        with patch("wordcel.gui.text_shortcuts.TextHotKeys") as hotkeys:
+            self.window.apply_copy_shortcut("<ctrl>+<shift>+x")
+            self.window.apply_copy_hover_shortcut("<ctrl>+<shift>+y", "Ctrl+Shift+Y")
+            self.assertEqual(hotkeys.call_count, 2)
+            self.assertEqual(self.window.settings.value(f"profiles/{self.window.active_profile}/copy_hover_hotkey"),
+                             "<ctrl>+<shift>+y")
+            with self.assertRaises(ValueError):
+                self.window.apply_hover_shortcut("<shift>+<ctrl>+y")
+            self.window.apply_copy_hover_shortcut("")
+            self.assertIsNone(callbacks["copy_hover"])
+            self.assertIsNotNone(callbacks["copy"])
+
     def test_profile_shortcut_updates_reuse_listener_without_waiting(self):
         with patch("wordcel.gui.text_shortcuts.TextHotKeys") as factory:
             self.window.apply_shortcut("<ctrl>+<shift>+d")

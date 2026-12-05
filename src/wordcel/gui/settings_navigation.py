@@ -4,6 +4,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenu, QSizePolicy, QToolButton
 
 from wordcel.config.profiles import profile_ids, profile_name
 from wordcel.gui.action_icons import action_button
+from wordcel.gui.lookup_shortcuts import LOOKUP_HOTKEY_KEYS
 
 
 class SettingsNavigation:
@@ -312,7 +313,7 @@ class SettingsNavigation:
             for identity in profile_ids(self.settings):
                 validate_shortcuts([value, self.settings.value(other + "_hotkey", ""),
                                     *(self.settings.value(f"profiles/{identity}/{key}", "")
-                                      for key in ("hotkey", "translation_hotkey", "hover_hotkey", "copy_hotkey"))])
+                                      for key in LOOKUP_HOTKEY_KEYS)])
             self.settings.setValue(name + "_hotkey", value)
             self.settings.setValue(name + "_hotkey_preset", editor.recorder.keySequence().toString())
             if self.parent() is not None:

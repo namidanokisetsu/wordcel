@@ -476,6 +476,8 @@ class UnifiedOCR(QObject):
             window.hover_toggle_requested.connect(self.toggle_hover)
         if hasattr(window, "copy_requested"):
             window.copy_requested.connect(self.copy_text)
+        if hasattr(window, "copy_hover_requested"):
+            window.copy_hover_requested.connect(self.copy_hover_area)
         self.reload_settings()
 
     @property
@@ -532,39 +534,78 @@ class UnifiedOCR(QObject):
         hover = QAction("Hover scan", menu)
         hover.setCheckable(True)
         area = QAction("Select hover scan area…", menu)
+        copy_hover = QAction("Copy hover area", menu)
         menu.insertAction(before, hover)
         menu.insertAction(before, area)
+        menu.insertAction(before, copy_hover)
         hover.triggered.connect(lambda checked: QTimer.singleShot(0, lambda: self.set_hover_enabled(checked)))
         area.triggered.connect(lambda: QTimer.singleShot(0, self.select_scan_area))
+        copy_hover.triggered.connect(lambda: QTimer.singleShot(0, self.copy_hover_area))
         def sync():
             from wordcel.language.support import ocr_supported
             hover.setChecked(self.hover_enabled)
             hover.setEnabled(ocr_supported(self.window.preferred_foreign, self.profile_ocr_provider))
             area.setEnabled(self.hover_enabled)
+            copy_hover.setEnabled(self.hover_enabled and self._hover_area_screen() is not None)
         menu.aboutToShow.connect(sync)
         sync()
 
-    def copy_text(self):
+    def copy_hover_area(self):
+        self.copy_text(hover_area=True)
+
+    def _hover_area_screen(self):
+        if self.hover_region is not None:
+            return next((screen for screen in QApplication.screens()
+                         if self._screen_key(screen) == self.hover_screen
+                         and screen.geometry().contains(self.hover_region)), None)
+
+    def _grab_hover_area(self, screen):
+        from wordcel.gui.region_selector import crop_screen_image
+        region = QRect(self.hover_region)
+        overlap = self.window.isVisible() and region.intersects(self.window.frameGeometry())
+        if overlap:
+            self.window._capture_visibility = True
+        try:
+            if overlap:
+                self.window.hide()
+                QApplication.sync()
+            # Take the snapshot before the user switches to the paste target.
+            geometry = screen.geometry()
+            snapshot = screen.grabWindow(0)
+            if snapshot.isNull():
+                raise RuntimeError("Screen capture is unavailable.")
+            return crop_screen_image(snapshot.toImage(), region.translated(-geometry.topLeft()), geometry.size())
+        finally:
+            if overlap:
+                self.window.show()
+                self.window._capture_visibility = False
+
+    def copy_text(self, *, hover_area=False):
         from PyQt6.QtWidgets import QKeySequenceEdit, QToolTip
         from wordcel.gui.region_selector import TextRegionSelector
-        if (self.session.suspended or self._selecting_text or self._copy_pending is not None or QApplication.activeModalWidget()
+        if (self.session.suspended or self._selecting_text or self._copy_pending is not None
+                or QApplication.activeModalWidget() or QApplication.activePopupWidget()
                 or isinstance(QApplication.focusWidget(), QKeySequenceEdit)):
+            return
+        screen = self._hover_area_screen() if hover_area and self.hover_enabled else None
+        if hover_area and screen is None:
+            QToolTip.showText(QCursor.pos(), "Enable hover scan and select an area.", None, QRect(), 3000)
             return
         self._selecting_text = True
         self.session.suspended = True
         self.restore_capture_visibility()
-        self.invalidate()
+        self.invalidate(keep_preview=hover_area)
         self._sync_timer()
         self._sync_pin_ready()
         language = self.window.preferred_foreign
         selection = (self.profile_ocr_provider, self.screenai_directory)
         try:
-            image = TextRegionSelector.get_image()
+            image = self._grab_hover_area(screen) if hover_area else TextRegionSelector.get_image()
             if image is None:
                 return
             self._copy_revision -= 1
             revision = self._copy_revision
-            self._copy_pending = (revision, language, selection)
+            self._copy_pending = (revision, language, selection, hover_area)
             self._ensure_scan_worker()
             request = CaptureRequest(revision, "", (0, 0, image.width(), image.height()),
                                      (0, 0, image.width(), image.height()), 1, revision)
@@ -585,10 +626,11 @@ class UnifiedOCR(QObject):
         if pending is None or pending[0] != generation:
             return
         self._cancel_passage()
-        if pending[1:] != (self.window.preferred_foreign, (self.profile_ocr_provider, self.screenai_directory)):
+        if pending[1:3] != (self.window.preferred_foreign, (self.profile_ocr_provider, self.screenai_directory)):
             QToolTip.hideText()
             return
-        text = passage_text(frame.paragraphs, frame.language, pending[2][0]) if frame is not None and not error else ""
+        text = (passage_text(frame.paragraphs, frame.language, pending[2][0], preserve_lines=pending[3])
+                if frame is not None and not error else "")
         if text:
             QApplication.clipboard().setText(text)
         else:
@@ -613,6 +655,8 @@ class UnifiedOCR(QObject):
     def set_hover_enabled(self, enabled):
         if enabled and self.hover_region is None and not self.select_scan_area():
             return
+        if not enabled and self._copy_pending is not None and self._copy_pending[3]:
+            self._cancel_passage()
         self.hover_enabled = bool(enabled)
         self.session.hover(False)
         if not self.holding and hasattr(self.window, "scan_hold_changed"):
@@ -646,14 +690,16 @@ class UnifiedOCR(QObject):
                 return
 
     def select_scan_area(self):
+        from PyQt6.QtWidgets import QToolTip
         from wordcel.gui.region_selector import RegionSelector
+        self._cancel_passage()
         self.session.suspended = True
         self.restore_capture_visibility()
         self.invalidate()
         self._sync_timer()
         self._sync_pin_ready()
         try:
-            region = RegionSelector.get_region(logical=True)
+            region = RegionSelector.get_region()
             if region is None or region.width() < 2 or region.height() < 2:
                 return False
             screen = QApplication.screenAt(region.center())
@@ -667,6 +713,9 @@ class UnifiedOCR(QObject):
                 settings.setValue("hover_scan/screen", list(self.hover_screen))
             self.session.hover(False)
             return True
+        except RuntimeError as error:
+            QToolTip.showText(QCursor.pos(), str(error), None, QRect(), 5000)
+            return False
         finally:
             self.session.suspended = False
             self.invalidate()

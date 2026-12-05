@@ -6,7 +6,8 @@ from PyQt6.QtWidgets import QWidget, QHBoxLayout, QCheckBox, QKeySequenceEdit
 
 
 LOOKUP_PRESETS = {"hotkey": "Ctrl+Shift+D", "translation_hotkey": "Ctrl+Shift+T",
-                  "copy_hotkey": "Ctrl+Shift+X", "hover_hotkey": "Ctrl+Shift+H", "pin_shortcut": "C"}
+                  "copy_hotkey": "Ctrl+Shift+X", "copy_hover_hotkey": "Ctrl+Shift+Y",
+                  "hover_hotkey": "Ctrl+Shift+H", "pin_shortcut": "C"}
 
 
 class ShortcutEdit(QWidget):

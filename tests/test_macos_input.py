@@ -85,7 +85,7 @@ class InputPermissionTests(unittest.TestCase):
         settings.value.return_value = ""
         window = SimpleNamespace(settings=settings, active_profile="ja", show_message=Mock(),
                                  **{name + "_requested": Mock() for name in
-                                    ("hotkey", "translation", "hover_toggle", "copy", "next_profile", "previous_profile")})
+                                    ("hotkey", "translation", "hover_toggle", "copy", "copy_hover", "next_profile", "previous_profile")})
         shortcuts = LookupShortcuts(window)
         with patch("wordcel.gui.text_shortcuts.TextHotKeys") as listener:
             listener.return_value.start.side_effect = InputMonitoringPermissionError("Input Monitoring denied")

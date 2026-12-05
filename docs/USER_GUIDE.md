@@ -23,9 +23,10 @@ Click while holding **Shift** to pin the popup and read the full definitions.
 Press **Escape** to close it. Click a word in captured text to look it up,
 or a kanji for details.
 
-For subtitles, enable **Hover scan** in the tray menu, select an area when
-prompted, then hover over words. To copy a passage from the screen, choose
-**Grab text** and drag over it; **Escape** cancels selection.
+For subtitles, enable **Hover scan** in the tray menu, select an area, then
+hover over words. Use **Copy hover area** from the tray or assign it a shortcut
+in **Shortcuts** to copy the current text in that area. For a one-off area,
+choose **Grab text** and drag over it. **Escape** cancels selection.
 
 Click the tray/menu-bar icon to open Search; right-click for the menu.
 Closing Search leaves Wordcel running. Choose **Quit** in the menu to exit.

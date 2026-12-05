@@ -237,6 +237,7 @@ class QuickLookupWindow(QDialog):
     translation_requested = pyqtSignal()
     hover_toggle_requested = pyqtSignal()
     copy_requested = pyqtSignal()
+    copy_hover_requested = pyqtSignal()
     next_profile_requested = pyqtSignal()
     previous_profile_requested = pyqtSignal()
     profile_activated = pyqtSignal(str)
@@ -3075,6 +3076,9 @@ class QuickLookupWindow(QDialog):
 
     def apply_copy_shortcut(self, value, preset=None):
         return self.lookup_shortcuts.apply("copy", value, preset)
+
+    def apply_copy_hover_shortcut(self, value, preset=None):
+        return self.lookup_shortcuts.apply("copy_hover", value, preset)
 
     def apply_hover_shortcut(self, value, preset=None):
         return self.lookup_shortcuts.apply("hover", value, preset)

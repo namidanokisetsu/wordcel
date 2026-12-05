@@ -13,6 +13,7 @@ from wordcel.dictionary.library import Library, default_library_path
 from wordcel.dictionary.translation import TranslationSettings, load_profile_settings, save_profile_settings
 from wordcel.gui.language_names import LANGUAGE_NAMES, language_name
 from wordcel.gui.action_icons import action_button
+from wordcel.gui.lookup_shortcuts import LOOKUP_HOTKEY_KEYS
 from wordcel.gui.profile_preferences import default_text_shortcut, shortcut_preset, audio_autoplay_mode
 from wordcel.gui.shortcut_edit import LOOKUP_PRESETS, ShortcutEdit
 from wordcel.gui.settings_section import SettingsSection, StatusLabel, align_form_columns
@@ -278,6 +279,12 @@ class SetupDialog(SettingsNavigation, QDialog):
         shortcut_layout.addRow("Grab text from screen", self.copy_shortcut)
         self.copy_shortcut.enabled.toggled.connect(lambda _: self.autosave(self.save_copy_shortcut))
         self.copy_shortcut.recorder.editingFinished.connect(lambda: self.autosave(self.save_copy_shortcut))
+        self.copy_hover_shortcut = ShortcutEdit(settings.value(f"profiles/{self.profile.currentData()}/copy_hover_hotkey", ""),
+            settings.value(f"profiles/{self.profile.currentData()}/copy_hover_hotkey_preset", LOOKUP_PRESETS["copy_hover_hotkey"]))
+        self.copy_hover_shortcut.setToolTip("Copy the text currently in the saved hover area")
+        shortcut_layout.addRow("Copy hover area", self.copy_hover_shortcut)
+        self.copy_hover_shortcut.enabled.toggled.connect(lambda _: self.autosave(self.save_copy_hover_shortcut))
+        self.copy_hover_shortcut.recorder.editingFinished.connect(lambda: self.autosave(self.save_copy_hover_shortcut))
         self.hover_shortcut = ShortcutEdit(settings.value(f"profiles/{self.profile.currentData()}/hover_hotkey", ""),
             settings.value(f"profiles/{self.profile.currentData()}/hover_hotkey_preset", "Ctrl+Shift+H"))
         shortcut_layout.addRow("Toggle hover scan", self.hover_shortcut)
@@ -920,7 +927,7 @@ class SetupDialog(SettingsNavigation, QDialog):
         from wordcel.gui.text_shortcuts import validate_shortcuts
         prefix = f"profiles/{self.profile.currentData()}/"
         validate_shortcuts([value, *(self.settings.value(prefix + other, default_text_shortcut() if other == "hotkey" else "")
-                                   for other in ("hotkey", "translation_hotkey", "hover_hotkey", "copy_hotkey") if other != key),
+                                   for other in LOOKUP_HOTKEY_KEYS if other != key),
                             self.settings.value("next_profile_hotkey", ""),
                             self.settings.value("previous_profile_hotkey", "")])
 
@@ -973,6 +980,9 @@ class SetupDialog(SettingsNavigation, QDialog):
 
     def save_copy_shortcut(self):
         self._save_auxiliary_shortcut("copy", self.copy_shortcut)
+
+    def save_copy_hover_shortcut(self):
+        self._save_auxiliary_shortcut("copy_hover", self.copy_hover_shortcut)
 
     def save_hover_shortcut(self):
         self._save_auxiliary_shortcut("hover", self.hover_shortcut)
@@ -1145,6 +1155,7 @@ class SetupDialog(SettingsNavigation, QDialog):
         from wordcel.gui.popup_shortcuts import POPUP_ACTIONS, popup_bindings, shortcut_key
         for key, editor in (("hotkey", self.shortcut), ("translation_hotkey", self.translation_shortcut),
                             ("hover_hotkey", self.hover_shortcut), ("copy_hotkey", self.copy_shortcut),
+                            ("copy_hover_hotkey", self.copy_hover_shortcut),
                             ("pin_shortcut", self.pin_shortcut)):
             default = default_text_shortcut() if key == "hotkey" else "c" if key == "pin_shortcut" else ""
             editor.set_value(self.settings.value(f"profiles/{code}/{key}", default),

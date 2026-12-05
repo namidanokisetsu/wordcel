@@ -6,14 +6,18 @@ from PyQt6.QtCore import Qt
 from wordcel.gui.profile_preferences import default_text_shortcut
 
 
+AUXILIARY_SHORTCUTS = ("translation", "hover", "copy", "copy_hover")
+LOOKUP_HOTKEY_KEYS = ("hotkey", *(f"{name}_hotkey" for name in AUXILIARY_SHORTCUTS))
+
+
 class LookupShortcuts:
     def __init__(self, window):
         self.window = window
         self.restored = False
         self.failed = set()
-        self._listeners = dict.fromkeys(("cycle", "hotkey", "copy", "hover", "translation"))
+        self._listeners = dict.fromkeys(("cycle", "hotkey", *AUXILIARY_SHORTCUTS))
         self._callbacks = {name: getattr(window, name + "_requested").emit for name in
-                           ("hotkey", "translation", "hover_toggle", "copy", "next_profile", "previous_profile")}
+                           ("hotkey", "translation", "hover_toggle", "copy", "copy_hover", "next_profile", "previous_profile")}
 
     def apply(self, name, value, preset=None):
         from wordcel.gui.text_shortcuts import validate_shortcuts
@@ -22,7 +26,7 @@ class LookupShortcuts:
         key = "hotkey" if name == "hotkey" else name + "_hotkey"
         validate_shortcuts([value, *(window.settings.value(
             prefix + other, default_text_shortcut() if name != "hotkey" and other == "hotkey" else "")
-            for other in ("hotkey", "translation_hotkey", "hover_hotkey", "copy_hotkey") if other != key)])
+            for other in LOOKUP_HOTKEY_KEYS if other != key)])
         callback = self._callbacks["hover_toggle" if name == "hover" else name]
         available = name != "translation" or window.translation_available()
         bindings = {value: callback} if value and available else {}
@@ -38,7 +42,7 @@ class LookupShortcuts:
         prefix = f"profiles/{self.window.active_profile}/"
         binding = explicit if explicit is not None else settings.value(prefix + "hotkey", default_text_shortcut())
         self.apply("hotkey", binding)
-        for name in ("translation", "hover", "copy"):
+        for name in AUXILIARY_SHORTCUTS:
             self.apply(name, settings.value(prefix + name + "_hotkey", ""))
         self.restore_cycle()
 
@@ -48,7 +52,7 @@ class LookupShortcuts:
         names = ("next_profile", "previous_profile")
         values = [settings.value(name + "_hotkey", "") for name in names]
         validate_shortcuts([*values, *(settings.value(f"profiles/{self.window.active_profile}/" + key, "")
-                                      for key in ("hotkey", "translation_hotkey", "hover_hotkey", "copy_hotkey"))])
+                                      for key in LOOKUP_HOTKEY_KEYS)])
         bindings = {value: self._callbacks[name] for value, name in zip(values, names) if value}
         self._update_listener("cycle", bindings)
 

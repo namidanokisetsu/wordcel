@@ -10,6 +10,7 @@ PROFILE_VERSION = 1
 PROFILE_KEYS = (
     "hotkey", "hotkey_preset", "translation_hotkey", "translation_hotkey_preset",
     "copy_hotkey", "copy_hotkey_preset", "hover_hotkey", "hover_hotkey_preset",
+    "copy_hover_hotkey", "copy_hover_hotkey_preset",
     "translation_side_by_side", "close_on_cursor_leave", "cursor_close_margin",
 )
 CONNECTION_KEYS = {"anki": "anki/connection", "translation": "translation_connection"}
@@ -260,7 +261,8 @@ PROFILE_PAGE_KEYS = {
                       "hidden_examples_dictionaries", "hidden_grammar_dictionaries", "hidden_etymology_dictionaries",
                       "combine_frequencies"),
     "Shortcuts": ("hotkey", "hotkey_preset", "translation_hotkey", "translation_hotkey_preset",
-                  "copy_hotkey", "copy_hotkey_preset", "hover_hotkey", "hover_hotkey_preset", "popup/",
+                  "copy_hotkey", "copy_hotkey_preset", "copy_hover_hotkey", "copy_hover_hotkey_preset",
+                  "hover_hotkey", "hover_hotkey_preset", "popup/",
                   "anki/shortcut", "anki/shortcut_preset", "pin_shortcut", "pin_shortcut_preset", "pin_gesture",
                   "scan_bindings", "block_scan_keys", "side_button_scrolling"),
     "Popup": ("theme_name", "font_family", "font_size_header", "font_size_reading", "font_size_definitions", "font_size_sentence",
@@ -290,6 +292,7 @@ SHORTCUT_DEFAULTS = {
     "hotkey": ("<cmd>+<shift>+d" if sys.platform == "darwin" else "<ctrl>+<shift>+d"),
     "translation_hotkey": ("<cmd>+<shift>+t" if sys.platform == "darwin" else "<ctrl>+<shift>+t"),
     "copy_hotkey": ("<cmd>+<shift>+x" if sys.platform == "darwin" else "<ctrl>+<shift>+x"),
+    "copy_hover_hotkey": "",
     "hover_hotkey": ("<cmd>+<shift>+h" if sys.platform == "darwin" else "<ctrl>+<shift>+h"),
     "pin_shortcut": "c", "popup/copy_text_shortcut": "Ctrl+C",
     "popup/replay_shortcut": "R", "popup/anki_shortcut": "Shift+A", "popup/copy_shortcut": "Shift+C",
@@ -303,6 +306,7 @@ APP_SHORTCUT_DEFAULTS = {
 }
 SHORTCUT_PRESETS = {
     "hotkey": "Ctrl+Shift+D", "translation_hotkey": "Ctrl+Shift+T", "copy_hotkey": "Ctrl+Shift+X",
+    "copy_hover_hotkey": "Ctrl+Shift+Y",
     "hover_hotkey": "Ctrl+Shift+H", "pin_shortcut": "C", "popup/copy_text_shortcut": "Ctrl+C",
     "popup/replay_shortcut": "R", "popup/anki_shortcut": "Shift+A", "popup/copy_shortcut": "Shift+C",
     "popup/back_shortcut": "Alt+Left", "popup/history_shortcut": "Shift+H", "anki/shortcut": "Shift+A",
