@@ -376,6 +376,7 @@ class Library:
         self.revision += 1
         self._change_revision = _changes.get(self._identity, 0)
         self.close()
+        self._signature = self._inventory_signature()
         self.errors = []
         selected = {}
         try:
@@ -389,7 +390,9 @@ class Library:
         order = preferences.get("order", [])
         disabled = disabled if isinstance(disabled, list) else []
         order = order if isinstance(order, list) else []
-        for path in sorted(self.directory.glob("*.sqlite3"), key=lambda p: p.stat().st_mtime_ns, reverse=True):
+        packs = {name: modified for name, modified, _ in self._signature if name.endswith(".sqlite3")}
+        for name, modified in sorted(packs.items(), key=lambda item: item[1], reverse=True):
+            path = self.directory / name
             if path.with_suffix(".removing").exists():
                 continue
             db = None
@@ -404,8 +407,8 @@ class Library:
                 identity = metadata["resource_id"]
                 previous = selected.get(identity)
                 if previous:
-                    previous_time = int(previous[1].get("imported_at_ns", previous[0].stat().st_mtime_ns))
-                    if previous_time >= int(metadata.get("imported_at_ns", path.stat().st_mtime_ns)):
+                    previous_time = int(previous[1].get("imported_at_ns", packs[previous[0].name]))
+                    if previous_time >= int(metadata.get("imported_at_ns", modified)):
                         db.close()
                         continue
                     previous[2].close()
@@ -419,7 +422,6 @@ class Library:
                 self.errors.append(f"{path.name}: {error}")
         self.packs.sort(key=lambda p: (next((order.index(key) for key in (p[1]["resource_id"], p[0].name)
                                            if key in order), len(order)), p[1]["title"]))
-        self._signature = self._inventory_signature()
         self._next_inventory_check = monotonic() + 2
 
     def _inventory_signature(self):
@@ -688,7 +690,7 @@ class Library:
 
 def remove_dictionary(directory, filename, refresh, cancelled):
     """Remove all revisions of one pack after readers release Windows file handles."""
-    root = Path(directory).resolve()
+    root = Path(directory or default_library_path()).resolve()
     target = (root / filename).resolve()
     if target.parent != root or target.suffix != ".sqlite3":
         raise ValueError("Choose an installed dictionary.")
@@ -726,7 +728,7 @@ def remove_dictionary(directory, filename, refresh, cancelled):
                     remaining.remove(path)
                 except PermissionError:
                     if monotonic() >= deadline:
-                        raise OSError("Dictionary is still in use. Close other Wordcel windows and try again.")
+                        raise OSError("The dictionary is still open. Close Wordcel subtitle lookups or other readers and retry.")
             if remaining:
                 cancelled.wait(.05)
     finally:

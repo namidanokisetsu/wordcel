@@ -277,15 +277,15 @@ def resource_usage(settings, asset):
 def remove_asset(key, directory, refresh, cancelled, *, data_root=None, cache_root=None):
     if cancelled.is_set():
         raise InterruptedError("Removal cancelled.")
+    if key.startswith("dictionary:"):
+        from wordcel.dictionary.library import remove_dictionary
+        remove_dictionary(directory, key.removeprefix("dictionary:"), refresh, cancelled)
+        return
     data, cache = _roots(data_root, cache_root)
     assets = inventory(directory, data_root=data, cache_root=cache)
     asset = next((asset for asset in assets if asset.key == key), None)
     if asset is None or not asset.removable:
         raise ValueError("Choose an installed download.")
-    if asset.kind == "dictionary":
-        from wordcel.dictionary.library import remove_dictionary
-        remove_dictionary(directory, asset.value, refresh, cancelled)
-        return
     if asset.kind in {"translation", "runtime"}:
         from wordcel.scripts.translation_server import shutdown_server
         shutdown_server()

@@ -311,12 +311,17 @@ def main():
     app = QApplication(["wordcel-browser-lookup", "-platform", "offscreen"])
     output, sys.stdout = sys.stdout, sys.stderr
     lookup = BrowserLookup()
+    # An idle helper must release Windows file handles when the desktop removes a pack.
+    library_updates = QTimer(app)
+    library_updates.timeout.connect(lookup.engine.refresh_if_changed)
+    library_updates.start(500)
     pipe = RequestPipe(lookup, output)
     pipe.closed.connect(app.quit)
     Thread(target=pipe.read, name="browser-lookup-input", daemon=True).start()
     try:
         app.exec()
     finally:
+        library_updates.stop()
         if lookup.audio:
             lookup.audio.shutdown()
         lookup.engine.close()
