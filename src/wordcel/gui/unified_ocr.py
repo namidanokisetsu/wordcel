@@ -16,6 +16,7 @@ from wordcel.ocr.frames import RecognizedFrame
 from wordcel.utils.lastest_queue import LatestValueQueue
 from wordcel.utils.capture import CaptureRequest, PixelFrame, RegionCapture
 from wordcel.utils.timing import mark
+from wordcel.utils.window_focus import foreground_is_fullscreen
 from wordcel.gui.lookup_session import LookupSession
 from wordcel.language.profiles import get_profile
 
@@ -1183,7 +1184,11 @@ class UnifiedOCR(QObject):
         handle = int(self.window.winId()) if sys.platform == "win32" else None
         if self._capture_exclusion_handle != handle:
             self._capture_excluded = False
-        if (visible or sys.platform == "win32") and not self._capture_excluded and (
+        if sys.platform == "win32" and foreground_is_fullscreen():
+            # Capture-excluded windows can disappear over fullscreen games.
+            # Mask the popup in the captured pixels instead.
+            self.restore_capture_visibility()
+        elif (visible or sys.platform == "win32") and not self._capture_excluded and (
                 sys.platform != "win32" or self._capture_exclusion_handle != handle):
             self._capture_excluded = exclude_from_capture(self.window, True)
             self._capture_exclusion_handle = handle
