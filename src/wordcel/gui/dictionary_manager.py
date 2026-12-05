@@ -307,11 +307,13 @@ class SetupDialog(SettingsNavigation, QDialog):
         self.close_on_cursor_leave.toggled.connect(self.cursor_close_margin.setEnabled)
         self.cursor_close_margin.valueChanged.connect(lambda value: self.autosave(lambda: settings.setValue(f"profiles/{self.profile.currentData()}/cursor_close_margin", value)))
         shared_layout.addRow("Cursor grace area", self.cursor_close_margin)
-        self.avoid_source_text = QCheckBox("Keep source text visible")
-        self.avoid_source_text.setToolTip("Leave room for the recognized text block when placing lookup popups")
-        self.avoid_source_text.toggled.connect(lambda enabled: self.autosave(lambda: settings.setValue(
-            f"profiles/{self.profile.currentData()}/avoid_source_text", enabled)))
-        shared_layout.addRow(self.avoid_source_text)
+        self.popup_anchor = QComboBox()
+        self.popup_anchor.addItem("Cursor", False)
+        self.popup_anchor.addItem("Text block edge", True)
+        self.popup_anchor.setToolTip("Measure the popup gap from the cursor or the edge of the recognized text block")
+        self.popup_anchor.currentIndexChanged.connect(lambda _: self.autosave(lambda: settings.setValue(
+            f"profiles/{self.profile.currentData()}/avoid_source_text", self.popup_anchor.currentData())))
+        shared_layout.addRow("Popup anchor", self.popup_anchor)
         self.vertical_popup_sides = QCheckBox("Place beside vertical text")
         self.vertical_popup_sides.setChecked(settings.value(f"profiles/{self.profile.currentData()}/vertical_popup_sides", True, bool))
         self.vertical_popup_sides.toggled.connect(lambda enabled: self.autosave(lambda: settings.setValue(f"profiles/{self.profile.currentData()}/vertical_popup_sides", enabled)))
@@ -1130,7 +1132,8 @@ class SetupDialog(SettingsNavigation, QDialog):
                 self.translation_split.setChecked(self.settings.value(f"profiles/{code}/translation_side_by_side", False, bool))
                 self.close_on_cursor_leave.setChecked(self.settings.value(f"profiles/{code}/close_on_cursor_leave", False, bool))
                 self.cursor_close_margin.setValue(self.settings.value(f"profiles/{code}/cursor_close_margin", 60, int))
-                self.avoid_source_text.setChecked(self.settings.value(f"profiles/{code}/avoid_source_text", False, bool))
+                self.popup_anchor.setCurrentIndex(self.popup_anchor.findData(
+                    self.settings.value(f"profiles/{code}/avoid_source_text", False, bool)))
                 self.vertical_popup_sides.setChecked(self.settings.value(f"profiles/{code}/vertical_popup_sides", True, bool))
                 for axis, control in self.popup_positions.items():
                     control.setCurrentIndex(max(0, control.findData(self.settings.value(f"profiles/{code}/{axis}_popup_position"))))
