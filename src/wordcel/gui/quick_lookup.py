@@ -1585,25 +1585,38 @@ class QuickLookupWindow(QDialog):
         reading = (not self._peek or self.is_pinned) and not self._reading_size_custom and self._normal_size == QSize(480, 340)
         if self._shutting_down or not (preview or reading):
             return
+        if self._needs_place and not self.isVisible():
+            return
+        maximum = max(190, self.settings.value("preview_max_height", 340, type=int)) if preview else self._normal_size.height()
+        if preview and self._needs_place:
+            point = self._lookup_anchor
+            screen = QApplication.screenAt(point) or QApplication.primaryScreen()
+            if screen is not None:
+                available = self._peek_geometry(point, maximum, screen.availableGeometry())
+                maximum = available.height()
+                if self.width() != available.width():
+                    self.setMinimumWidth(min(340, available.width()))
+                    self.resize(available.width(), self.height())
+        self.layout().activate()
+        self.frame.layout().activate()
         identity = (self._render_identity, self.browser.viewport().width())
         if identity == self._fit_identity and not self._needs_place:
             return
-        self._fit_identity = identity
         mark("fit", self.revision)
         minimum_height = 72 if preview else 190
         if reading and self._inline_actions() and not self._result.entries:
             minimum_height = 0
-        self.layout().activate()
         document = self.browser.document()
         document.setTextWidth(self.browser.viewport().width())
         chrome = self.height() - self.browser.viewport().height()
         natural_height = (document.size().height() - document.rootFrame().frameFormat().bottomMargin()
                           + document.documentMargin())
         scroller = self.browser.section_scroll
-        if reading and scroller.enabled and len(scroller.boundaries()) > 1:
-            natural_height = min(natural_height, scroller.boundaries()[1][0])
+        if scroller.enabled and reading:
+            boundaries = scroller.boundaries()
+            if len(boundaries) > 1:
+                natural_height = min(natural_height, boundaries[1][0])
         desired = math.ceil(natural_height) + chrome + 2
-        maximum = max(190, self.settings.value("preview_max_height", 340, type=int)) if preview else self._normal_size.height()
         if reading and self._peek:
             maximum = max(maximum, self._preview_viewport_height + chrome + 2)
         if desired > maximum:
@@ -1633,6 +1646,7 @@ class QuickLookupWindow(QDialog):
         if self._needs_place:
             self._place()
             self._needs_place = False
+        self._fit_identity = (self._render_identity, self.browser.viewport().width())
         self._auto_fit_size = self.size()
 
     def set_compact_preview(self, enabled):
@@ -1996,6 +2010,14 @@ class QuickLookupWindow(QDialog):
             self._history = self._history[:index + 1]
             self.go_back()
 
+    def _peek_geometry(self, point, height, area):
+        key = "vertical_popup_position" if self._lookup_vertical else "horizontal_popup_position"
+        prefix = f"profiles/{self.active_profile}/"
+        return lookup_geometry(point, QSize(self._normal_size.width(), height), self._normal_size, area,
+                               self.settings.value(prefix + key, "more_room"), self._lookup_vertical,
+                               expand_down=self.settings.value(prefix + "popup_expansion") == "down",
+                               source_bounds=self._lookup_source_bounds)
+
     def _place(self):
         mark("place", self.revision)
         point = (self._lookup_anchor if self._peek and self._lookup_anchor is not None
@@ -2021,13 +2043,9 @@ class QuickLookupWindow(QDialog):
                 self.move(max(area.left(), min(x - self.width() // 2, area.right() + 1 - self.width())),
                           max(area.top(), min(y, area.bottom() + 1 - self.height())))
             elif self._peek:
-                key = "vertical_popup_position" if self._lookup_vertical else "horizontal_popup_position"
                 prefix = f"profiles/{self.active_profile}/"
                 self._lookup_expand_down = self.settings.value(prefix + "popup_expansion") == "down"
-                geometry = lookup_geometry(point, QSize(self._normal_size.width(), self.height()), self._normal_size, area,
-                                           self.settings.value(prefix + key, "more_room"), self._lookup_vertical,
-                                           expand_down=self._lookup_expand_down,
-                                           source_bounds=self._lookup_source_bounds)
+                geometry = self._peek_geometry(point, self.height(), area)
                 if self._lookup_source_bounds is not None or self._lookup_expand_down and geometry.bottom() < point.y():
                     self._lookup_entry_pending = True
                 self.setMinimumSize(min(340, geometry.width()), min(self.minimumHeight(), geometry.height()))
@@ -2969,6 +2987,9 @@ class QuickLookupWindow(QDialog):
         from wordcel.utils.window_focus import configure_macos_popup
         if not self._capture_visibility:
             self.remember_foreground()
+        if self._needs_place:
+            # Child layouts have their current geometry before the first paint.
+            self._fit_preview()
         configure_macos_popup(self)
         super().showEvent(event)
 

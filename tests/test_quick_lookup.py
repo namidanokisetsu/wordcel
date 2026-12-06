@@ -2202,6 +2202,19 @@ class QuickLookupTests(unittest.TestCase):
                 self.assertFalse(y < height < y + line.height(), (y, height, y + line.height()))
             block = block.next()
 
+    def test_first_preview_reflows_at_its_placed_width_before_fitting(self):
+        word = entry(definitions=("A long definition with several lines that need to wrap. " * 11,))
+        with patch("wordcel.gui.quick_lookup.QCursor.pos", return_value=QPoint(100, 100)):
+            self.window.show_entries((word,), word.term, peek=True)
+            browser = self.window.browser
+            self.assertEqual(browser.verticalScrollBar().maximum(), 0)
+            self.assertGreaterEqual(browser.viewport().height(), browser.document().size().height())
+            expected = self.window.size()
+            self.window.hide()
+            self.window.resize(350, 250)
+            self.window.show_entries((word,), word.term, peek=True)
+            self.assertEqual(self.window.size(), expected)
+
     def test_compact_phrase_preview_can_scroll_to_component_words(self):
         self.window.set_mode("tr")
         words = (entry("yer işaretleri", "Bilingual", ("Bookmark. " * 80,), "tr"),
