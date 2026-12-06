@@ -47,7 +47,8 @@ class ContextHit:
 
         starts = [self.start]
         left_limit = max(0, self.end - max_length)
-        if "\n" in self.text[left_limit:self.start + max_length]:
+        same_line = self.language == "tr"
+        if same_line or "\n" in self.text[left_limit:self.start + max_length]:
             lookbehind = max(0, left_limit - 2)
             previous = self.start
             for start, end in reversed(profile.word_spans(self.text[lookbehind:self.start])):
@@ -61,7 +62,7 @@ class ContextHit:
             ends.insert(0, self.end)
         candidates = ((start, end) for start in starts for end in ends
                       if (start, end) != (self.start, self.end) and end - start <= max_length
-                      and (start == self.start or "\n" in self.text[start:end]))
+                      and (same_line or start == self.start or "\n" in self.text[start:end]))
         return tuple(sorted(candidates, key=lambda span: span[0] - span[1]))
 
 

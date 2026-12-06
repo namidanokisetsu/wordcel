@@ -26,6 +26,7 @@ class SearchResult:
     translation_model: str = ""
     matched_length: int = 0
     analyses: tuple = ()
+    preview_headwords: tuple[tuple[str, str], ...] = ()
 
 
 class SearchEngine:

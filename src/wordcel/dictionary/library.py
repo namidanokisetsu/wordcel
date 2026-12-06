@@ -485,10 +485,21 @@ class Library:
         form_paths = {}
         form_depths = dict.fromkeys(keys, 0)
 
-        def form_rows(meta, db, candidate, fold=False):
+        def form_rows(db, candidate, fold=False):
             column = "folded" if fold else "key"
-            return db.execute(f"SELECT target,labels FROM forms WHERE {column}=? LIMIT 64",
-                              (folded(candidate) if fold else candidate,))
+            query = folded(candidate) if fold else candidate
+            rows = db.execute(f"SELECT target,labels FROM forms WHERE {column}=? LIMIT 64", (query,))
+            single_turkish_word = language == "tr" and len(candidate.split()) == 1
+            for target, labels in rows:
+                # Turkish form packs can index only the last word of a compound.
+                # Retain joined/spaced spelling variants with the same letters.
+                if single_turkish_word:
+                    words = target.split()
+                    if len(words) > 1:
+                        joined = "".join(words)
+                        if (folded(joined) if fold else joined) != query:
+                            continue
+                yield target, labels
 
         def remember_form(candidate, target, raw):
             depth = form_depths[candidate] + 1
@@ -513,9 +524,9 @@ class Library:
         frontier = set(keys)
         for _ in range(3):
             following = set()
-            for _, meta, db in packs:
+            for _, _, db in packs:
                 for candidate in sorted(frontier):
-                    for row in form_rows(meta, db, candidate):
+                    for row in form_rows(db, candidate):
                         remember_form(candidate, row[0], row[1])
                         if row[0] not in keys and len(keys) < 128:
                             keys[row[0]] = "form"
@@ -527,8 +538,8 @@ class Library:
         if language == "tr" and tolerant:
             # A single indexed query fixes any number of missing Turkish accents.
             folded_keys = {term: "spelling"}
-            for _, meta, db in packs:
-                for row in form_rows(meta, db, term, fold=True):
+            for _, _, db in packs:
+                for row in form_rows(db, term, fold=True):
                     remember_form(term, row[0], row[1])
                     folded_keys[row[0]] = "form spelling"
             result += self._lookup_keys(packs, folded_keys, limit, fold=True, inflections=inflections())

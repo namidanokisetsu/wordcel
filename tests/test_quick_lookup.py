@@ -2202,6 +2202,24 @@ class QuickLookupTests(unittest.TestCase):
                 self.assertFalse(y < height < y + line.height(), (y, height, y + line.height()))
             block = block.next()
 
+    def test_compact_phrase_preview_can_scroll_to_component_words(self):
+        self.window.set_mode("tr")
+        words = (entry("yer işaretleri", "Bilingual", ("Bookmark. " * 80,), "tr"),
+                 entry("yer", "Monolingual", ("place",), "tr"),
+                 entry("işaret", "Monolingual", ("sign",), "tr"),
+                 entry("yemek", "Monolingual", ("eat",), "tr"))
+        with patch("wordcel.gui.quick_lookup.QCursor.pos", return_value=QPoint(100, 100)):
+            self.window.show_entries(words, "yer işaretleri", "tr", peek=True,
+                                     preview_headwords=(("yer", ""), ("işaret", "")))
+        browser = self.window.browser
+        self.assertEqual([block for block in browser.toPlainText().splitlines() if block],
+                         [words[0].term, words[0].definitions[0].strip(), "yer", "place", "işaret", "sign"])
+        bar = browser.verticalScrollBar()
+        self.assertGreater(bar.maximum(), 0)
+        bar.setValue(bar.maximum())
+        self.assertTrue(browser.viewport().rect().intersects(browser.cursorRect(browser.document().find("place"))))
+        self.assertTrue(browser.viewport().rect().intersects(browser.cursorRect(browser.document().find("sign"))))
+
     def test_compact_preview_keeps_complete_senses_with_a_bounded_height(self):
         self.window.set_mode("tr")
         self.settings.setValue("profiles/tr/preview_definitions", 3)

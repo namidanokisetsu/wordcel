@@ -194,11 +194,13 @@ def render_result(result, expanded=(), preview=False, overlay_actions=False, sho
             parts.append("<hr>")
     anchored = set()
     for group_index, ((term, reading), variants) in enumerate(groups.items()):
-        if compact and group_index:
-            break
+        if compact and group_index and (term, reading) not in result.preview_headwords:
+            continue
         dictionaries = OrderedDict()
-        for entry in next(iter(variants.values())):
-            if not compact or entry.source == sources[0]:
+        records = next(iter(variants.values()))
+        preview_source = records[0].source
+        for entry in records:
+            if not compact or entry.source == preview_source:
                 dictionaries.setdefault(entry.source, []).append(entry)
         if group_index and separate_headwords:
             parts.append("<hr>")
@@ -222,7 +224,7 @@ def render_result(result, expanded=(), preview=False, overlay_actions=False, sho
         readings_html = []
         for (_, variant_reading), entries in variants.items():
             if compact:
-                entries = tuple(entry for entry in entries if entry.source == sources[0])
+                entries = tuple(entry for entry in entries if entry.source == preview_source)
             if result.source == "ru":
                 variant_reading = reading
             pitches = (tuple(pitch for entry in entries for pitch in entry.pitches)

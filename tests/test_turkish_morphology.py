@@ -116,6 +116,11 @@ class TurkishLookupTests(unittest.TestCase):
         rows += [('çevirmek', ['turn']), ('çevir', [['çevirmek', ['imperative']]])]
         rows += [('dalga geçmek', ['make fun of']), ('kafaya takmak', ['dwell on']),
                  ('rahat bir nefes', ['fresh air']), ('rahat bir nefes almak', ['breathe a sigh of relief'])]
+        rows += [('yer işaretleri', ['bookmarks']), ('yer', ['place']), ('topluluk', ['community']),
+                 ('işaretleri', [['işaret', ['plural']], ['tırnak işareti', ['plural']]]),
+                 ('işaret', ['sign']), ('tırnak işareti', ['quotation mark']),
+                 ('tırnak işaretleri', [['tırnak işareti', ['plural']]]),
+                 ('hoşgeldin', [['hoş geldin', []]]), ('hoş geldin', ['welcome'])]
         with zipfile.ZipFile(archive, 'w') as bundle:
             bundle.writestr('index.json', json.dumps(dict(title='fixture', format=3, sourceLanguage='tr')))
             bundle.writestr('term_bank_1.json', json.dumps([[word, '', '', '', 0, definitions, -1, ''] for word, definitions in rows]))
@@ -156,7 +161,28 @@ class TurkishLookupTests(unittest.TestCase):
         result, matched = _lookup_hit(self.engine, hit, 'tr', True)
         self.assertEqual([entry.term for entry in result.entries], ['rahat bir nefes almak'])
         self.assertEqual(matched.sentence, (text, 0, len(text) - 1))
-        self.analyzer.candidates.assert_called_once_with(text, text.index('aldım'), len(text) - 1)
+        self.assertEqual(self.analyzer.candidates.call_args_list[0].args, (text, text.index('aldım'), len(text) - 1))
+
+    def test_bookmarks_hover_preserves_phrase_and_component_word_matches(self):
+        from wordcel.gui.unified_ocr import _lookup_hit
+        from wordcel.ocr.context import ContextHit
+
+        text = 'Topluluk yer işaretleri'
+        for word in ('yer', 'işaretleri'):
+            with self.subTest(word=word):
+                start = text.index(word)
+                hit = ContextHit(word, text, start, start + len(word), 'tr')
+                result, matched = _lookup_hit(self.engine, hit, 'tr', True)
+                self.assertEqual([entry.term for entry in result.entries], ['yer işaretleri', 'yer', 'işaret'])
+                self.assertEqual(result.preview_headwords, (('yer', ''), ('işaret', '')))
+                self.assertEqual(matched.sentence, (text, 9, len(text)))
+                self.assertEqual(matched.anchor, hit.anchor)
+
+    def test_turkish_forms_do_not_supply_missing_compound_words(self):
+        for text, expected in (('işaretleri', 'işaret'), ('isaretleri', 'işaret'),
+                               ('tırnak işaretleri', 'tırnak işareti'), ('hoşgeldin', 'hoş geldin')):
+            with self.subTest(text=text):
+                self.assertEqual([entry.term for entry in self.search(text).entries], [expected])
 
     def test_exact_phrase_matches_before_analysis_and_missing_phrases_stay_empty(self):
         exact = self.search('dalga\ngeçmek', phrase=True, foreign='tr')

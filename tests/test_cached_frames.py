@@ -230,13 +230,14 @@ class CachedFrameTests(unittest.TestCase):
                 for point in (QPoint(80, 100), QPoint(280, 100)):
                     controller.hit_latest(point, monotonic())
                     results.get(timeout=2)
-                self.assertEqual([call.args[0] for call in engine.search.call_args_list], ["kitap ev", "kitap", "ev"])
+                self.assertEqual([call.args[0] for call in engine.search.call_args_list],
+                                 ["kitap ev", "kitap", "kitap ev", "ev"])
                 controller.hit_latest(QPoint(282, 100), monotonic())
                 self.assertFalse(release.is_set())
-                self.assertEqual(engine.search.call_count, 3)
+                self.assertEqual(engine.search.call_count, 4)
                 controller.invalidate()
                 controller.hit_latest(QPoint(80, 100), monotonic())
-                self.assertEqual(engine.search.call_count, 3)
+                self.assertEqual(engine.search.call_count, 4)
             finally:
                 release.set()
                 scan.stop()

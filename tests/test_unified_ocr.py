@@ -14,6 +14,7 @@ from PyQt6.QtCore import QPoint, QRect, QSettings, Qt, pyqtSignal
 from PyQt6.QtGui import QImage, QPixmap
 from PyQt6.QtWidgets import QApplication, QCheckBox, QLineEdit, QToolButton, QWidget
 
+from wordcel.dictionary.search import SearchResult
 from wordcel.gui.unified_ocr import HitWorker, PaddleScan, ScanWorker, UnifiedOCR
 from wordcel.ocr.context import ContextHit
 from wordcel.ocr.interface import BoundingBox, Paragraph, Word
@@ -64,7 +65,7 @@ class ScanWorkerTests(unittest.TestCase):
         provider = Mock(return_value=recognized())
         with patch("wordcel.gui.resources.ocr_ready", return_value=True), \
                 patch.object(worker, "provider", return_value=provider) as factory, \
-                patch("wordcel.dictionary.search.SearchEngine"):
+                patch("wordcel.dictionary.search.SearchEngine", return_value=self.empty_engine()):
             worker.run()
         factory.assert_called_once_with("tr", "paddle", "")
         provider.assert_called_once()
@@ -76,7 +77,7 @@ class ScanWorkerTests(unittest.TestCase):
         worker._preload = ("tr", "paddle", "")
         with patch("wordcel.gui.resources.ocr_ready", return_value=True), \
                 patch.object(worker, "provider", side_effect=[RuntimeError("fixture"), Mock(return_value=recognized())]) as factory, \
-                patch("wordcel.dictionary.search.SearchEngine"):
+                patch("wordcel.dictionary.search.SearchEngine", return_value=self.empty_engine()):
             worker.run()
         self.assertEqual(factory.call_count, 2)
         self.assertEqual(sink.emit.call_count, 1)
@@ -202,7 +203,7 @@ class ScanWorkerTests(unittest.TestCase):
             ("tam\n  olarak ne", .2, "tam olarak", 0, 12),
             ("tam\n  olarak ne", .7, "tam olarak", 0, 12),
             ("tam, olarak ne", .2, "tam", 0, 3),
-            ("tam olarak ne", .7, "olarak", 4, 10),
+            ("tam olarak ne", .7, "tam olarak", 0, 10),
         )
         with tempfile.TemporaryDirectory() as folder:
             archive = Path(folder) / "dictionary.zip"
@@ -232,7 +233,8 @@ class ScanWorkerTests(unittest.TestCase):
                 _, result, (_, hit), error = outcome.args
                 self.assertEqual(error, "")
                 self.assertEqual(result.text, term)
-                self.assertEqual([entry.term for entry in result.entries], [term])
+                expected = [term, "tam", "olarak"] if " " in term else [term]
+                self.assertEqual([entry.term for entry in result.entries], expected)
                 self.assertEqual(hit.sentence, (text, start, end))
                 self.assertEqual(hit.anchor, anchor)
 
@@ -244,10 +246,16 @@ class ScanWorkerTests(unittest.TestCase):
             worker.queue.put(job)
         return worker, sink
 
+    @staticmethod
+    def empty_engine():
+        engine = Mock()
+        engine.search.side_effect = lambda text, **_: SearchResult(text, "tr", "en")
+        return engine
+
     def test_failed_engine_initialization_reports_error_and_can_retry(self):
         image = image_bytes()
         worker, sink = self.make_worker([(1, image, (0.2, 0.5), "tr"), (2, image, (0.2, 0.5), "tr"), None])
-        engine = Mock()
+        engine = self.empty_engine()
         with patch("wordcel.dictionary.search.SearchEngine", side_effect=[RuntimeError("fixture init"), engine]), \
                 patch.object(worker, "provider", return_value=lambda image: recognized()):
             worker.run()
@@ -265,7 +273,7 @@ class ScanWorkerTests(unittest.TestCase):
                 patch.object(worker, "provider", return_value=provider):
             worker.run()
         provider.assert_called_once()
-        self.assertEqual([call.args[0] for call in engine.search.call_args_list], ["kitap ev", "kitap", "ev"])
+        self.assertEqual([call.args[0] for call in engine.search.call_args_list], ["kitap ev", "kitap", "kitap ev", "ev"])
         self.assertEqual([call.args[2].text for call in sink.emit.call_args_list], ["kitap ev", "kitap ev"])
         engine.refresh.assert_not_called()
 
@@ -551,7 +559,7 @@ class ScanWorkerTests(unittest.TestCase):
         worker, sink = self.make_worker([
             (1, image, (.2, .5), 'tr', ('paddle', '')),
             (2, image, (.7, .5), 'tr', ('paddle', '')), None])
-        with patch('wordcel.dictionary.search.SearchEngine', return_value=Mock()), \
+        with patch('wordcel.dictionary.search.SearchEngine', return_value=self.empty_engine()), \
                 patch.object(worker, 'provider', return_value=scanner):
             worker.run()
         scanner.scan.assert_called_once()
