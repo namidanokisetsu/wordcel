@@ -277,7 +277,7 @@ class DataPanel(QWidget):
             row.asset = asset
             using = resource_usage(self.owner.settings, asset)
             row.using = using
-            source = asset.source or {"ocr": "Local OCR", "runtime": "llama.cpp", "translation": "Tencent Hy-MT2",
+            source = asset.source or {"ocr": "Local OCR", "runtime": "llama.cpp", "translation": "Tencent Hy-MT3",
                                       "morphology": "Stanza", "fonts": "KanjiStrokeOrders"}.get(asset.kind, "")
             origin = ""
             if asset.kind == "dictionary":

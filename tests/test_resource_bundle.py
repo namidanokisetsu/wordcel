@@ -202,6 +202,25 @@ class TranslationBundleTests(unittest.TestCase):
             import_bundle(self.archive, self.destination / "library", lambda text: None, self.cancelled,
                           **self.kwargs(self.destination))
 
+    def test_import_upgrades_legacy_manifest_and_preserves_retired_model(self):
+        from wordcel.translation_catalog import RETIRED_MODELS
+
+        self.make_translation()
+        source = self.source / "data/translation"
+        destination = self.destination / "data/translation"
+        retired = dict(name="Old model", file="old.gguf", size=3, sha256=hashlib.sha256(b"old").hexdigest())
+        (source / "models/old.gguf").write_bytes(b"old")
+        legacy = json.loads((source / "installation.json").read_text(encoding="utf-8"))
+        legacy["models"]["lightweight"] = dict(path="models/old.gguf", size=3, sha256=retired["sha256"])
+        destination.mkdir(parents=True)
+        (destination / "installation.json").write_text(json.dumps(legacy), encoding="utf-8")
+        with patch.dict(RETIRED_MODELS, lightweight=retired):
+            self.export()
+            self.import_archive()
+        self.assertEqual((destination / "models/old.gguf").read_bytes(), b"old")
+        installed = json.loads((destination / "installation.json").read_text(encoding="utf-8"))
+        self.assertEqual(installed["models"]["lightweight"]["path"], "models/model.gguf")
+
     def rewrite(self, transform):
         with zipfile.ZipFile(self.archive) as bundle:
             files = {item.filename: bundle.read(item) for item in bundle.infolist()}

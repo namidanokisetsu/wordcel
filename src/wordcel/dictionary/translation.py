@@ -34,7 +34,7 @@ LANGUAGE_NAMES = {
     "el": "Greek", "sv": "Swedish", "fi": "Finnish", "da": "Danish",
     "no": "Norwegian", "hu": "Hungarian", "ro": "Romanian", "bg": "Bulgarian",
 }
-# Publisher's 33 languages and five regional/minority varieties, with code aliases.
+# Wordcel's built-in language choices, with code aliases.
 # Other local servers may support more; dictionary support is independent.
 MANAGED_LANGUAGES = frozenset("zh cmn en fr pt es ja tr ru ar ko th it de vi ms id tl fil hi pl cs nl km my fa gu ur te mr he bn ta uk bo kk mn ug yue".split())
 TRANSLATION_ALIASES = {"cmn": "zh", "fil": "tl", "zh-hans": "zh", "zh-tw": "zh-hant", "zh-hk": "zh-hant"}
@@ -288,7 +288,7 @@ class LocalTranslator:
         if settings.provider == "server" and not is_custom_profile(settings.profile):
             for code in (source, target):
                 if translation_language(code) not in managed_translation_languages():
-                    raise ValueError(f"Hy-MT2 does not list support for {code}. Dictionary lookup is still available.")
+                    raise ValueError(f"Built-in translation does not support {code}. Dictionary lookup is still available.")
         if settings.provider == "server" and settings.auto_start:
             from wordcel.scripts.translation_server import request_lock
             with request_lock(self._cancelled):
@@ -321,7 +321,7 @@ class LocalTranslator:
         prompt = (f"Translate the following text into {target_name}. Note that you should only output "
                   "the translated result without any additional explanation:\n" + text)
         # Publisher parameters mapped to llama.cpp's repeat_penalty spelling.
-        # https://huggingface.co/tencent/Hy-MT2-7B-GGUF
+        # https://huggingface.co/tencent/Hy-MT3-1.8B#inference-and-deployment
         request = dict(model=settings.model, messages=[dict(role="user", content=prompt)],
                        temperature=0.7, top_p=0.6, top_k=20, repeat_penalty=1.05,
                        min_p=0.0, max_tokens=4096, stream=bool(on_text and settings.stream))

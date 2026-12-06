@@ -19,8 +19,8 @@ class ModelCatalogTests(unittest.TestCase):
             self.assertEqual(options.profile, identity)
             self.assertEqual(MODELS[identity]["quantization"], "Q8_0")
         self.assertEqual(TranslationSettings(profile="compact").validated().profile, "compact")
-        self.assertEqual(MODELS["compact"]["size"], 1133080448)
-        self.assertIn("1.1 GB", model_label("compact"))
+        self.assertEqual(MODELS["compact"]["quantization"], "Q4_K_M")
+        self.assertIn("1.3 GB", model_label("compact"))
 
     def test_recommendation_accounts_for_context_and_system_memory(self):
         gib = 1024**3

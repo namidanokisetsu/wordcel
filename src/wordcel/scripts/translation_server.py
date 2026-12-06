@@ -1,7 +1,6 @@
-"""Explicit, verified Hy-MT2 installation and an owned loopback llama.cpp server.
+"""Explicit, verified GGUF installation and an owned loopback llama.cpp server.
 
 Assets: github.com/ggml-org/llama.cpp/releases/tag/b11146
-Models: huggingface.co/tencent/Hy-MT2-7B-GGUF and Hy-MT2-1.8B-GGUF
 The pinned release supports --sleep-idle-seconds; inference never downloads.
 """
 import argparse
@@ -574,7 +573,7 @@ atexit.register(shutdown_server, permanent=True)
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Install or run local Hy-MT2 translation")
+    parser = argparse.ArgumentParser(description="Install or run local translation")
     parser.add_argument("--install", nargs="?", const="quality")
     parser.add_argument("--serve", action="store_true")
     parser.add_argument("--backend", choices=("automatic", "cpu", "vulkan", "cuda"), default="automatic")

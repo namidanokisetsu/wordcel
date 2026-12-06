@@ -11,6 +11,7 @@ import tempfile
 import zipfile
 
 from wordcel.optional_runtimes import _cancel, file_hash, safe_member
+from wordcel.translation_catalog import RETIRED_MODELS
 
 
 _TRANSLATION_MANIFEST = "translation/installation.json"
@@ -32,7 +33,7 @@ def _managed_model_spec(profile, path=None, custom=None):
 
 def _managed_model_for_path(path, custom=None):
     from wordcel.translation_catalog import MODELS
-    matches = [spec for spec in MODELS.values()
+    matches = [spec for spec in (*MODELS.values(), *RETIRED_MODELS.values())
                if isinstance(spec, dict) and path == "models/" + spec.get("file", "")]
     if custom:
         from wordcel.translation_models import custom_models
@@ -123,7 +124,9 @@ def _sanitize_translation_manifest(value):
                 if not isinstance(item, dict):
                     raise ValueError("Invalid translation model metadata.")
                 path = _translation_relative(item.get("path"), "model")
-                spec = _managed_model_spec(name, path, custom)
+                retired = RETIRED_MODELS.get(name)
+                is_retired = retired is not None and path == "models/" + retired["file"]
+                spec = retired if is_retired else _managed_model_spec(name, path, custom)
                 digest = item.get("sha256")
                 size = item.get("size")
                 if (not isinstance(digest, str) or len(digest) != 64 or
@@ -137,7 +140,8 @@ def _sanitize_translation_manifest(value):
                     if not isinstance(item["url"], str) or len(item["url"]) > 2048:
                         raise ValueError("Invalid translation model metadata.")
                     model["url"] = item["url"]
-                entries[name] = model
+                if not is_retired:
+                    entries[name] = model
         result[key] = entries
     return result
 

@@ -76,6 +76,7 @@ def cleanup_removed_data(*, data_root=None, cache_root=None):
 def inventory(directory, profiles=(), *, data_root=None, cache_root=None, screenai=""):
     from wordcel.dictionary.library import Library
     from wordcel.scripts.translation_server import MODELS, RELEASE, _platform_key, installation
+    from wordcel.translation_catalog import RETIRED_MODELS
     from wordcel.translation_models import custom_models
     from wordcel.language.support import STANZA_LANGUAGES
     from wordcel.utils.stroke_order_font import PACKAGE
@@ -135,6 +136,10 @@ def inventory(directory, profiles=(), *, data_root=None, cache_root=None, screen
         add("translation:" + name, model.get("name", name),
             kind="translation", value=name, paths=(path,), status=state,
             origin=model.get("source", ""), source=model.get("repo_id", "Local GGUF" if model.get("source") == "local" else ""))
+    for name, model in RETIRED_MODELS.items():
+        path = data / "translation/models" / model["file"]
+        if path.is_file() and path.stat().st_size == model["size"]:
+            add("translation:retired-" + name, model["name"], kind="translation", paths=(path,), source="Tencent Hy-MT2")
     runtimes = set((data / "translation").glob("runtime-*"))
     try:
         platform_key = _platform_key()

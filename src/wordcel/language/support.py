@@ -2,7 +2,6 @@
 
 Checked 2026-10-14 against:
 https://yomidevs.github.io/wiktionary-to-yomitan/release_metadata_yomitan.json
-https://huggingface.co/tencent/Hy-MT2-7B#supported-languages
 https://www.paddleocr.ai/latest/en/version3.x/algorithm/PP-OCRv6/PP-OCRv6.html
 https://github.com/PaddlePaddle/PaddleOCR/blob/release/3.7/paddleocr/_utils/langs.py
 https://raw.githubusercontent.com/stanfordnlp/stanza-resources/main/resources_1.15.0.json
@@ -19,6 +18,7 @@ mg mi mk ml mn mr ms mt my nb nl nn no non nrf nv oc or ota pa pdt pi pl pt ro r
 sco se sga sh sk sl sla-pro sq su sv sw syc ta te tg th tl tr ug uk ur urj-fin-pro uz vec vi vo vot
 xcl yi yo yue zh zlw-ocs zlw-opl zu
 """.split())
+# Built-in language choices are covered by https://huggingface.co/tencent/Hy-MT3-7B#supported-languages.
 TRANSLATION_LANGUAGES = MANAGED_LANGUAGES | {"zh-hant", "zh-tw", "zh-hk"}
 # PP-OCRv6 small: Chinese, English, Japanese and 46 Latin-script languages.
 # Pali belongs to the separate v5 Latin model, not the installed v6 model.

@@ -45,7 +45,7 @@ class TranslationTests(unittest.TestCase):
             self.manual()
             with self.server():
                 self.assertEqual(self.translator.translate("Merhaba.", "tr", "en"), "A translated sentence.")
-        self.assertEqual(self.translator.last_model, "Hy-MT2-7B Q8_0")
+        self.assertEqual(self.translator.last_model, "Hy-MT3-7B Q8_0")
 
     def test_json_response_to_stream_request_is_not_retried(self):
         self.manual()
@@ -129,7 +129,7 @@ class TranslationTests(unittest.TestCase):
         self.manual()
         with self.server():
             for source, target in (("el", "en"), ("en", "sv"), ("bg", "tr")):
-                with self.subTest(source=source, target=target), self.assertRaisesRegex(ValueError, "does not list support"):
+                with self.subTest(source=source, target=target), self.assertRaisesRegex(ValueError, "does not support"):
                     self.translator.translate("text", source, target)
             self.connection.request.assert_not_called()
         save_settings(TranslationSettings(provider="custom", model="wider-model"), self.directory)
@@ -176,7 +176,7 @@ class TranslationTests(unittest.TestCase):
                                                       timeout=120, backend="automatic", directory=self.directory, cancelled=self.translator._cancelled,
                                                       keep_warm=False, request_id=0)
         manager.install_model.assert_not_called()
-        self.assertEqual(self.translator.last_model, "Hy-MT2-1.8B Q8_0")
+        self.assertEqual(self.translator.last_model, "Hy-MT3-1.8B Q8_0")
 
     def test_missing_managed_model_does_not_fall_back_or_make_a_request(self):
         manager = SimpleNamespace(ensure_server=Mock(side_effect=RuntimeError("Install the selected model.")),
