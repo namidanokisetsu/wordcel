@@ -2215,23 +2215,26 @@ class QuickLookupTests(unittest.TestCase):
             self.window.show_entries((word,), word.term, peek=True)
             self.assertEqual(self.window.size(), expected)
 
-    def test_compact_phrase_preview_can_scroll_to_component_words(self):
+    def test_compact_phrase_preview_reveals_component_words_when_pinned(self):
         self.window.set_mode("tr")
-        words = (entry("yer işaretleri", "Bilingual", ("Bookmark. " * 80,), "tr"),
-                 entry("yer", "Monolingual", ("place",), "tr"),
-                 entry("işaret", "Monolingual", ("sign",), "tr"),
-                 entry("yemek", "Monolingual", ("eat",), "tr"))
+        meaning = ("That's how it is. " * 80).strip()
+        words = (entry("işte öyle", "Bilingual", (meaning,), "tr"),
+                 entry("işte", "Monolingual", ("there you go",), "tr"),
+                 entry("öyle", "Monolingual", ("like that",), "tr"),
+                 entry("iş", "Monolingual", ("work",), "tr"))
         with patch("wordcel.gui.quick_lookup.QCursor.pos", return_value=QPoint(100, 100)):
-            self.window.show_entries(words, "yer işaretleri", "tr", peek=True,
-                                     preview_headwords=(("yer", ""), ("işaret", "")))
+            self.window.show_entries(words, words[0].term, "tr", peek=True)
         browser = self.window.browser
         self.assertEqual([block for block in browser.toPlainText().splitlines() if block],
-                         [words[0].term, words[0].definitions[0].strip(), "yer", "place", "işaret", "sign"])
+                         [words[0].term, meaning])
+        self.window.pin.setChecked(True)
         bar = browser.verticalScrollBar()
         self.assertGreater(bar.maximum(), 0)
         bar.setValue(bar.maximum())
-        self.assertTrue(browser.viewport().rect().intersects(browser.cursorRect(browser.document().find("place"))))
-        self.assertTrue(browser.viewport().rect().intersects(browser.cursorRect(browser.document().find("sign"))))
+        for definition in ("there you go", "like that"):
+            cursor = browser.document().find(definition)
+            self.assertFalse(cursor.isNull())
+            self.assertTrue(browser.viewport().rect().intersects(browser.cursorRect(cursor)))
 
     def test_compact_preview_keeps_complete_senses_with_a_bounded_height(self):
         self.window.set_mode("tr")

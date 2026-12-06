@@ -2531,7 +2531,7 @@ class QuickLookupWindow(QDialog):
         self.audio.play_text(text, language, self.revision, self.settings, profile=self.active_profile)
 
     def show_entries(self, entries, text="", source="ja", peek=False, kanji=(), analyses=(), suggestions=(), message="",
-                     vertical=False, source_bounds=None, preview_headwords=()):
+                     vertical=False, source_bounds=None):
         if peek and self.is_pinned:
             return False
         previous_vertical = self._lookup_vertical
@@ -2547,7 +2547,6 @@ class QuickLookupWindow(QDialog):
                 and self._result.source == source and self._result.entries == entries
                 and self._result.analyses == tuple(analyses) and self._result.suggestions == tuple(suggestions)
                 and self._result.message == message
-                and self._result.preview_headwords == preview_headwords
                 and self._result.kanji == tuple(kanji) and self.isVisible()):
             if self._lookup_vertical != previous_vertical or self._lookup_source_bounds != previous_bounds:
                 self._lookup_anchor = QCursor.pos()
@@ -2567,7 +2566,7 @@ class QuickLookupWindow(QDialog):
         partner = self.foreign.currentData()
         target = self.preferred_foreign if source == partner else partner
         result = SearchResult(text, source, target, entries, kanji=tuple(kanji), analyses=tuple(analyses),
-                              suggestions=tuple(suggestions), message=message, preview_headwords=preview_headwords)
+                              suggestions=tuple(suggestions), message=message)
         with QSignalBlocker(self.search):
             self.search.setText(text)
         self.translate.setEnabled(bool(text) and self.translation_available())

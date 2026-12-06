@@ -194,8 +194,8 @@ def render_result(result, expanded=(), preview=False, overlay_actions=False, sho
             parts.append("<hr>")
     anchored = set()
     for group_index, ((term, reading), variants) in enumerate(groups.items()):
-        if compact and group_index and (term, reading) not in result.preview_headwords:
-            continue
+        if compact and group_index:
+            break
         dictionaries = OrderedDict()
         records = next(iter(variants.values()))
         preview_source = records[0].source

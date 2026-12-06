@@ -174,7 +174,6 @@ class TurkishLookupTests(unittest.TestCase):
                 hit = ContextHit(word, text, start, start + len(word), 'tr')
                 result, matched = _lookup_hit(self.engine, hit, 'tr', True)
                 self.assertEqual([entry.term for entry in result.entries], ['yer işaretleri', 'yer', 'işaret'])
-                self.assertEqual(result.preview_headwords, (('yer', ''), ('işaret', '')))
                 self.assertEqual(matched.sentence, (text, 9, len(text)))
                 self.assertEqual(matched.anchor, hit.anchor)
 

@@ -56,21 +56,18 @@ def _lookup_hit(engine, hit, language, morphology):
 def _with_phrase_words(engine, result, profile, text, start, end, morphology, options):
     entries = {entry.id: entry for entry in result.entries}
     alternatives = {}
-    preview_headwords = []
     for left, right in profile.word_spans(text[start:end]):
         left, right = start + left, start + right
         word = engine.search(text[left:right], morphology=morphology, context=(text, left, right), **options)
         if not word.entries:
             continue
         primary = word.entries[0].term, word.entries[0].reading
-        if primary not in preview_headwords:
-            preview_headwords.append(primary)
         for entry in word.entries:
             target = entries if (entry.term, entry.reading) == primary else alternatives
             target.setdefault(entry.id, entry)
     for entry_id, entry in alternatives.items():
         entries.setdefault(entry_id, entry)
-    return replace(result, entries=tuple(entries.values()), preview_headwords=tuple(preview_headwords))
+    return replace(result, entries=tuple(entries.values()))
 
 
 class PaddleScan:
@@ -1495,7 +1492,7 @@ class UnifiedOCR(QObject):
             self.restore_capture_visibility()
             self.window.show_message(error)
             return
-        extras = {key: value for key in ("analyses", "suggestions", "message", "preview_headwords")
+        extras = {key: value for key in ("analyses", "suggestions", "message")
                   if (value := getattr(result, key, None))}
         if result is None or not (result.entries or result.kanji or extras.get("suggestions")):
             self._hide_preview()
