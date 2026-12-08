@@ -2566,7 +2566,8 @@ class QuickLookupTests(unittest.TestCase):
         self.assertEqual([call[3] for call in self.engine.calls], [False, True])
         self.assertNotIn("No entry", self.window.browser.toPlainText())
 
-    def test_incidental_turkish_gloss_matches_require_explicit_translation(self):
+    @patch("wordcel.language.morphology.model_available", return_value=False)
+    def test_incidental_turkish_gloss_matches_require_explicit_translation(self, _model_available):
         self.settings.setValue("profiles/tr/auto_translate_miss", False)
         from wordcel.dictionary.library import import_yomitan
         from wordcel.dictionary.search import SearchEngine
