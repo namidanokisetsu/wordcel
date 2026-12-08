@@ -2597,6 +2597,23 @@ class QuickLookupTests(unittest.TestCase):
         self.assertFalse(self.window._result.entries)
         self.assertEqual(self.window._result.translation, "benim evim")
 
+    def test_selecting_a_settings_profile_activates_lookup_immediately(self):
+        from wordcel.config.profiles import create_profile
+
+        other = create_profile(self.settings, "tr", "Turkish")
+        self.window.update_languages()
+        self.window.open_settings()
+        dialog = self.window._setup
+        dialog.scope.setCurrentIndex(dialog.scope.findData(other))
+        dialog.scope.activated.emit(dialog.scope.currentIndex())
+
+        self.assertEqual(self.window.active_profile, other)
+        self.assertEqual(self.window.preferred_foreign, "tr")
+        self.assertEqual(self.settings.value("profile"), other)
+        self.assertEqual(dialog.profile.currentData(), other)
+        self.assertTrue(dialog.scope.currentText().endswith(" ✓"))
+        self.assertTrue(dialog.isVisible())
+
     def test_partial_japanese_match_remains_available_without_translation(self):
         original = self.engine.search
         self.engine.search = lambda text, **options: replace(original(text, **options), matched_length=1)

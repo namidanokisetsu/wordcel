@@ -96,7 +96,7 @@ Paths are under `src/wordcel/`. Languages share input and rendering.
   Custom servers stay loopback-only. The catalog owns model revisions, hashes and memory budgets;
   probe devices during setup, never inference. Runtime identity includes backend.
   Custom GGUFs use verified hashes, sizes and safe managed paths.
-- **Profiles and resources:** editing does not activate a profile. Preferences use
+- **Profiles and resources:** choosing a profile in Settings activates it. Preferences use
   Qt's `wordcel/wordcel` namespace; data uses platformdirs' `wordcel` storage.
   Profiles share downloaded resources. Resets use explicit key sets and preserve
   identity, enabled features, connections, credentials, resources, history and

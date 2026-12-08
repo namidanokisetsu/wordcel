@@ -117,7 +117,7 @@ class SettingsNavigation:
         layout.insertLayout(0, body, 1)
         self.navigation.currentItemChanged.connect(self.navigate)
         self.app_navigation.currentItemChanged.connect(self.navigate)
-        self.scope.currentIndexChanged.connect(self.change_scope)
+        self.scope.activated.connect(self.change_scope)
         self.search.textChanged.connect(self.search_settings)
         self.search_results.itemActivated.connect(self.open_search_result)
         self.search_results.itemClicked.connect(self.open_search_result)
@@ -180,6 +180,8 @@ class SettingsNavigation:
             with QSignalBlocker(self.profile):
                 self.profile.setCurrentIndex(self.profile.findData(identity))
             self.profile_changed()
+        if identity != self.settings.value("profile", ""):
+            self.activate_profile()
         self.populate_navigation()
         for i, position in enumerate(self._navigation_state.get(identity, positions)):
             self.tabs.widget(i).widget().layout().activate()

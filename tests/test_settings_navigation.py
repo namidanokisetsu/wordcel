@@ -178,12 +178,13 @@ class SettingsNavigationTests(unittest.TestCase):
         self.settings.setValue("profiles/ja/font_size_header", 35)
         dialog = self.dialog()
         dialog.scope.setCurrentIndex(dialog.scope.findData(duplicate))
+        dialog.scope.activated.emit(dialog.scope.currentIndex())
         with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes) as question:
             dialog.restore_profile_defaults()
         self.assertIn("Anime", question.call_args.args[2])
         self.assertEqual(self.settings.value(f"profiles/{duplicate}/name"), "Anime")
         self.assertEqual(self.settings.value("profiles/ja/font_size_header", 0, int), 35)
-        self.assertEqual(self.settings.value("profile"), "ja")
+        self.assertEqual(self.settings.value("profile"), duplicate)
 
     def test_profile_switching_is_an_app_page_with_scoped_reset(self):
         self.settings.setValue("next_profile_hotkey", "<alt>+x")
@@ -218,6 +219,7 @@ class SettingsNavigationTests(unittest.TestCase):
         dialog.open_search_result(dialog.search_results.item(0))
         self.assertIs(dialog.tabs.currentWidget(), dialog.switching_tab)
         dialog.scope.setCurrentIndex(dialog.scope.findData(other))
+        dialog.scope.activated.emit(dialog.scope.currentIndex())
         self.assertIs(dialog.tabs.currentWidget(), dialog.switching_tab)
         self.assertEqual(dialog.profile_group.toggle.text(), "Profile settings")
         editor = dialog.cycle_shortcuts["next_profile"]
@@ -227,7 +229,7 @@ class SettingsNavigationTests(unittest.TestCase):
         with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
             dialog.restore_profile_defaults()
         self.assertEqual(self.settings.value("next_profile_hotkey"), editor.text())
-        self.assertEqual(self.settings.value("profile"), "ja")
+        self.assertEqual(self.settings.value("profile"), other)
 
     def test_translation_disable_preserves_options_and_availability(self):
         from wordcel.gui.resources import profile_translation_available

@@ -48,7 +48,7 @@ Closing Search leaves Wordcel running. Choose **Quit** in the menu to exit.
 
 ## Essential settings
 
-Choose a profile under **Editing** to change it without activating it.
+Choose a profile under **Editing** to switch to it immediately.
 
 | Setting | Where |
 | --- | --- |
