@@ -38,7 +38,7 @@ class SettingsNavigationTests(unittest.TestCase):
     def test_pages_and_single_profile_management(self):
         dialog = self.dialog()
         self.assertEqual({dialog.tabs.tabText(i) for i in range(dialog.tabs.count())},
-                         {"Startup", "Profile switching", "History", "Storage", "Lookup", "Dictionaries", "Shortcuts", "Popup", "Audio", "Translation", "Anki"})
+                         {"Startup", "Profile switching", "History", "Storage", "About", "Lookup", "Dictionaries", "Shortcuts", "Popup", "Audio", "Translation", "Anki"})
         self.assertEqual(dialog.scope.count(), 1)
         self.assertFalse(dialog.scope.isHidden())
         self.assertFalse(dialog.scope_label.isHidden())
@@ -55,7 +55,7 @@ class SettingsNavigationTests(unittest.TestCase):
         self.assertFalse(dialog.scope_label.isHidden())
         self.assertEqual([dialog.app_navigation.topLevelItem(i).text(0)
                           for i in range(dialog.app_navigation.topLevelItemCount())],
-                         ["Startup", "Profile switching", "History", "Storage"])
+                         ["Startup", "Profile switching", "History", "Storage", "About"])
 
     def test_duplicate_is_selected_for_editing_without_activation(self):
         dialog = self.dialog()
@@ -68,6 +68,18 @@ class SettingsNavigationTests(unittest.TestCase):
         dialog.appearance.controls["font_size_header"].setValue(35)
         self.assertEqual(self.settings.value(f"profiles/{duplicate}/font_size_header", 0, int), 35)
         self.assertFalse(self.settings.contains("profiles/ja/font_size_header"))
+
+    def test_about_is_global_and_shows_version(self):
+        from wordcel import __version__
+
+        dialog = self.dialog()
+        dialog.search.setText("version")
+        dialog.open_search_result(dialog.search_results.item(0))
+        self.assertIs(dialog.tabs.currentWidget(), dialog.about_tab)
+        self.assertTrue(dialog.reset_button.isHidden())
+        self.assertFalse(dialog.profile_details.isVisibleTo(dialog))
+        self.assertEqual(dialog.app_updates.layout().itemAt(0, dialog.app_updates.layout().ItemRole.FieldRole)
+                         .widget().text(), __version__)
 
     def test_search_opens_advanced_section_and_preserves_page_geometry(self):
         dialog = self.dialog()

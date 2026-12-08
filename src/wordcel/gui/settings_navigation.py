@@ -8,7 +8,8 @@ from wordcel.gui.lookup_shortcuts import LOOKUP_HOTKEY_KEYS
 
 
 class SettingsNavigation:
-    APP_PAGES = ("Startup", "Profile switching", "History", "Storage")
+    APP_PAGES = ("Startup", "Profile switching", "History", "Storage", "About")
+    READ_ONLY_PAGES = ("Storage", "About")
 
     def highlight_active_profile(self, active):
         if not hasattr(self, "scope"):
@@ -211,7 +212,7 @@ class SettingsNavigation:
         self.profile_details.setVisible(profile_page)
         title = self.tabs.tabText(page)
         self.reset_button.setText(f"Reset {title}…")
-        self.reset_button.setVisible(title != "Storage")
+        self.reset_button.setVisible(title not in self.READ_ONLY_PAGES)
         self.tabs.setCurrentIndex(page)
         self._editing_scope = self.scope.currentData()
         self.settings.setValue("settings/scope", self._editing_scope)
@@ -327,7 +328,7 @@ class SettingsNavigation:
         from wordcel.config.profiles import reset_app_page, reset_page
         page = self.tabs.tabText(self.tabs.currentIndex())
         identity = self.profile.currentData()
-        if page == "Storage":
+        if page in self.READ_ONLY_PAGES:
             return
         scope = page if page in self.APP_PAGES else f"{page} for {profile_name(self.settings, identity)}"
         self.confirm_restore(scope, lambda: reset_app_page(self.settings, page)

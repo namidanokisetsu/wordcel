@@ -631,15 +631,18 @@ class SetupDialog(SettingsNavigation, QDialog):
         self.history_settings = HistorySettings(history)
         from wordcel.gui.data_manager import DataPanel
         self.data = DataPanel(self)
+        from wordcel.gui.app_updates import AppUpdates
+        self.app_updates = AppUpdates()
         for title, content in (("Startup", app_page), ("Profile switching", cycle_controls),
-                               ("History", self.history_settings), ("Storage", self.data)):
+                               ("History", self.history_settings), ("Storage", self.data),
+                               ("About", self.app_updates)):
             page = QWidget()
             page_layout = QVBoxLayout(page)
             page_layout.addWidget(SettingsSection(title, content))
             page_layout.addStretch()
             scroll = add_page(page, title)
             setattr(self, {"Startup": "app_tab", "Profile switching": "switching_tab",
-                           "History": "history_tab", "Storage": "data_tab"}[title], scroll)
+                           "History": "history_tab", "Storage": "data_tab", "About": "about_tab"}[title], scroll)
         self.initial_profile = QComboBox()
         app_layout.addRow("Start with profile", self.initial_profile)
         self.initial_profile.currentIndexChanged.connect(lambda: self.settings.setValue("initial_profile", self.initial_profile.currentData()) if not self._loading else None)
