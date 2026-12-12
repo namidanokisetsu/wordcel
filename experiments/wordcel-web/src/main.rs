@@ -1,5 +1,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 mod desktop;
+#[cfg(any(windows, target_os = "macos"))]
+mod indicator;
 mod instance;
 mod placement;
 mod popup_window;
@@ -527,6 +529,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut trigger: Option<scan::live::Keys> = None;
     #[cfg(any(windows, target_os = "macos"))]
     let mut held = false;
+    #[cfg(any(windows, target_os = "macos"))]
+    let mut indicator = indicator::Indicator::default();
     event_loop.run(move |event, target, control| {
         *control = ControlFlow::Wait;
         #[cfg(any(windows, target_os = "macos"))]
@@ -535,6 +539,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 std::time::Instant::now() + std::time::Duration::from_millis(12),
             );
         }
+        #[cfg(any(windows, target_os = "macos"))]
+        indicator.tick(control);
         #[cfg(any(windows, target_os = "macos"))]
         if let Some(keys) = &trigger {
             if matches!(event, Event::NewEvents(_)) && live.is_none() && !window.is_visible() {
@@ -774,6 +780,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     return;
                 }
                 if let Some(action) = shortcuts.command(id) {
+                    if let Some(id) = action.strip_prefix("select:") {
+                        indicator.pending = Some(id.to_owned());
+                    }
                     if matches!(action.as_str(), "search" | "translate") && !window.is_focused() {
                         selection.start(activation.clone(), action == "translate", false);
                     } else if action == "search" && live.is_none() && window.is_visible() {
@@ -1170,6 +1179,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .as_str()
                     .filter(|_| data["profiles"].is_object())
                 {
+                    if data["type"] == "profile"
+                        && indicator.pending.take().as_deref() == Some(id)
+                        && data["error"].is_null()
+                    {
+                        let name = data["profiles"][id]["name"]
+                            .as_str()
+                            .map(String::from)
+                            .unwrap_or_else(|| id.to_uppercase());
+                        if let Err(e) = indicator.show(&name) {
+                            eprintln!("Profile: {e}")
+                        }
+                        indicator.tick(control);
+                    }
                     selection.generation += 1;
                     gestures = (enable_tray && data["profiles"][id]["automaticSelection"] == true)
                         .then(selection::Gestures::default);

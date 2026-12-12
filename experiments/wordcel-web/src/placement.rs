@@ -1,6 +1,6 @@
 //! Place an OCR preview in logical coordinates, reserving room for pinning.
 
-const POPUP_GAP: i64 = 15;
+pub(crate) const POPUP_GAP: i64 = 15;
 const TEXT_BLOCK_GAP: i64 = 8;
 
 pub struct Placement<'a> {
