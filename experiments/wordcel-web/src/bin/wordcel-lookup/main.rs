@@ -34,6 +34,22 @@ struct Request {
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
     if let Some(flag) = args.next() {
+        #[cfg(windows)]
+        if flag == "--ocr" {
+            let language = args
+                .next()
+                .ok_or("Missing language")?
+                .into_string()
+                .map_err(|_| "Invalid language")?;
+            let engine = wordcel_web::ocr::windows::Recognizer::new(&language)?;
+            for path in args {
+                println!(
+                    "{}",
+                    serde_json::to_string(&engine.scan(image::open(path)?)?)?
+                );
+            }
+            return Ok(());
+        }
         if flag == "--import" {
             let directory = std::path::PathBuf::from(args.next().ok_or("Missing directory")?);
             let archive = std::path::PathBuf::from(args.next().ok_or("Missing archive")?);

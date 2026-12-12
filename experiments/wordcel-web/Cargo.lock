@@ -3135,6 +3135,7 @@ dependencies = [
  "tempfile",
  "unicode-general-category",
  "unicode-normalization",
+ "windows",
  "wry",
  "zip",
 ]

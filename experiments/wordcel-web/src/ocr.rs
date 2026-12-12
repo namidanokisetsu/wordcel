@@ -1,3 +1,5 @@
+#[cfg(windows)]
+pub mod windows;
 use crate::language::{mark, unspaced};
 use serde::{Deserialize, Serialize};
 
@@ -38,7 +40,7 @@ impl BoundingBox {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 pub struct Word {
     pub text: String,
     #[serde(rename = "box")]
@@ -46,7 +48,7 @@ pub struct Word {
     pub source_start: Option<isize>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 pub struct Paragraph {
     pub full_text: String,
     pub words: Vec<Word>,

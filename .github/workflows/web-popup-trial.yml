@@ -52,6 +52,14 @@ jobs:
       - run: cargo build --locked --release --manifest-path experiments/wordcel-web/Cargo.toml
       - run: cargo test --locked --release --manifest-path experiments/wordcel-web/Cargo.toml
       - run: python -m unittest discover -s experiments/wordcel-web -p "test_*.py"
+      - name: Compare installed Windows OCR engines on identical pixels
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $packages = python -c "import tomllib; print(*(p.split(';')[0] for p in tomllib.load(open('pyproject.toml','rb'))['project']['dependencies'] if p.startswith('winrt-')), sep=chr(10))"
+          python -m pip install $packages
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -X utf8 experiments/wordcel-web/parity/windows_ocr.py
       - run: python experiments/wordcel-web/smoke_native.py
       - name: Launch and check the packaged standalone app
         run: python experiments/wordcel-web/package.py
