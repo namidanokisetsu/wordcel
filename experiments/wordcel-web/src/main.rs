@@ -2,7 +2,7 @@
 mod desktop;
 mod placement;
 mod popup_window;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod scan;
 
 use popup_window::{HoverAnchor, PopupWindow};
@@ -87,7 +87,7 @@ enum Action {
     Scan {
         language: String,
     },
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     #[serde(skip)]
     Scanned(std::result::Result<scan::Selection, String>),
     Import,

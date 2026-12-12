@@ -21,7 +21,7 @@ use wordcel_web::{
 };
 
 pub struct Options {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     replay: Option<(PathBuf, [i32; 2])>,
     pub writable: bool,
     archives: Vec<PathBuf>,
@@ -42,7 +42,7 @@ impl Options {
             .ok_or("Missing application data directory")?;
         let mut root = dirs.data_local_dir().to_owned();
         let mut library = None;
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         let mut replay = None;
         let mut archives = vec![];
         let mut profile = None;
@@ -68,7 +68,7 @@ impl Options {
                 }
                 Some("--query") => query = value()?.into_string().map_err(|_| "Invalid query")?,
                 Some("--paint-report") => report = Some(PathBuf::from(value()?)),
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "macos"))]
                 Some("--ocr-image") => {
                     replay = Some((
                         PathBuf::from(value()?),
@@ -90,12 +90,12 @@ impl Options {
             return Err("Cannot import into an external library.".into());
         }
         let library = library.unwrap_or_else(|| root.join("dictionaries"));
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         if replay.is_some() && (bridge || !archives.is_empty() || !query.is_empty()) {
             return Err("Use OCR image replay on its own.".into());
         }
         Ok(Self {
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             replay,
             writable,
             archives,
@@ -437,7 +437,7 @@ pub fn serve(
                 json!({"version":1,"type":"preferences","error":error,"packs":app.dictionaries(),
                     "languages":app.profiles.iter().collect::<Vec<_>>()})
             }
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             Action::Scanned(selection) => {
                 let generation = selection.as_ref().map_or(0, |s| s.generation);
                 let resolve = || -> Result<Value> {
@@ -456,7 +456,7 @@ pub fn serve(
                 data
             }
             Action::Ready => {
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "macos"))]
                 if let Some((path, point)) = options.replay.take() {
                     crate::scan::replay(path, point, app.active.clone(), commands.clone())
                 }
@@ -522,7 +522,7 @@ mod tests {
         let options = Options {
             root: root.path().into(),
             library: root.path().join("dictionaries"),
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             replay: None,
             writable: true,
             archives: vec![],

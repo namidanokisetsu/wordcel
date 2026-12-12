@@ -1,9 +1,15 @@
 #[cfg(windows)]
-pub mod windows;
+mod windows;
+#[cfg(windows)]
+pub use windows::Recognizer;
+#[cfg(target_os = "macos")]
+mod vision;
 use crate::language::{mark, unspaced};
 use serde::{Deserialize, Serialize};
+#[cfg(target_os = "macos")]
+pub use vision::Recognizer;
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, PartialEq, Deserialize, Serialize)]
 pub struct BoundingBox {
     pub center_x: f64,
     pub center_y: f64,

@@ -34,14 +34,14 @@ struct Request {
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
     if let Some(flag) = args.next() {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         if flag == "--ocr" {
             let language = args
                 .next()
                 .ok_or("Missing language")?
                 .into_string()
                 .map_err(|_| "Invalid language")?;
-            let engine = wordcel_web::ocr::windows::Recognizer::new(&language)?;
+            let engine = wordcel_web::ocr::Recognizer::new(&language)?;
             for path in args {
                 println!(
                     "{}",

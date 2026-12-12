@@ -12,11 +12,14 @@ from fixtures import create_library, import_yomitan
 from test_standalone_library import HERE, REFERENCE_DIR
 
 
-def windows_ocr_cases(root):
-    if sys.platform != "win32":
+def native_ocr_cases(root):
+    if sys.platform not in ("win32", "darwin"):
         return
     from PIL import Image, ImageDraw, ImageFont
-    from wordcel.ocr.windows_native import supported_languages, supports_language
+    if sys.platform == "darwin":
+        from wordcel.ocr.macos_vision import supported_languages, supports_language
+    else:
+        from wordcel.ocr.windows_native import supported_languages, supports_language
     fonts = HERE.parents[1] / "src/wordcel/resources/fonts"
     supported = supported_languages()
     for language, text, visible in [("en", "run", "Move quickly"), ("tr", "kitap", "TDK"), ("ja", "日本", "Japan")]:
@@ -52,7 +55,7 @@ def smoke(app):
                 ("ja", "nihon", ["日本", "Japan"]),
                 ("ja", "前日本へ", ["日本", "Japan"]),
                 ("tr", "race", ["koşmak", "yarışmak"])]
-        for language, text, visible, image in chain(((*case, None) for case in cases), windows_ocr_cases(root)):
+        for language, text, visible, image in chain(((*case, None) for case in cases), native_ocr_cases(root)):
             request = dict(kind="search", foreign=language, partner="en", text=text, exact_only=False,
                            romaji=True, max_length=25, morphology=text == "kitabımızdan")
             hover = text == "前日本へ"

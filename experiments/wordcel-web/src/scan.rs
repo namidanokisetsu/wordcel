@@ -1,10 +1,12 @@
+#[cfg(windows)]
 pub mod live;
+#[cfg(windows)]
 mod windows;
 use crate::Action;
 use image::DynamicImage;
 use std::{path::PathBuf, sync::mpsc::Sender};
 use wordcel_web::{
-    ocr::{windows::Recognizer, Frame, Hit},
+    ocr::{Frame, Hit, Recognizer},
     Result,
 };
 
