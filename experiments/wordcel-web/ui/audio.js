@@ -1,10 +1,50 @@
 "use strict";
 function localAudio(element, send, page, status) {
     const panel = element("audio-panel"), list = element("audio-list");
-    let settings, request = 0, player, entry, probe;
+    const volume = element("audio-volume"), mode = element("speech"), voice = element("voice");
+    const synth = window.speechSynthesis;
+    let settings, request = 0, player, entry, probe, fallback, utterance;
+    let voices = [];
+    function loadVoices() {
+        voices = synth?.getVoices().filter(v => v.localService) || [];
+        if (panel.open) showVoices(voice.value);
+    }
+    function showVoices(saved) {
+        voice.replaceChildren(new Option("System default", ""));
+        for (const v of voices) voice.add(new Option(v.name, v.voiceURI));
+        if (saved && !voices.some(v => v.voiceURI === saved)) voice.add(new Option(saved, saved));
+        voice.value = saved || "";
+        voice.disabled = mode.value === "off";
+    }
+    synth?.addEventListener("voiceschanged", loadVoices);
+    loadVoices();
+    mode.onchange = () => voice.disabled = mode.value === "off";
+    function speak(text, language, playback) {
+        const lang = language.toLowerCase().split("-")[0];
+        const selected = voices.find(v => playback.voice ? v.voiceURI === playback.voice :
+            v.lang.toLowerCase().split(/[-_]/)[0] === lang);
+        if (!selected) {
+            status.textContent = "No local voice for this language.";
+            return;
+        }
+        const speech = new SpeechSynthesisUtterance(text);
+        speech.lang = selected.lang;
+        speech.voice = selected;
+        speech.volume = playback.volume / 100;
+        speech.onerror = () => {
+            if (utterance === speech) status.textContent = "Speech unavailable.";
+        };
+        speech.onend = () => { if (utterance === speech) utterance = null; };
+        utterance = speech;
+        synth.speak(speech);
+    }
     function stop() {
         request++;
-        entry = null;
+        entry = fallback = null;
+        if (utterance) {
+            utterance = null;
+            synth.cancel();
+        }
         if (player) {
             player.pause();
             player.removeAttribute("src");
@@ -13,7 +53,10 @@ function localAudio(element, send, page, status) {
     }
     function render() {
         element("audio-name").textContent = settings.file || "";
-        element("audio-remove").disabled = element("audio-apply").disabled = !settings.file;
+        element("audio-remove").disabled = !settings.file;
+        volume.value = settings.playback?.volume ?? 80;
+        mode.value = settings.playback?.speech || "auto";
+        showVoices(settings.playback?.voice);
         list.replaceChildren();
         const order = new Set([...settings.enabled, ...settings.names]);
         for (const name of order) {
@@ -40,40 +83,65 @@ function localAudio(element, send, page, status) {
     element("audio-pick").onclick = () => send("audiopick");
     element("audio-remove").onclick = () => send("audiosources",{enabled:null});
     element("audio-close").onclick = () => panel.close();
-    element("audio-apply").onclick = () => send("audiosources", {
-        enabled:[...list.querySelectorAll("input:checked")].map(v => v.value)
-    });
+    element("audio-apply").onclick = () => {
+        if (!volume.reportValidity() || !volume.value) return;
+        send("audiosources", {
+            playback:{volume:Number(volume.value), speech:mode.value, voice:voice.value},
+            enabled:[...list.querySelectorAll("input:checked")].map(v => v.value)
+        });
+    };
     function attach(body, item) {
-        body.querySelectorAll(".play-clip").forEach(button => button.remove());
+        body.querySelectorAll(".play-clip,.audio-settings").forEach(button => button.remove());
         const sources = item.data.otherAudio || settings;
-        if (!sources?.enabled.length) return;
+        if (!sources) return;
+        const playback = sources.playback;
+        const recordings = sources.enabled.length > 0;
         body.querySelectorAll("[data-group] > .headword").forEach((header, i) => {
             const pair = item.data.recordings?.[i];
             if (!pair) return;
             const [term,reading] = pair;
             const button = document.createElement("button");
+            const text = !playback || playback.speech === "off" ? "" :
+                playback.speech === "term" ? term : playback.speech === "reading" ? reading : reading || term;
+            const icons = header.querySelector(".entry-actions") || header;
+            if (!recordings && !text) {
+                if (!item.data.otherAudio) {
+                    button.className = "audio-settings";
+                    button.title = "Audio settings";
+                    button.append(element("audio-mark").content.cloneNode(true));
+                    button.onclick = () => element("audio-options").click();
+                    icons.append(button);
+                }
+                return;
+            }
             button.className = "play-clip";
+            if (recordings) button.dataset.recording = "true";
             button.append(element("audio-mark").content.cloneNode(true));
-            button.title = "Play recording";
-            const play = source => {
+            button.title = recordings ? "Play recording" : "Speak";
+            const play = (source, speechOnly = false) => {
                 stop();
                 entry = item;
                 status.textContent = "";
+                const speech = () => speak(text, item.data.source, playback);
+                if (speechOnly || !recordings) return speech();
+                if (text && !source && !probe) fallback = speech;
                 send("play", {request,term,reading,source,profile:item.profile});
             };
             button.onmousedown = e => e.preventDefault();
             button.onclick = e => { e.stopPropagation(); play(null); };
             button.oncontextmenu = e => {
                 e.preventDefault();
+                if (!recordings) return;
                 const select = document.createElement("select");
                 select.add(new Option("Source",""));
                 for (const name of sources.enabled) select.add(new Option(name,name));
-                select.onchange = () => { if (select.selectedIndex) play(select.value); select.remove(); };
+                if (text) select.add(new Option("System voice", ""));
+                select.onchange = () => { if (select.selectedIndex) play(select.value, !select.value); select.remove(); };
                 select.onblur = () => select.remove();
                 button.after(select);
                 select.focus();
             };
-            header.append(button);
+            icons.append(button);
         });
     }
     return {
@@ -105,6 +173,7 @@ function localAudio(element, send, page, status) {
             const report = probe;
             probe = null;
             if (data.data.error) {
+                if (fallback) return fallback();
                 status.textContent = data.data.error;
                 report?.({error:data.data.error});
                 return;
@@ -112,6 +181,7 @@ function localAudio(element, send, page, status) {
             const uri = data.data.uri;
             if (!uri?.startsWith("data:audio/")) return;
             player = new Audio(uri);
+            player.volume = ((entry.data.otherAudio || settings).playback?.volume ?? 80) / 100;
             if (report) {
                 const clip = player;
                 clip.muted = true;
@@ -120,7 +190,10 @@ function localAudio(element, send, page, status) {
             }
             player.play().catch(error => {
                 report?.({error:error.name});
-                if (request === data.request) status.textContent = "Cannot play this recording.";
+                if (request !== data.request) return;
+                player = null;
+                if (fallback) return fallback();
+                status.textContent = "Cannot play this recording.";
             });
         }
     };

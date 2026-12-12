@@ -6,9 +6,27 @@ use wordcel_web::audio::Repository;
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Settings {
+    playback: Playback,
     path: PathBuf,
     names: Vec<String>,
     enabled: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Playback {
+    volume: u8,
+    speech: String,
+    voice: String,
+}
+impl Default for Playback {
+    fn default() -> Self {
+        Self {
+            volume: 80,
+            speech: "auto".into(),
+            voice: String::new(),
+        }
+    }
 }
 
 impl Desktop {
@@ -20,12 +38,13 @@ impl Desktop {
     }
     pub(super) fn recordings_for(&self, profile: &str) -> Value {
         let settings = self.audio(profile);
-        json!({"file":settings.path.file_name().and_then(|v|v.to_str()),"names":settings.names,"enabled":settings.enabled})
+        json!({"playback":settings.playback,"file":settings.path.file_name().and_then(|v|v.to_str()),"names":settings.names,"enabled":settings.enabled})
     }
     pub(super) fn save_recordings(
         &mut self,
         new: Option<(PathBuf, Vec<String>)>,
         enabled: Option<Vec<String>>,
+        playback: Option<Playback>,
     ) -> Result<()> {
         let mut settings = self.audio(&self.active);
         if let Some((path, names)) = new {
@@ -52,7 +71,18 @@ impl Desktop {
             }
             settings.enabled = enabled;
         } else {
-            settings = Settings::default();
+            settings = Settings {
+                playback: settings.playback,
+                ..Default::default()
+            };
+        }
+        if let Some(value) = playback {
+            if value.volume > 100
+                || !matches!(value.speech.as_str(), "off" | "auto" | "term" | "reading")
+            {
+                return Err("Invalid playback settings.".into());
+            }
+            settings.playback = value;
         }
         let mut next = self.settings.clone();
         next["audio"][&self.active] = json!(settings);

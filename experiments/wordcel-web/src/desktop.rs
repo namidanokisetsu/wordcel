@@ -172,6 +172,7 @@ fn save(path: &Path, data: &Value) -> Result<()> {
 
 pub mod anki;
 mod audio;
+pub use audio::Playback;
 pub mod history;
 mod legacy;
 mod login;
@@ -890,7 +891,7 @@ pub fn serve(
                 }
                 let error = result
                     .and_then(|new| {
-                        app.save_recordings(Some(new), None)
+                        app.save_recordings(Some(new), None, None)
                             .map_err(|e| e.to_string())
                     })
                     .err();
@@ -899,9 +900,9 @@ pub fn serve(
                 }
                 json!({"version":1,"type":"audio","audio":app.recordings(),"error":error})
             }
-            Action::AudioSources { enabled } => {
+            Action::AudioSources { enabled, playback } => {
                 let error = app
-                    .save_recordings(None, enabled)
+                    .save_recordings(None, enabled, playback)
                     .err()
                     .map(|e| e.to_string());
                 json!({"version":1,"type":"audio","audio":app.recordings(),"error":error})

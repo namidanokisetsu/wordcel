@@ -146,6 +146,26 @@ fn convert(ini: &Ini) -> Result<Value> {
             return Err("Invalid profile identifier.".into());
         }
         let mut profile = json!({"language":language,"selection":enabled("selection_lookup"),"automaticSelection":enabled("selected_text")});
+        if let Some(volume) = get("audio_volume")
+            .and_then(|v| v.parse::<u8>().ok())
+            .filter(|v| *v <= 100)
+        {
+            out["audio"][&id]["playback"]["volume"] = json!(volume);
+        }
+        if get("audio_priority").is_some() {
+            if let Ok(order) = list("audio_priority") {
+                let mode = order
+                    .iter()
+                    .find_map(|s| match s.as_str() {
+                        "tts" => Some("auto"),
+                        "text-to-speech" => Some("term"),
+                        "text-to-speech-reading" => Some("reading"),
+                        _ => None,
+                    })
+                    .unwrap_or("off");
+                out["audio"][&id]["playback"]["speech"] = json!(mode);
+            }
+        }
         if let Some(provider) = get("ocr_provider") {
             profile["paddle"] = json!(provider == "paddle" && language == "tr");
         }

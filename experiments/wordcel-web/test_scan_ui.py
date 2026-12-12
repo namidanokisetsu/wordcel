@@ -111,7 +111,7 @@ window.onload = () => {
         check(css.getPropertyValue("--body-size") === "26px" && css.getPropertyValue("--heading-size") === "30px", "profile zoom");
         appearance.apply({bodySize:15,scale:150});
         check(css.getPropertyValue("--body-size") === "22px" && !css.getPropertyValue("--font"), "restore defaults");
-        receive({version:1,type:"profile",language:"game",shortcuts:{},translation:{enabled:true},audio:{file:"android.db",names:["B","A"],enabled:["B"]},languages:["game","ja"],packs:[],
+        receive({version:1,type:"profile",language:"game",shortcuts:{},translation:{enabled:true},audio:{file:"android.db",playback:{speech:"auto",volume:80},names:["B","A"],enabled:["B"]},languages:["game","ja"],packs:[],
             profiles:{game:{language:"ja",name:"Game",target:"en"},ja:{language:"ja"}}});
         element("keys").click();
         element("shortcut-options").open = true;
@@ -168,6 +168,20 @@ window.onload = () => {
         receive({version:1,type:"ankiStatus",token:9,groups:[[22]],allow:true});
         check(add.title === "Add another note" && !add.noteIds, "allow duplicates");
         const play = current.article.querySelector(".play-clip");
+        const oldVoices = speechSynthesis.getVoices, oldSpeak = speechSynthesis.speak;
+        const oldUtterance = window.SpeechSynthesisUtterance;
+        const voice = {voiceURI:"test",lang:"ja-JP",localService:true};
+        let spoken;
+        speechSynthesis.getVoices = () => [{lang:"ja-JP",localService:false},voice];
+        speechSynthesis.dispatchEvent(new Event("voiceschanged"));
+        window.SpeechSynthesisUtterance = class {constructor(text) {this.text = text;}};
+        speechSynthesis.speak = speech => spoken = speech;
+        play.click();
+        receive({version:1,type:"clip",request:sent.at(-1).request,data:{error:"No recording found."}});
+        check(spoken.text === "ねこ" && spoken.voice === voice && spoken.volume === .8 && !recordings.clip(), "local Japanese voice fallback");
+        speechSynthesis.getVoices = oldVoices;
+        speechSynthesis.speak = oldSpeak;
+        window.SpeechSynthesisUtterance = oldUtterance;
         play.click();
         const clip = sent.at(-1);
         check(clip.action === "play" && clip.term === "猫" && clip.reading === "ねこ", "audio reading");

@@ -58,7 +58,7 @@ function painted(id, start) {
     let playback;
     if (probe && current) {
         const play = current.article.querySelector(".play-clip");
-        if (play && id) ready.push(recordings.exercise(play).then(result => { playback = result; }));
+        if (play?.dataset.recording && id) ready.push(recordings.exercise(play).then(result => { playback = result; }));
         for (const image of current.article.querySelectorAll("img")) ready.push(image.decode().catch(() => {}));
     }
     requestAnimationFrame(() => Promise.all(ready).then(() => requestAnimationFrame(() => {
@@ -282,14 +282,7 @@ function display(article, html) {
     for (const header of body.querySelectorAll("[data-group] > .headword")) {
         const icons = document.createElement("span");
         icons.className = "entry-actions";
-        for (const button of header.querySelectorAll(".save-note,.play-clip")) icons.append(button);
-        if (!current.data.otherAudio && !icons.querySelector(".play-clip") && !element("audio-options").hidden) {
-            const button = document.createElement("button");
-            button.title = "Audio settings";
-            button.append(element("audio-mark").content.cloneNode(true));
-            button.onclick = () => element("audio-options").click();
-            icons.append(button);
-        }
+        for (const button of header.querySelectorAll(".save-note,.play-clip,.audio-settings")) icons.append(button);
         if (icons.childElementCount) header.prepend(icons);
     }
     article.replaceChildren(body);

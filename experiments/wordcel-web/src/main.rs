@@ -199,6 +199,7 @@ enum Action {
         result: std::result::Result<(std::path::PathBuf, Vec<String>), String>,
     },
     AudioSources {
+        playback: Option<desktop::Playback>,
         enabled: Option<Vec<String>>,
     },
     Play {

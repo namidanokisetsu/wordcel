@@ -73,6 +73,9 @@
 <dialog id="audio-panel" aria-label="Audio">
 <div class="buttons"><button id="audio-pick">Open database</button><button id="audio-remove">Disconnect</button></div>
 <p id="audio-name"></p><div id="audio-list"></div>
+<label>Volume <input id="audio-volume" type="number" min="0" max="100"> %</label>
+<label>Speech fallback <select id="speech"><option value="auto">Reading or word</option><option value="term">Word</option><option value="reading">Reading</option><option value="off">Off</option></select></label>
+<label>Voice <select id="voice"></select></label>
 <p id="audio-error" role="status"></p><div class="buttons"><button id="audio-close">Close</button><button id="audio-apply">Apply</button></div></dialog>
 <dialog id="translation-panel" aria-label="Translation">
 <label><input id="translation-enabled" type="checkbox"> Local translation</label>
