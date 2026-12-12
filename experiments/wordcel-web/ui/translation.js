@@ -1,0 +1,76 @@
+"use strict";
+function localTranslation(element, send, page) {
+    const panel = element("translation-panel"), button = element("translate");
+    const box = element("translated"), output = box.querySelector("span");
+    let settings, active, id = 0;
+    function cancel() {
+        if (active) send("canceltranslation");
+        active = null;
+        button.textContent = "Translate";
+    }
+    function display() {
+        if (active && page() !== active) cancel();
+        button.hidden = !settings?.enabled || !page() || page().preview;
+        if (!active) {
+            output.textContent = page()?.translation || "";
+            box.hidden = !output.textContent || button.hidden;
+        }
+    }
+    element("translation-options").onclick = () => {
+        for (const [key, value] of Object.entries(settings)) {
+            const field = element("translation-" + key);
+            field[field.type === "checkbox" ? "checked" : "value"] = value;
+        }
+        element("translation-error").textContent = "";
+        panel.showModal();
+    };
+    element("translation-cancel").onclick = () => panel.close();
+    element("translation-apply").onclick = () => {
+        const draft = {};
+        for (const key of Object.keys(settings)) {
+            const field = element("translation-" + key);
+            if (!field.reportValidity()) return;
+            draft[key] = field.type === "number" ? Number(field.value) :
+                field.type === "checkbox" ? field.checked : field.value.trim();
+        }
+        send("translationsettings", {settings:draft});
+    };
+    element("translation-close").onclick = () => {
+        cancel();
+        if (page()) delete page().translation;
+        display();
+    };
+    button.onclick = () => {
+        if (active) { cancel(); display(); return; }
+        active = page();
+        if (!active) return;
+        const {source,target,context,text} = active.data;
+        button.textContent = "Stop";
+        box.hidden = false;
+        output.textContent = "…";
+        send("translate", {id:++id, source,target,profile:active.profile,text:context || text});
+    };
+    return {
+        configure(value) {
+            cancel();
+            settings = value;
+            element("translation-options").hidden = !value;
+            display();
+        },
+        display, cancel,
+        receive(data) {
+            if (data.type === "translationSettings") {
+                if (data.error) element("translation-error").textContent = data.error;
+                else { panel.close(); this.configure(data.translation); }
+                return;
+            }
+            if (!active || active !== page() || data.id !== id) return;
+            output.textContent = data.error || data.value;
+            if (data.done) {
+                if (!data.error) active.translation = data.value;
+                active = null;
+                button.textContent = "Translate";
+            }
+        }
+    };
+}

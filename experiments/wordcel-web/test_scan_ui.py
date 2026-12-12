@@ -33,7 +33,7 @@ window.onload = () => {
         element("selection-lookup").click();
         element("duplicate-profile").click();
         check(sent.at(-1).selection && sent.at(-1).operation === "duplicate" && sent.at(-1).target === "en", "duplicate");
-        receive({version:1,type:"profile",language:"game",shortcuts:{},languages:["game","ja"],packs:[],
+        receive({version:1,type:"profile",language:"game",shortcuts:{},translation:{enabled:true},languages:["game","ja"],packs:[],
             profiles:{game:{language:"ja",name:"Game",target:"en"},ja:{language:"ja"}}});
         element("keys").click();
         element("shortcut-options").open = true;
@@ -65,7 +65,7 @@ window.onload = () => {
         query.value = "original";
         element("scan").click();
         check(sent.at(-1).action === "scan" && sent.at(-1).language === "game", "start");
-        receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",token:1,ankiToken:9,
+        receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",context:"a test",target:"en",token:1,ankiToken:9,
             kanji:[{character:"猫", meanings:["cat"],source:"A"}, {character:"猫", meanings:["feline"],source:"B"}],
             sharedMarkup:true, full:'<section data-group><header class="headword"><h2>猫犬</h2></header></section><p>Preview</p><div class="example">Example</div><details><summary>More</summary></details>' + "<p>Meaning</p>".repeat(100)});
         const example = current.article.querySelector(".example");
@@ -81,9 +81,21 @@ window.onload = () => {
         check(!sent.some(s => s.action === "record"), "hover disabled");
         pinScan();
         check(sent.filter(s => s.action === "record").length === 1, "record pin");
+        const translate = element("translate");
+        translate.click();
+        const firstJob = sent.at(-1);
+        check(firstJob.action === "translate" && firstJob.text === "a test", "translation context");
+        translate.click();
+        check(sent.at(-1).action === "canceltranslation", "stop translation");
+        translate.click();
+        const secondJob = sent.at(-1);
+        receive({version:1,type:"translation",id:secondJob.id,value:"good",done:false});
+        receive({version:1,type:"translation",id:firstJob.id,value:"stale",done:true});
+        check(element("translated").innerText.includes("good"), "ignore stale translation");
+        receive({version:1,type:"translation",id:secondJob.id,value:"done",done:true});
         add.click();
         const job = sent.at(-1);
-        check(job.action === "ankisave" && job.group === 0 && job.token === 9 && job.selection === "Prev" && add.disabled, "Anki snapshot");
+        check(job.action === "ankisave" && job.translation === "done" && job.group === 0 && job.token === 9 && job.selection === "Prev" && add.disabled, "Anki snapshot");
         receive({version:1,type:"ankiSaved",request:job.request,error:"duplicate"});
         check(!add.disabled && statusText.textContent === "duplicate", "Anki retry");
         add.click();

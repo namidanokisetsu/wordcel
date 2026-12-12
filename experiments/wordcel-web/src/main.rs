@@ -32,6 +32,10 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
             "text/html; charset=utf-8",
             include_bytes!("../ui/index.html"),
         ),
+        "/translation.js" => (
+            "application/javascript",
+            include_bytes!("../ui/translation.js"),
+        ),
         "/anki.js" => ("application/javascript", include_bytes!("../ui/anki.js")),
         "/history.js" => ("application/javascript", include_bytes!("../ui/history.js")),
         "/popup.js" => ("application/javascript", include_bytes!("../ui/popup.js")),
@@ -142,6 +146,17 @@ enum Action {
         name: String,
         target: String,
     },
+    TranslationSettings {
+        settings: wordcel_web::translation::Settings,
+    },
+    Translate {
+        id: u64,
+        text: String,
+        source: String,
+        target: String,
+        profile: String,
+    },
+    CancelTranslation,
     AnkiSettings {
         settings: desktop::anki::Settings,
     },
@@ -149,6 +164,7 @@ enum Action {
         token: u64,
         group: usize,
         selection: String,
+        translation: String,
         request: u64,
     },
     HistorySettings {

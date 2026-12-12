@@ -9,6 +9,7 @@ let revision = 0, pinned = false, current = null, pending = null;
 let inFlight = null, composing = false;
 let timing = false, probe = false;
 const history = [];
+const translations = localTranslation(element, send, () => current);
 const cards = ankiCards(element, send, statusText);
 const editor = layoutEditor(() => current, () => language.value, (language, name, layout) =>
     send("preset", {language, name, layout}));
@@ -96,6 +97,7 @@ function content(html, images = {}) {
 }
 
 function controls() {
+    translations.display();
     pin.disabled = !current;
     element("scan").disabled = pinned || Boolean(dictionaries.dataset.busy);
     pin.setAttribute("aria-pressed", String(pinned));
@@ -202,7 +204,7 @@ function display(article, html) {
             }));
         }
     }
-    cards.attach(body, current.data.ankiToken);
+    cards.attach(body, current.data.ankiToken, current);
     article.replaceChildren(body);
 }
 
@@ -596,6 +598,7 @@ window.pinScan = () => { if (!pinned && current?.fromHover) pin.click(); };
 window.receive = data => {
     if (data.version !== 1) return;
     if (data.type === "init") {
+        translations.configure(data.translation);
         shortcutSettings(data);
         cards.configure(data.anki);
         visits.preferences(data.history);
@@ -620,7 +623,8 @@ window.receive = data => {
         if (data.startScan) element("scan").click();
         else if (data.importing) query.value = data.initial;
         else if (data.initial) lookup(data.initial, data.hover, data.offset, language.value, false, data.vertical);
-    } else if (data.type === "ankiSaved") cards.saved(data);
+    } else if (data.type.startsWith("translation")) translations.receive(data);
+    else if (data.type === "ankiSaved") cards.saved(data);
     else if (data.type === "ankiSettings") {
         if (data.error) element("anki-error").textContent = data.error;
         else {
@@ -644,6 +648,7 @@ window.receive = data => {
             }
             return;
         }
+        translations.configure(data.translation);
         shortcutSettings(data);
         cards.configure(data.anki);
         profileEditor.close();
@@ -730,6 +735,7 @@ element("search").onsubmit = event => {
     if (!composing && query.value.trim()) lookup(query.value);
 };
 function edited() {
+    translations.cancel();
     ++revision; pending = null; statusText.textContent = "";
     visits.reset();
     if (composing) return;
@@ -819,7 +825,7 @@ pages.onkeydown = event => {
 };
 element("dismiss").onclick = () => beforeScan && pinned ? pin.click() : send("close");
 document.onkeydown = event => {
-    if (event.isComposing || element("anki-panel").open || element("history-panel").open || profileEditor.open || keyEditor.open || packDialog.open || element("editor").open) return;
+    if (event.isComposing || element("translation-panel").open || element("anki-panel").open || element("history-panel").open || profileEditor.open || keyEditor.open || packDialog.open || element("editor").open) return;
     if (event.key === "Escape") send("close");
     const binding = current?.data.backShortcut;
     if ((!history.length && !current?.kanjiPanel) || !binding) return;

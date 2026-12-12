@@ -1,12 +1,13 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Wordcel</title><link rel="stylesheet" href="/popup.css"><script defer src="/layouts.js"></script><script defer src="/history.js"></script><script defer src="/anki.js"></script><script defer src="/popup.js"></script></head>
+<title>Wordcel</title><link rel="stylesheet" href="/popup.css"><script defer src="/layouts.js"></script><script defer src="/history.js"></script><script defer src="/anki.js"></script><script defer src="/translation.js"></script><script defer src="/popup.js"></script></head>
 <body>
 <form id="search"><button id="back" type="button" aria-label="Back" title="Back" hidden>←</button>
 <input id="query" aria-label="Search" placeholder="Search" autocomplete="off" disabled>
 <select id="language" aria-label="Language"></select>
 <button id="profile" type="button" title="Profiles" hidden>Profiles</button>
 <button id="open" type="button" hidden>Search</button>
+<button id="translate" type="button" hidden>Translate</button>
 <button id="pin" type="button" aria-pressed="false" disabled>Pin</button>
 <button id="scan" type="button" title="Hold Shift to scan · Click to pin · Esc to return" hidden>Scan</button>
 <button id="keys" type="button" title="Scan keys" hidden>Keys</button>
@@ -15,6 +16,7 @@
 <button id="layouts" type="button" title="Popup layouts">Layout</button>
 <button id="dismiss" type="button" aria-label="Close" title="Close">×</button></form>
 <main id="pages" aria-label="Definitions"></main>
+<section id="translated" hidden><button id="translation-close" title="Close">×</button><span dir="auto"></span></section>
 <output id="import-status" hidden></output>
 <p id="status" role="status"></p>
 <dialog id="history-panel" aria-label="History">
@@ -35,6 +37,15 @@
 </dialog>
 <dialog id="confirm-clear"><p>Delete all encounters?</p>
 <div class="buttons"><button id="keep-history" autofocus>Cancel</button><button id="delete-history">Delete</button></div></dialog>
+<dialog id="translation-panel" aria-label="Translation">
+<label><input id="translation-enabled" type="checkbox"> Local translation</label>
+<label>Server <input id="translation-endpoint"></label>
+<label>Model <input id="translation-model"></label>
+<label>Passage size <input id="translation-chunk_size" type="number" min="256" max="2000"></label>
+<label><input id="translation-stream" type="checkbox"> Stream translation</label>
+<p id="translation-error" role="status"></p>
+<div class="buttons"><button id="translation-cancel">Cancel</button><button id="translation-apply">Save</button></div>
+</dialog>
 <dialog id="anki-panel" aria-label="Anki">
 <label><input id="anki-enabled" type="checkbox"> AnkiConnect (localhost)</label>
 <label>Deck <input id="anki-deck"></label>
@@ -50,6 +61,7 @@
 <label>New profile language <select id="profile-source"></select></label>
 <label>Target <select id="profile-target"></select></label>
 <label><input id="selection-lookup" type="checkbox"> Look up selection inside results</label>
+<button id="translation-options" hidden>Translation</button>
 <button id="anki-options" hidden>Anki</button>
 <details id="display-options"><summary>Readings and frequency</summary>
 <label data-japanese><input type="checkbox" id="headwordFurigana"> Headword furigana</label>

@@ -2,7 +2,7 @@
 function ankiCards(element, send, status) {
     const panel = element("anki-panel"), rows = element("anki-fields");
     const sources = {expression:"Word", reading:"Reading", glossary:"Definitions", "glossary-first":"First definition group",
-        encountered_form:"Encountered form", dictionary_term:"Dictionary form", sentence:"Sentence",
+        encountered_form:"Encountered form", dictionary_term:"Dictionary form", sentence:"Sentence", sentence_translation:"Translation",
         "popup-selection-text":"Selection", source:"Dictionary", language:"Language", frequency:"Frequency",
         pitch_positions:"Pitch positions", pitch_categories:"Pitch categories"};
     let settings, request = 0;
@@ -52,7 +52,7 @@ function ankiCards(element, send, status) {
             settings = value;
             element("anki-options").hidden = !value;
         },
-        attach(body, token) {
+        attach(body, token, page) {
             if (!token) return;
             body.querySelectorAll("[data-group] > .headword").forEach((header, group) => {
                 const button = document.createElement("button");
@@ -66,7 +66,7 @@ function ankiCards(element, send, status) {
                     const selection = body.contains(range.anchorNode) && body.contains(range.focusNode) ? range.toString() : "";
                     button.disabled = true;
                     pending.set(++request, button);
-                    send("ankisave", {token,group,selection,request});
+                    send("ankisave", {token,group,selection,translation:page.translation || "",request});
                 };
                 header.append(button);
             });

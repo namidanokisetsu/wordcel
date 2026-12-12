@@ -39,6 +39,7 @@ struct Job {
     page: Arc<Page>,
     group: usize,
     selection: String,
+    translation: String,
     settings: Settings,
     request: u64,
 }
@@ -87,7 +88,7 @@ fn send(job: Job, url: &str, timeout: Duration) -> Result<()> {
         &page.sentence,
         &page.form,
         &job.selection,
-        "",
+        &job.translation,
     )
     .ok_or("Entry unavailable.")?;
     let mut fields = json!({});
@@ -130,6 +131,7 @@ impl Queue {
         token: u64,
         group: usize,
         selection: String,
+        translation: String,
         request: u64,
     ) -> Result<()> {
         let page = self
@@ -159,6 +161,7 @@ impl Queue {
             page,
             group,
             selection,
+            translation,
             settings,
             request,
         })
@@ -196,7 +199,7 @@ mod tests {
             morphology: vec![],
             lookup_length: 1,
         };
-        Job{page:Arc::new(Page{entries:vec![entry],sentence:"猫だ".into(),form:"猫".into(),profile:"ja".into()}),group:0,selection:"cat & dog".into(),request:1,
+        Job{page:Arc::new(Page{entries:vec![entry],sentence:"猫だ".into(),form:"猫".into(),profile:"ja".into()}),group:0,selection:"cat & dog".into(),translation:String::new(),request:1,
  settings:serde_json::from_value(json!({"deck":"Original","enabled":true,"model":"Basic","fields":{"Front":"expression","Back":"popup-selection-text"},"tags":["wordcel"]})).unwrap()}
     }
 

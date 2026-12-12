@@ -36,6 +36,11 @@ enum Request {
     Endpoint {
         text: String,
     },
+    Translate {
+        text: String,
+        endpoint: String,
+        stream: bool,
+    },
     Turkish {
         text: String,
     },
@@ -232,6 +237,21 @@ pub fn serve(path: &Path) -> Result<()> {
                 json!([passages(&text, limit), progress, result])
             }
             Request::Endpoint { text } => json!(wordcel_web::translation::local_endpoint(&text)),
+            Request::Translate {
+                text,
+                endpoint,
+                stream,
+            } => {
+                use wordcel_web::translation::{agent, translate, Settings};
+                let settings = Settings {
+                    enabled: true,
+                    endpoint,
+                    stream,
+                    model: "test".into(),
+                    ..Default::default()
+                };
+                json!(translate(&agent(), settings, &text, "ja", "en", |_| {})?)
+            }
             Request::Lookup {
                 text,
                 language,

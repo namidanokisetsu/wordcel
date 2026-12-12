@@ -48,6 +48,12 @@ with closing(SearchEngine(sys.argv[1])) as engine:
                 result = local_endpoint(request["text"])
             except ValueError:
                 result = None
+        elif kind == "translate":
+            from wordcel.dictionary.translation import LocalTranslator, TranslationSettings
+            translator = LocalTranslator(sys.argv[1])
+            translator.settings_override = TranslationSettings(provider="custom", endpoint=request["endpoint"],
+                                                               stream=request["stream"], model="test").validated()
+            result = translator.translate(request["text"], "ja", "en", on_text=lambda _: None)
         elif kind == "lookup":
             request["target_language"] = request.pop("target", None)
             result = [asdict(e) for e in db.lookup(**request)]

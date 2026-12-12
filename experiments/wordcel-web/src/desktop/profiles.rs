@@ -72,7 +72,13 @@ impl Desktop {
         let mut order = self.profiles.clone();
         let mut next = self.settings.clone();
         let mut active = id.to_owned();
-        let scoped = ["layouts", "scanKeys", "dictionaries", "shortcuts"];
+        let scoped = [
+            "layouts",
+            "scanKeys",
+            "dictionaries",
+            "shortcuts",
+            "translation",
+        ];
         match op {
             "select" => {}
             "delete" => {

@@ -75,3 +75,6 @@ dialog::backdrop { background: rgb(0 0 0 / 55%) }
 .save-note { margin-inline-start: .5em }
 #anki-fields > div { display: flex; gap: .3em; margin-block: .3em }
 #anki-fields :is(input, select) { flex: 1; min-width: 0 }
+
+#translated { white-space: pre-wrap; max-height: 35%; overflow: auto; overflow-wrap: anywhere; border-top: 1px solid var(--border); padding-block: .4em }
+#translation-close { float: right }

@@ -373,6 +373,10 @@ impl Desktop {
         self.present(id, text, preview, start, end, result)
     }
 
+    fn translation(&self) -> wordcel_web::translation::Settings {
+        serde_json::from_value(self.settings["translation"][&self.active].clone())
+            .unwrap_or_default()
+    }
     fn anki_settings(&self) -> anki::Settings {
         serde_json::from_value(self.settings["profiles"][&self.active]["anki"].clone())
             .unwrap_or_default()
@@ -430,8 +434,21 @@ pub fn serve(
     app.history
         .start(options.root.join("history.sqlite3"), proxy.clone());
     let mut job: Option<Arc<AtomicBool>> = None;
+    let mut translator: Option<ureq::Agent> = None;
     let mut closing = false;
     for action in inbox {
+        if matches!(
+            action,
+            Action::CancelTranslation
+                | Action::Translate { .. }
+                | Action::TranslationSettings { .. }
+                | Action::Close
+                | Action::Profile { .. }
+        ) {
+            if let Some(agent) = translator.take() {
+                agent.shutdown();
+            }
+        }
         let data = match action {
             Action::Close | Action::CancelJob => {
                 closing |= matches!(action, Action::Close);
@@ -623,6 +640,62 @@ pub fn serve(
                 ));
                 continue;
             }
+            Action::CancelTranslation => continue,
+            Action::TranslationSettings { mut settings } => {
+                let error = if let Err(e) = settings.validate() {
+                    Some(e.to_string())
+                } else {
+                    let mut next = app.settings.clone();
+                    next["translation"][&app.active] = json!(settings);
+                    if save(&app.settings_path, &next).is_err() {
+                        Some("Could not save translation settings.".into())
+                    } else {
+                        app.settings = next;
+                        None
+                    }
+                };
+                json!({"version":1,"type":"translationSettings","translation":app.translation(),"error":error})
+            }
+            Action::Translate {
+                id,
+                text,
+                source,
+                target,
+                profile,
+            } => {
+                let settings = app.translation();
+                let lang = app.language(&app.active);
+                let partner = app.partner(&app.active);
+                if profile != app.active
+                    || !settings.enabled
+                    || text.chars().count() > 2000
+                    || !((source == lang && target == partner)
+                        || (target == lang && source == partner))
+                {
+                    json!({"version":1,"type":"translation","id":id,"error":"Check translation languages and text length.","done":true})
+                } else {
+                    let agent = wordcel_web::translation::agent();
+                    translator = Some(agent.clone());
+                    let proxy = proxy.clone();
+                    std::thread::spawn(move || {
+                        let emit = |value: &str, done: bool, error: Option<String>| {
+                            let _=proxy.send_event(Message::Result(json!({"version":1,"type":"translation","id":id,"value":value,"done":done,"error":error})));
+                        };
+                        match wordcel_web::translation::translate(
+                            &agent,
+                            settings,
+                            &text,
+                            &source,
+                            &target,
+                            |s| emit(s, false, None),
+                        ) {
+                            Ok(value) => emit(&value, true, None),
+                            Err(e) => emit("", true, Some(e.to_string())),
+                        }
+                    });
+                    continue;
+                }
+            }
             Action::AnkiSettings { settings } => {
                 let mut next = app.settings.clone();
                 next["profiles"][&app.active]["anki"] = json!(settings);
@@ -640,6 +713,7 @@ pub fn serve(
                 token,
                 group,
                 selection,
+                translation,
                 request,
             } => {
                 match app.anki.enqueue(
@@ -649,6 +723,7 @@ pub fn serve(
                     token,
                     group,
                     selection,
+                    translation,
                     request,
                 ) {
                     Ok(()) => continue,
@@ -761,7 +836,7 @@ pub fn serve(
                     )
                     .err()
                     .map(|e| e.to_string());
-                json!({"version":1,"type":"profile","shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings(),"error":error,"language":app.active,"startup":app.settings["startup"],"profiles":app.descriptions(),
+                json!({"version":1,"type":"profile","translation":app.translation(),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings(),"error":error,"language":app.active,"startup":app.settings["startup"],"profiles":app.descriptions(),
                     "languages":app.profiles.iter().collect::<Vec<_>>(),"packs":app.dictionaries(),"layouts":app.settings["layouts"],"scanKeys":app.settings["scanKeys"]})
             }
             Action::Ready => {
@@ -783,7 +858,7 @@ pub fn serve(
                         })
                         .map_err(|_| "Import queue closed")?;
                 }
-                json!({"version":1,"type":"init","shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
+                json!({"version":1,"type":"init","translation":app.translation(),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"],"layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "vertical":options.vertical,"probe":options.report.is_some(),
                 "timing":options.report.is_some() || std::env::var("WORDCEL_TIMING").as_deref()==Ok("1")})

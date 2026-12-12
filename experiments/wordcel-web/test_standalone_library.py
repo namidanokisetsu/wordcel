@@ -73,6 +73,38 @@ class StandaloneLibraryTests(unittest.TestCase):
             for request, expected, actual in compare(Path(temp), [dict(kind="endpoint", text=x) for x in values]):
                 self.assertEqual(expected, actual, request)
 
+    def test_translation_requests(self):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from threading import Thread
+        received = []
+        class Server(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_POST(self):
+                payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                received.append((self.path, self.headers["Accept"], payload))
+                stream = payload["stream"] and "猫" in payload["messages"][0]["content"]
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream" if stream else "application/json")
+                self.end_headers()
+                self.wfile.write(b'data: {"choices":[{"delta":{"content":"cat"}}]}\n\ndata: [DONE]\n\n'
+                                 if stream else b'{"choices":[{"message":{"content":"<think>...</think> cat"}}]}')
+
+        with TemporaryDirectory() as temp, ThreadingHTTPServer(("127.0.0.1", 0), Server) as server:
+            Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                endpoint = f"http://127.0.0.1:{server.server_port}/v1"
+                requests = [dict(kind="translate", text=text, endpoint=endpoint, stream=stream)
+                            for text, stream in [("猫", True), ("ねこ", True), ("猫", False)]]
+                for request, expected, actual in compare(Path(temp), requests):
+                    self.assertEqual(expected, actual, request)
+                    self.assertEqual(actual, "cat")
+                self.assertEqual(len(received), 6)
+                self.assertEqual(received[:3], received[3:])
+            finally:
+                server.shutdown()
+
     def test_romaji_table_and_long_vowels(self):
         from romkan2 import ROMKAN_H
         words = ["Tōkyō", "ŌSAKA", "gakkō", "shin'you", "konnichiha", "んna", "新 kan sen", "run!", "１２"]
