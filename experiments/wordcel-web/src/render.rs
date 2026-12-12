@@ -167,7 +167,24 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
             if class == "grammar-label" {
                 out.push('[');
             }
-            content(&node["content"], out, owner, images);
+            let children = node["content"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            match (kind, children) {
+                ("example-sentence", [source, translation, rest @ ..])
+                    if source["data"]["content"] == "example-sentence-a"
+                        && translation["data"]["content"] == "example-sentence-b" =>
+                {
+                    out.push_str("<bdi>");
+                    content(&source["content"], out, owner, images);
+                    out.push_str("</bdi> – <i dir=\"auto\">");
+                    content(&translation["content"], out, owner, images);
+                    out.push_str("</i>");
+                    children_html(rest, &[], out, owner, images);
+                }
+                _ => content(&node["content"], out, owner, images),
+            }
             if class == "grammar-label" {
                 out.push(']');
             }
@@ -353,6 +370,33 @@ fn groups(entries: &[Entry]) -> Groups<'_> {
             .push(e);
     }
     groups
+}
+
+#[test]
+fn wiktionary_example_translation_follows_the_sentence() {
+    use serde_json::json;
+    let source = json!({"tag":"div","data":{"content":"example-sentence-a"},"content":["Ему́ ",{"tag":"span","content":"не"}," сде́лать."]});
+    let translation =
+        json!({"tag":"div","data":{"content":"example-sentence-b"},"content":"He won't <do> it."});
+    let credit = json!({"tag":"div","data":{"content":"example-sentence-c"},"content":"Book"});
+    let render = |children: Value| {
+        let mut html = String::new();
+        content(
+            &json!({"tag":"div","data":{"content":"example-sentence"},"content":children}),
+            &mut html,
+            "",
+            &mut HashSet::new(),
+        );
+        html
+    };
+    assert_eq!(
+        render(json!([source, translation, credit])),
+        r#"<div><bdi>Ему́ <span>не</span> сде́лать.</bdi> – <i dir="auto">He won't &lt;do&gt; it.</i><div>Book</div></div>"#
+    );
+    assert_eq!(
+        render(json!([source, credit])),
+        "<div><div>Ему́ <span>не</span> сде́лать.</div><div>Book</div></div>"
+    );
 }
 
 #[test]
