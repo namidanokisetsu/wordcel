@@ -1,0 +1,31 @@
+name: Rust popup trial
+on:
+  push:
+    branches: [experiment/rust-html-parity]
+    paths:
+      - 'experiments/wordcel-web/**'
+      - 'src/wordcel/**'
+      - '.github/workflows/web-popup-trial.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install PyQt6 platformdirs requests pillow protobuf numpy romkan2==0.1.1
+      - run: python -m pip install --no-deps -e .
+      - run: cargo build --locked --release --manifest-path experiments/wordcel-web/Cargo.toml
+      - run: cargo test --locked --release --manifest-path experiments/wordcel-web/Cargo.toml
+      - run: python experiments/wordcel-web/smoke_native.py
