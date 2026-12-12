@@ -130,11 +130,63 @@ fn pixels(image: &DynamicImage, w: u32, h: u32, stride: u32, det: bool) -> Resul
     ))?)
 }
 
-// Bound connected regions of the detector probability map in source pixels.
-fn regions(scores: &[f32], width: usize, height: usize, w: u32, h: u32) -> Vec<[u32; 4]> {
+struct Region {
+    bounds: [u32; 4],
+    slope: f64,
+    line_height: u32,
+}
+
+impl Region {
+    fn crop(&self, image: &DynamicImage) -> DynamicImage {
+        let [l, t, r, b] = self.bounds;
+        if self.slope == 0. {
+            return image.crop_imm(l, t, r - l, b - t);
+        }
+        // Keep x unchanged so CTC positions still address the original screen columns.
+        let center = (b as f64 + t as f64 - self.line_height as f64) / 2.;
+        image::RgbaImage::from_fn(r - l, self.line_height, |x, y| {
+            let source_y = center + y as f64 + self.slope * (x as f64 - (r - l) as f64 / 2.);
+            image::imageops::interpolate_bilinear(
+                image,
+                (x + l) as f32,
+                source_y.clamp(0., image.height() as f64 - 1.) as f32,
+            )
+            .unwrap()
+        })
+        .into()
+    }
+}
+
+// Fit the detector's column midpoints. Straight lines retain the original crop.
+fn baseline(columns: &[(usize, usize)]) -> (f64, f64) {
+    let mut sx = 0.;
+    let mut sy = 0.;
+    let mut xx = 0.;
+    let mut xy = 0.;
+    for (x, &(top, bottom)) in columns.iter().enumerate() {
+        let x = x as f64;
+        let y = (top + bottom) as f64 / 2.;
+        sx += x;
+        sy += y;
+        xx += x * x;
+        xy += x * y;
+    }
+    let n = columns.len() as f64;
+    let slope = (xy - sx * sy / n) / (xx - sx * sx / n);
+    let mut low = f64::INFINITY;
+    let mut high = f64::NEG_INFINITY;
+    for (x, &(top, bottom)) in columns.iter().enumerate() {
+        low = low.min(top as f64 - slope * x as f64);
+        high = high.max(bottom as f64 - slope * x as f64);
+    }
+    (slope, high - low)
+}
+
+fn regions(scores: &[f32], width: usize, height: usize, w: u32, h: u32) -> Vec<Region> {
     let mut ink: Vec<bool> = scores.iter().map(|&v| v > 0.3).collect();
     let mut boxes = Vec::new();
     let mut stack = Vec::new();
+    let mut columns = vec![(height, 0); width];
     for index in 0..ink.len() {
         if !std::mem::take(&mut ink[index]) {
             continue;
@@ -145,6 +197,8 @@ fn regions(scores: &[f32], width: usize, height: usize, w: u32, h: u32) -> Vec<[
         let mut count = 0;
         while let Some(i) = stack.pop() {
             let (x, y) = (i % width, i / width);
+            columns[x].0 = columns[x].0.min(y);
+            columns[x].1 = columns[x].1.max(y + 1);
             l = l.min(x);
             t = t.min(y);
             r = r.max(x + 1);
@@ -161,10 +215,22 @@ fn regions(scores: &[f32], width: usize, height: usize, w: u32, h: u32) -> Vec<[
             }
         }
         let (a, d) = ((r - l) as f64, (b - t) as f64);
-        if a.min(d) < 3. || sum < 0.6 * count as f32 {
+        let valid = a.min(d) >= 3. && sum >= 0.6 * count as f32;
+        let (slope, thickness) = if valid && a > d {
+            baseline(&columns[l..r])
+        } else {
+            (0., d)
+        };
+        columns[l..r].fill((height, 0));
+        if !valid {
             continue;
         }
-        let margin = 1.5 * a * d / (2. * (a + d));
+        let (slope, thickness) = if thickness < d {
+            (slope, thickness)
+        } else {
+            (0., d)
+        };
+        let margin = 1.5 * a * thickness / (2. * (a + thickness));
         let scale = |v: f64, dim: usize, limit: u32| {
             (v * limit as f64 / dim as f64)
                 .round()
@@ -177,10 +243,14 @@ fn regions(scores: &[f32], width: usize, height: usize, w: u32, h: u32) -> Vec<[
             scale(b as f64 + margin, height, h),
         ];
         if rect[2] > rect[0] + 3 && rect[3] > rect[1] + 3 {
-            boxes.push(rect);
+            boxes.push(Region {
+                bounds: rect,
+                slope: slope * (h as f64 / height as f64) / (w as f64 / width as f64),
+                line_height: scale(thickness + 2. * margin, height, h).max(1),
+            });
         }
     }
-    boxes.sort_by_key(|r| (r[1], r[0]));
+    boxes.sort_by_key(|r| (r.bounds[1], r.bounds[0]));
     boxes
 }
 
@@ -200,9 +270,10 @@ impl Paddle {
         };
         let boxes = regions(scores, cols as usize, rows as usize, w, h);
         let mut lines = vec![];
-        for [l, t, r, b] in boxes {
-            let crop = image.crop_imm(l, t, r - l, b - t);
-            let scaled = (48. * (r - l) as f64 / (b - t) as f64)
+        for region in boxes {
+            let [l, t, r, b] = region.bounds;
+            let crop = region.crop(&image);
+            let scaled = (48. * crop.width() as f64 / crop.height() as f64)
                 .ceil()
                 .clamp(1., 3200.) as u32;
             let stride = 320.max(scaled);
@@ -359,6 +430,28 @@ fn accents_and_wrapped_lines_preserve_unicode_offsets() {
 }
 
 #[test]
+fn tilted_crop_keeps_pointer_columns_and_separates_lines() {
+    let mut scores = vec![0.; 80 * 90];
+    let mut image = image::RgbaImage::new(80, 90);
+    for x in 10..70 {
+        for y in (10 + x / 3..18 + x / 3).chain(65..73) {
+            scores[y * 80 + x] = 1.;
+            image.put_pixel(x as u32, y as u32, image::Rgba([x as u8, 255, 255, 255]));
+        }
+    }
+    let regions = regions(&scores, 80, 90, 80, 90);
+    assert_eq!(regions.len(), 2);
+    assert_eq!(regions[1].slope, 0.);
+    let tilted = &regions[0];
+    let crop = tilted.crop(&image.into()).into_rgba8();
+    assert!(crop.height() < tilted.bounds[3] - tilted.bounds[1]);
+    for x in 10..70 {
+        let pixel = crop.get_pixel(x - tilted.bounds[0], crop.height() / 2);
+        assert_eq!(pixel.0, [x as u8, 255, 255, 255]);
+    }
+}
+
+#[test]
 fn detector_bounds_clip_to_the_source() {
     let mut scores = vec![0.; 32 * 16];
     for y in 0..8 {
@@ -371,7 +464,7 @@ fn detector_bounds_clip_to_the_source() {
     }
     let rects = regions(&scores, 32, 16, 320, 160);
     assert_eq!(rects.len(), 1);
-    let [l, t, r, b] = rects[0];
+    let [l, t, r, b] = rects[0].bounds;
     assert_eq!([l, t], [0, 0]);
     assert!(r > 130 && r <= 320 && b > 80 && b <= 160);
 }
