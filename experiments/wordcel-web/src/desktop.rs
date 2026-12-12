@@ -794,6 +794,7 @@ pub fn serve(
                 }
             }
             Action::AnkiSave {
+                open,
                 clip,
                 token,
                 group,
@@ -809,6 +810,7 @@ pub fn serve(
                     app.settings["dictionaries"].get(&app.active),
                     &app.active,
                     token,
+                    open,
                     group,
                     selection,
                     translation,

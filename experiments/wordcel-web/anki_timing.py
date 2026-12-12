@@ -17,7 +17,7 @@ from compare import Page, child, create_library, until, ROOT
 
 def exercise(executable, delay, media=False, screenshot=False):
     blocked, release, finished = Event(), Event(), Event()
-    notes, calls, uploads = [], [], []
+    notes, calls, uploads, opened, existing = [], [], [], [], []
 
     class Service(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -34,10 +34,12 @@ def exercise(executable, delay, media=False, screenshot=False):
                 blocked.set()
                 release.wait(4)
                 finished.set()
+            if action == "guiBrowse":
+                opened.append(request["params"]["query"])
             if action == "addNote":
                 notes.append(request["params"]["note"])
             values = dict(version=6, deckNames=["Test"], modelNames=["Basic"], modelFieldNames=["Front","Back","Sound","Image"], storeMediaFile='a&b.png' if screenshot else "stored.wav",
-                          deckNamesAndIds={"Test":1}, modelNamesAndIds={"Basic":2}, findNotes=[], addNote=len(notes))
+                          deckNamesAndIds={"Test":1}, modelNamesAndIds={"Basic":2}, findNotes=existing, guiBrowse=[], addNote=len(notes))
             if action == "multi":
                 result = [dict(result=values[item["action"]], error=None) for item in request["params"]["actions"]]
             else:
@@ -119,6 +121,21 @@ def exercise(executable, delay, media=False, screenshot=False):
                     if screenshot or media:
                         assert calls[1:] == ["multi","multi","storeMediaFile","multi","addNote"], calls
                     timings.append(elapsed)
+                button = "current.article.querySelector('.save-note')"
+                page.js(f"{button}.click()")
+                until(lambda: page.js(f"!{button}.disabled"), proc)
+                assert opened == [f"nid:{len(notes)}"]
+                if not media and not screenshot:
+                    existing.extend([31,42,31])
+                    page.search("run", profile, submit_only=True)
+                    until(lambda: page.js("current?.data.text === 'run'"), proc)
+                    page.js(f"{button}.click()")
+                    until(lambda: page.js(f"!{button}.disabled"), proc)
+                    assert page.js(f"{button}.textContent") == "↗"
+                    page.js(f"{button}.click()")
+                    until(lambda: page.js(f"!{button}.disabled"), proc)
+                    assert opened[-1] == "nid:31,42"
+                assert len(notes) == len(timings)
                 page.call("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape", windowsVirtualKeyCode=27)
             finally:
                 release.set()

@@ -77,12 +77,22 @@ struct Job {
     settings: Settings,
 }
 
-fn send(job: Job, timeout: Duration) -> Result<()> {
+#[derive(Debug)]
+enum Outcome {
+    Saved(u64),
+    Existing(Vec<u64>),
+    Opened,
+}
+fn send(job: Job, timeout: Duration) -> Result<Outcome> {
     let s = job.settings;
     let client = Client::new(&s.endpoint, s.key, timeout)?;
     let page = job.page;
     let note = render::anki::Note::new(&page.entries, job.group).ok_or("Entry unavailable.")?;
-    let (options, recheck) = client.check(
+    let wordcel_web::anki::Check {
+        options,
+        recheck,
+        existing,
+    } = client.check(
         &s.deck,
         &s.model,
         &s.fields,
@@ -90,6 +100,9 @@ fn send(job: Job, timeout: Duration) -> Result<()> {
         s.allow,
         &s.duplicates,
     )?;
+    if !existing.is_empty() {
+        return Ok(Outcome::Existing(existing));
+    }
     let mapped = |name: &str| s.fields.values().any(|v| v == name);
     let mut values = note.values(
         &page.sentence,
@@ -146,7 +159,10 @@ fn send(job: Job, timeout: Duration) -> Result<()> {
         }
     }
     if let Some(query) = recheck.filter(|_| uploaded) {
-        client.ensure_new(&query)?;
+        let found = client.existing(&query)?;
+        if !found.is_empty() {
+            return Ok(Outcome::Existing(found));
+        }
     }
     let mut fields = BTreeMap::new();
     for (target, source) in &s.fields {
@@ -155,10 +171,12 @@ fn send(job: Job, timeout: Duration) -> Result<()> {
         }
     }
     let params = json!({"note":{"deckName":s.deck,"modelName":s.model,"fields":fields,"tags":s.tags,"options":options}});
-    if client.call("addNote", params)?.as_u64().unwrap_or_default() == 0 {
-        return Err("Anki did not confirm the save.".into());
-    }
-    Ok(())
+    let id = client
+        .call("addNote", params)?
+        .as_u64()
+        .filter(|id| *id > 0)
+        .ok_or("Anki did not confirm the save. Check Anki before retrying.")?;
+    Ok(Outcome::Saved(id))
 }
 
 type Task = Box<dyn FnOnce() -> Value + Send>;
@@ -210,6 +228,7 @@ impl Queue {
         preferences: Option<&Value>,
         profile: &str,
         token: u64,
+        open: Option<Vec<u64>>,
         group: usize,
         selection: String,
         translation: String,
@@ -233,10 +252,25 @@ impl Queue {
             settings,
         };
         self.saves.schedule(proxy, move || {
-            let error = send(job, Duration::from_secs(5))
-                .err()
-                .map(|e| e.to_string());
-            json!({"version":1,"type":"ankiSaved","request":request,"error":error})
+            let timeout = Duration::from_secs(5);
+            let result = if let Some(ids) = open {
+                Client::new(&job.settings.endpoint, job.settings.key, timeout)
+                    .and_then(|client| client.open_notes(&ids))
+                    .map(|_| Outcome::Opened)
+            } else {
+                send(job, timeout)
+            };
+            let mut reply = json!({"version":1,"type":"ankiSaved","request":request});
+            match result {
+                Err(e) => reply["error"] = e.to_string().into(),
+                Ok(Outcome::Existing(ids)) => {
+                    reply["ids"] = json!(ids);
+                    reply["existing"] = true.into();
+                }
+                Ok(Outcome::Saved(id)) => reply["ids"] = json!([id]),
+                Ok(Outcome::Opened) => {}
+            }
+            reply
         })
     }
 

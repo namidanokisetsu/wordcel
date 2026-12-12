@@ -189,6 +189,7 @@ enum Action {
         model: Option<String>,
     },
     AnkiSave {
+        open: Option<Vec<u64>>,
         clip: Option<u64>,
         token: u64,
         group: usize,

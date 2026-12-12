@@ -15,6 +15,12 @@ pub fn endpoint(value: &str) -> Result<String> {
     Ok(format!("http://{socket}/"))
 }
 
+pub struct Check {
+    pub options: Value,
+    pub recheck: Option<String>,
+    pub existing: Vec<u64>,
+}
+
 pub struct Client {
     agent: ureq::Agent,
     url: String,
@@ -164,7 +170,7 @@ impl Client {
         expression: &str,
         allow: bool,
         duplicates: &Duplicates,
-    ) -> Result<(Value, Option<String>)> {
+    ) -> Result<Check> {
         let root = deck.split("::").next().unwrap();
         let tree = duplicates.scope == Scope::DeckRoot;
         let collection = duplicates.scope == Scope::Collection;
@@ -201,7 +207,11 @@ impl Client {
             return Err("Choose a word to add.".into());
         }
         if allow {
-            return Ok((options, None));
+            return Ok(Check {
+                options,
+                recheck: None,
+                existing: vec![],
+            });
         }
         let models = ids(&meta[1])?;
         if !models.contains_key(model) {
@@ -235,19 +245,38 @@ impl Client {
             .map(|(_, id)| format!("\"dupe:{id},{text}\""))
             .collect::<Vec<_>>();
         query.push_str(&format!("({})", terms.join(" or ")));
-        self.ensure_new(&query)?;
-        Ok((options, (!collection).then_some(query)))
+        let existing = self.existing(&query)?;
+        Ok(Check {
+            options,
+            recheck: (!collection).then_some(query),
+            existing,
+        })
     }
 
-    pub fn ensure_new(&self, query: &str) -> Result<()> {
+    pub fn existing(&self, query: &str) -> Result<Vec<u64>> {
         let results = self.batch(vec![self.action("findNotes", json!({"query":query}))])?;
         let found = results[0]
             .as_array()
             .filter(|items| items.iter().all(positive))
             .ok_or("Invalid Anki note IDs.")?;
-        if !found.is_empty() {
-            return Err("Note already exists.".into());
+        Ok(found
+            .iter()
+            .filter_map(Value::as_u64)
+            .collect::<indexmap::IndexSet<_>>()
+            .into_iter()
+            .collect())
+    }
+
+    pub fn open_notes(&self, notes: &[u64]) -> Result<()> {
+        if notes.is_empty() || notes.contains(&0) {
+            return Err("Invalid Anki note IDs.".into());
         }
+        let ids = notes
+            .iter()
+            .map(u64::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        self.call("guiBrowse", json!({"query":format!("nid:{ids}")}))?;
         Ok(())
     }
 }

@@ -246,7 +246,7 @@ pub fn serve(path: &Path) -> Result<()> {
             } => {
                 wordcel_web::anki::Client::new(&endpoint, key, std::time::Duration::from_secs(5))?
                     .check(&deck, &model, &fields, &expression, allow, &duplicates)?
-                    .0
+                    .options
             }
             Request::AnkiCatalog {
                 endpoint,

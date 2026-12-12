@@ -143,23 +143,30 @@ function ankiCards(element, send, status, recordings) {
                 button.onmousedown = e => e.preventDefault();
                 button.onclick = e => {
                     e.stopPropagation();
-                    const range = window.getSelection();
-                    const selection = body.contains(range.anchorNode) && body.contains(range.focusNode) ? range.toString() : "";
                     button.disabled = true;
                     pending.set(++request, button);
+                    if (button.noteIds) {
+                        send("ankisave", {token,group,selection:"",translation:"",request,open:button.noteIds});
+                        return;
+                    }
+                    const range = window.getSelection();
+                    const selection = body.contains(range.anchorNode) && body.contains(range.focusNode) ? range.toString() : "";
                     send("ankisave", {token,group,selection,clip:recordings.clip(),translation:page.translation || "",request});
                 };
                 header.append(button);
             });
         },
-        saved({request,error}) {
+        saved({request,error,ids,existing}) {
             const button = pending.get(request);
             if (!button) return;
             pending.delete(request);
-            button.disabled = !error;
-            button.textContent = error ? "+" : "✓";
-            button.title = error || "Saved";
-            status.textContent = error || "";
+            button.disabled = false;
+            if (ids) {
+                button.noteIds = ids;
+                button.textContent = existing ? "↗" : "✓";
+            }
+            button.title = button.noteIds ? "Open in Anki" : "Save to Anki";
+            if (button.isConnected) status.textContent = error || (existing ? "Already in Anki." : "");
         }
     };
 }
