@@ -23,27 +23,74 @@ struct Archive {
     stem: String,
 }
 
+struct Rows<F>(F);
+
+impl<'de, F: FnMut(Vec<Value>) -> Result<()>> serde::de::Visitor<'de> for Rows<F> {
+    type Value = Result<()>;
+
+    fn expecting(&self, out: &mut std::fmt::Formatter) -> std::fmt::Result {
+        out.write_str("a dictionary bank")
+    }
+
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(
+        mut self,
+        mut rows: A,
+    ) -> std::result::Result<Self::Value, A::Error> {
+        while let Some(row) = rows.next_element()? {
+            if let Err(error) = (self.0)(row) {
+                return Ok(Err(error));
+            }
+        }
+        Ok(Ok(()))
+    }
+}
+
 impl Archive {
     fn read(&mut self, name: &str, max: u64) -> Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        self.extract(name, max, &mut bytes, &|| Ok(()))?;
+        Ok(bytes)
+    }
+
+    fn extract(
+        &mut self,
+        name: &str,
+        max: u64,
+        output: &mut impl std::io::Write,
+        check: &impl Fn() -> Result<()>,
+    ) -> Result<()> {
         let mut file = self.zip.by_name(name)?;
         let size = file.size();
         if size > max {
             return Err("Dictionary asset is too large".into());
         }
-        let mut bytes = Vec::new();
-        if let Err(e) = (&mut file)
-            .take(size.saturating_add(1))
-            .read_to_end(&mut bytes)
-        {
-            if e.kind() != std::io::ErrorKind::InvalidData || e.to_string() != "Invalid checksum" {
-                return Err(e.into());
+        let mut written = 0;
+        let mut buffer = vec![0; 65536];
+        loop {
+            check()?;
+            match file.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(n) => {
+                    written += n as u64;
+                    if written > size {
+                        return Err("Invalid dictionary member size.".into());
+                    }
+                    output.write_all(&buffer[..n])?;
+                }
+                Err(e)
+                    if e.kind() == std::io::ErrorKind::InvalidData
+                        && e.to_string() == "Invalid checksum" =>
+                {
+                    self.warnings.insert(name.into());
+                    break;
+                }
+                Err(e) => return Err(e.into()),
             }
-            self.warnings.insert(name.into());
         }
-        if bytes.len() as u64 != size {
+        if written != size {
             return Err("Truncated dictionary member".into());
         }
-        Ok(bytes)
+        Ok(())
     }
 
     fn image(&mut self, name: &str) -> Result<Option<(String, u32, u32)>> {
@@ -123,33 +170,43 @@ impl Archive {
             banks.sort_by_key(|b| b.0);
             for (_, name) in banks {
                 check()?;
-                let rows: Vec<Vec<Value>> = serde_json::from_slice(&self.read(&name, u64::MAX)?)?;
-                for (i, mut row) in rows.into_iter().enumerate() {
-                    if i % 1000 == 0 {
+                // Release the ZIP reader before resolving images from this same archive.
+                let mut bank = tempfile::spooled_tempfile_in(4 * 1024 * 1024, self.stage.path());
+                self.extract(&name, u64::MAX, &mut bank, check)?;
+                bank.rewind()?;
+                let mut json = serde_json::Deserializer::from_reader(std::io::BufReader::new(bank));
+                serde::Deserializer::deserialize_seq(
+                    &mut json,
+                    Rows(|mut row: Vec<Value>| {
                         check()?;
-                    }
-                    match prefix {
-                        "tag_bank_" => {
-                            if let [Value::String(tag), category, _, Value::String(label), ..] =
-                                row.as_slice()
-                            {
-                                let description = if label.is_empty() { tag } else { label };
-                                tags.insert(
-                                    tag.clone(),
-                                    (description.clone(), category.as_str().unwrap_or("").into()),
-                                );
+                        match prefix {
+                            "tag_bank_" => {
+                                if let [Value::String(tag), category, _, Value::String(label), ..] =
+                                    row.as_slice()
+                                {
+                                    let description = if label.is_empty() { tag } else { label };
+                                    tags.insert(
+                                        tag.clone(),
+                                        (
+                                            description.clone(),
+                                            category.as_str().unwrap_or("").into(),
+                                        ),
+                                    );
+                                }
                             }
-                        }
-                        "term_bank_" => {
-                            if let Some(defs) = row.get_mut(5) {
-                                self.prepare(defs)?;
+                            "term_bank_" => {
+                                if let Some(defs) = row.get_mut(5) {
+                                    self.prepare(defs)?;
+                                }
+                                terms::insert(db, &row, lang, &tags)?;
                             }
-                            terms::insert(db, &row, lang, &tags)?;
+                            "term_meta_bank_" => metadata::term_meta(db, &row, lang)?,
+                            _ => metadata::kanji(db, &row)?,
                         }
-                        "term_meta_bank_" => metadata::term_meta(db, &row, lang)?,
-                        _ => metadata::kanji(db, &row)?,
-                    }
-                }
+                        Ok(())
+                    }),
+                )??;
+                json.end()?;
             }
         }
         Ok(())
