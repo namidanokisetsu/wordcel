@@ -7,6 +7,23 @@ function ankiCards(element, send, status) {
         pitch_positions:"Pitch positions", pitch_categories:"Pitch categories"};
     let settings, request = 0;
     const pending = new Map();
+    const address = element("anki-endpoint"), key = element("anki-key"), clear = element("anki-clear-key");
+    let removeKey = false;
+    function connection() {
+        return {endpoint:address.value.trim(), key:key.value || (removeKey ? "" : undefined)};
+    }
+    function keyHint() {
+        const saved = settings.hasKey && !removeKey && address.value.trim() === settings.endpoint;
+        key.placeholder = saved ? "Saved" : "Optional";
+        clear.hidden = !saved && !key.value;
+    }
+    clear.onclick = () => {
+        removeKey = true;
+        key.value = "";
+        keyHint();
+    };
+    address.oninput = key.oninput = keyHint;
+    panel.onclose = () => { key.value = ""; };
     function row(name, source) {
         const line = document.createElement("div"), input = document.createElement("input");
         const select = document.createElement("select"), remove = document.createElement("button");
@@ -23,6 +40,10 @@ function ankiCards(element, send, status) {
     element("anki-options").onclick = () => {
         for (const key of ["enabled","allow"]) element("anki-" + key).checked = settings[key];
         element("anki-tags").value = settings.tags.join(" ") || (!settings.model ? "wordcel" : "");
+        address.value = settings.endpoint || "";
+        key.value = "";
+        removeKey = false;
+        keyHint();
         element("anki-deck").value = settings.deck;
         element("anki-model").value = settings.model || "Basic";
         rows.replaceChildren();
@@ -43,7 +64,7 @@ function ankiCards(element, send, status) {
             }
             fields[name] = line.children[1].value;
         }
-        send("ankisettings", {settings:{fields, enabled:element("anki-enabled").checked, allow:element("anki-allow").checked,
+        send("ankisettings", {settings:{...connection(), fields, enabled:element("anki-enabled").checked, allow:element("anki-allow").checked,
             deck:element("anki-deck").value.trim(), model:element("anki-model").value.trim(),
             tags:element("anki-tags").value.split(/\s+/).filter(Boolean)}});
     };

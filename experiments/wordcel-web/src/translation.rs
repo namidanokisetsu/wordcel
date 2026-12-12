@@ -166,28 +166,7 @@ impl Default for Settings {
     }
 }
 pub fn local_endpoint(s: &str) -> Option<String> {
-    if s.contains(['%', '\\', '?', '#', '@']) || s.chars().any(char::is_whitespace) {
-        return None;
-    }
-    let uri = s.parse::<ureq::http::Uri>().ok()?;
-    if uri.scheme_str() != Some("http") || uri.path().split('/').any(|p| matches!(p, "." | "..")) {
-        return None;
-    }
-    let host = uri.host()?;
-    let addr = if host.eq_ignore_ascii_case("localhost") {
-        std::net::IpAddr::from([127, 0, 0, 1])
-    } else {
-        host.trim_matches(['[', ']']).parse().ok()?
-    };
-    let port = uri.port_u16().unwrap_or(80);
-    let socket = std::net::SocketAddr::new(addr, port);
-    if !addr.is_loopback()
-        || port == 0
-        || uri.authority()?.as_str().len()
-            != host.len() + uri.port().map_or(0, |p| p.as_str().len() + 1)
-    {
-        return None;
-    }
+    let (socket, uri) = crate::loopback::address(s, 80)?;
     Some(format!(
         "http://{socket}{}",
         uri.path().trim_end_matches('/')

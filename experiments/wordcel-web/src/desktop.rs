@@ -740,7 +740,16 @@ pub fn serve(
                 app.play(&mut audio, &proxy, request, term, reading, source);
                 continue;
             }
-            Action::AnkiSettings { settings } => {
+            Action::AnkiSettings { mut settings } => {
+                let Ok((url, key)) = app
+                    .anki_settings()
+                    .connection(&settings.endpoint, settings.key.take())
+                else {
+                    let _ = proxy.send_event(Message::Result(json!({"version":1,"type":"ankiSettings","error":"Use a local AnkiConnect address."})));
+                    continue;
+                };
+                settings.endpoint = url;
+                settings.key = key;
                 let mut next = app.settings.clone();
                 next["profiles"][&app.active]["anki"] = json!(settings);
                 let error = if !settings.valid() {
@@ -751,7 +760,7 @@ pub fn serve(
                     app.settings = next;
                     None
                 };
-                json!({"version":1,"type":"ankiSettings","anki":app.anki_settings(),"error":error})
+                json!({"version":1,"type":"ankiSettings","anki":app.anki_settings().public(),"error":error})
             }
             Action::AnkiSave {
                 token,
@@ -880,7 +889,7 @@ pub fn serve(
                     )
                     .err()
                     .map(|e| e.to_string());
-                json!({"version":1,"type":"profile","audio":app.recordings(),"translation":app.translation(),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings(),"error":error,"language":app.active,"startup":app.settings["startup"],"profiles":app.descriptions(),
+                json!({"version":1,"type":"profile","audio":app.recordings(),"translation":app.translation(),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"error":error,"language":app.active,"startup":app.settings["startup"],"profiles":app.descriptions(),
                     "languages":app.profiles.iter().collect::<Vec<_>>(),"packs":app.dictionaries(),"layouts":app.settings["layouts"],"scanKeys":app.settings["scanKeys"]})
             }
             Action::Ready => {
@@ -908,7 +917,7 @@ pub fn serve(
                     && !options.hover
                     && options.query.is_empty()
                     && options.report.is_none();
-                json!({"version":1,"type":"init","startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"translation":app.translation(),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
+                json!({"version":1,"type":"init","startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"translation":app.translation(),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"],"layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "vertical":options.vertical,"probe":options.report.is_some(),
                 "timing":options.report.is_some() || timing})

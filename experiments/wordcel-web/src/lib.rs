@@ -8,6 +8,7 @@ pub mod inventory;
 pub mod japanese;
 pub mod language;
 pub mod lookup;
+pub mod loopback;
 pub mod media;
 pub mod ocr;
 mod pointed;

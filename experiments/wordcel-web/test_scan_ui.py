@@ -28,6 +28,19 @@ window.onload = () => {
         receive({version:1,type:"init",scan:true,scrollKeys:true,language:"ja",languages:["ja","en"],
             profiles:{ja:{language:"ja",target:"en"},en:{language:"en",target:"ja"}}});
         visits.preferences({enabled:true,manual:true,pinned:true,hover:false,delay:0.5,retention:0});
+        cards.configure({hasKey:true,endpoint:"http://127.0.0.1:8765/",fields:{},tags:[],enabled:true,deck:"Japanese",model:"Basic"});
+        element("anki-options").click();
+        const key = element("anki-key");
+        check(!key.value && key.placeholder === "Saved" && key.type === "password", "hidden API key");
+        element("anki-apply").click();
+        check(!("key" in sent.at(-1).settings), "preserve API key");
+        element("anki-clear-key").click();
+        element("anki-apply").click();
+        check(sent.at(-1).settings.key === "", "clear API key");
+        key.value = "fixture";
+        element("anki-apply").click();
+        check(sent.at(-1).settings.key === "fixture", "replace API key");
+        element("anki-close").click();
         element("profile").click();
         element("profile-name").value = "Game";
         element("selection-lookup").click();

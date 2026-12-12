@@ -11,6 +11,8 @@ use wordcel_web::lookup::Entry;
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
     pub enabled: bool,
+    pub endpoint: String,
+    pub key: Option<String>,
     deck: String,
     model: String,
     fields: BTreeMap<String, String>,
@@ -18,7 +20,40 @@ pub struct Settings {
     allow: bool,
 }
 
+fn endpoint(value: &str) -> Result<String> {
+    let value = if value.is_empty() {
+        "http://127.0.0.1:8765"
+    } else {
+        value
+    };
+    let (socket, _) = wordcel_web::loopback::address(value, 8765)
+        .filter(|(_, uri)| uri.path() == "/")
+        .ok_or("Use a local AnkiConnect address.")?;
+    Ok(format!("http://{socket}/"))
+}
+
 impl Settings {
+    pub fn public(&self) -> Value {
+        let mut data = json!(self);
+        data.as_object_mut().unwrap().remove("key");
+        data["hasKey"] = self.key.as_deref().is_some_and(|k| !k.is_empty()).into();
+        data
+    }
+
+    pub fn connection(
+        &self,
+        address: &str,
+        key: Option<String>,
+    ) -> Result<(String, Option<String>)> {
+        let url = endpoint(address.trim())?;
+        let key = key.or_else(|| {
+            (endpoint(&self.endpoint).ok().as_ref() == Some(&url))
+                .then(|| self.key.clone())
+                .flatten()
+        });
+        Ok((url, key.filter(|k| !k.is_empty())))
+    }
+
     pub fn valid(&self) -> bool {
         !self.enabled
             || (!self.deck.trim().is_empty()
@@ -44,34 +79,58 @@ struct Job {
     request: u64,
 }
 
-fn call(agent: &ureq::Agent, url: &str, action: &str, params: Value) -> Result<Value> {
-    let mut response = agent
-        .post(url)
-        .send_json(json!({"action":action,"version":6,"params":params}))
-        .map_err(|_| "Could not reach AnkiConnect.")?;
-    let mut data: Value = response
-        .body_mut()
-        .read_json()
-        .map_err(|_| "Invalid Anki response.")?;
-    if let Some(error) = data["error"].as_str() {
-        return Err(error.to_string().into());
-    }
-    if data.get("error") != Some(&Value::Null) {
-        return Err("Invalid Anki response.".into());
-    }
-    Ok(data["result"].take())
+struct Client {
+    agent: ureq::Agent,
+    url: String,
+    key: Option<String>,
 }
 
-fn send(job: Job, url: &str, timeout: Duration) -> Result<()> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .proxy(None)
-        .max_redirects(0)
-        .timeout_global(Some(timeout))
-        .build()
-        .into();
+impl Client {
+    fn new(url: &str, key: Option<String>, timeout: Duration) -> Result<Self> {
+        let agent = ureq::Agent::config_builder()
+            .proxy(None)
+            .max_redirects(0)
+            .timeout_global(Some(timeout))
+            .build()
+            .into();
+        Ok(Self {
+            agent,
+            url: endpoint(url)?,
+            key,
+        })
+    }
+    fn call(&self, action: &str, params: Value) -> Result<Value> {
+        let mut body = json!({"action":action,"version":6,"params":params});
+        if let Some(key) = &self.key {
+            body["key"] = key.as_str().into();
+        }
+        let mut response = self
+            .agent
+            .post(&self.url)
+            .send_json(&body)
+            .map_err(|_| "Could not reach AnkiConnect.")?;
+        let mut data: Value = response
+            .body_mut()
+            .read_json()
+            .map_err(|_| "Invalid Anki response.")?;
+        if let Some(error) = data["error"].as_str() {
+            return Err(error.to_string().into());
+        }
+        if data.get("error") != Some(&Value::Null) {
+            return Err("Invalid Anki response.".into());
+        }
+        Ok(data["result"].take())
+    }
+
+    fn names(&self, action: &str, params: Value) -> Result<Vec<String>> {
+        serde_json::from_value(self.call(action, params)?).map_err(|_| "Invalid Anki list.".into())
+    }
+}
+
+fn send(job: Job, timeout: Duration) -> Result<()> {
     let s = job.settings;
-    let names = call(&agent, url, "modelFieldNames", json!({"modelName":s.model}))?;
-    let names: Vec<String> = serde_json::from_value(names).map_err(|_| "Invalid Anki fields.")?;
+    let client = Client::new(&s.endpoint, s.key, timeout)?;
+    let names = client.names("modelFieldNames", json!({"modelName":s.model}))?;
     if names
         .first()
         .and_then(|f| s.fields.get(f))
@@ -97,7 +156,8 @@ fn send(job: Job, url: &str, timeout: Duration) -> Result<()> {
     }
     let note = json!({"deckName":s.deck,"modelName":s.model,"fields":fields,"tags":s.tags,
  "options":{"allowDuplicate":s.allow,"duplicateScope":"deck","duplicateScopeOptions":{"deckName":s.deck,"checkChildren":false,"checkAllModels":false}}});
-    if call(&agent, url, "addNote", json!({"note":note}))?
+    if client
+        .call("addNote", json!({"note":note}))?
         .as_u64()
         .unwrap_or_default()
         == 0
@@ -147,7 +207,7 @@ impl Queue {
             self.worker = Some(std::thread::spawn(move || {
                 for job in rx {
                     let request = job.request;
-                    let error = send(job, "http://127.0.0.1:8765/", Duration::from_secs(5))
+                    let error = send(job, Duration::from_secs(5))
                         .err()
                         .map(|e| e.to_string());
                     let _ = proxy.send_event(Message::Result(
@@ -183,7 +243,7 @@ mod tests {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
 
-    fn sample() -> Job {
+    fn sample(url: &str) -> Job {
         let entry = Entry {
             id: "id".into(),
             language: "ja".into(),
@@ -200,7 +260,36 @@ mod tests {
             lookup_length: 1,
         };
         Job{page:Arc::new(Page{entries:vec![entry],sentence:"猫だ".into(),form:"猫".into(),profile:"ja".into()}),group:0,selection:"cat & dog".into(),translation:String::new(),request:1,
- settings:serde_json::from_value(json!({"deck":"Original","enabled":true,"model":"Basic","fields":{"Front":"expression","Back":"popup-selection-text"},"tags":["wordcel"]})).unwrap()}
+ settings:serde_json::from_value(json!({"endpoint":url,"key":"fixture","deck":"Original","enabled":true,"model":"Basic","fields":{"Front":"expression","Back":"popup-selection-text"},"tags":["wordcel"]})).unwrap()}
+    }
+
+    #[test]
+    fn credentials_are_scoped_to_the_local_endpoint() -> Result<()> {
+        let settings = sample("http://localhost").settings;
+        assert!(settings.public().get("key").is_none());
+        assert_eq!(settings.public()["hasKey"], true);
+        assert_eq!(
+            settings.connection("http://127.0.0.1:8765/", None)?.1,
+            settings.key
+        );
+        assert_eq!(
+            settings
+                .connection("http://localhost", Some(String::new()))?
+                .1,
+            None
+        );
+        assert_eq!(settings.connection("http://localhost:9000", None)?.1, None);
+        assert_eq!(endpoint("http://[::1]")?, "http://[::1]:8765/");
+        for bad in [
+            "http://localhost/api",
+            "https://localhost",
+            "http://example.org",
+            "http://localhost:9000?key=1",
+            "http://user@localhost",
+        ] {
+            assert!(endpoint(bad).is_err());
+        }
+        Ok(())
     }
 
     #[test]
@@ -231,6 +320,7 @@ mod tests {
                 input.read_exact(&mut body).unwrap();
                 let req: Value = serde_json::from_slice(&body).unwrap();
                 assert_eq!(req["version"], 6);
+                assert_eq!(req["key"], "fixture");
                 if response["result"].is_array() {
                     assert_eq!(req["action"], "modelFieldNames");
                 } else {
@@ -243,25 +333,22 @@ mod tests {
                 write!(socket,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",response.to_string().len(),response).unwrap();
             }
         });
-        let job = sample();
+        let job = sample(&url);
         let mut next = job.settings.clone();
         next.deck = "Changed".into();
         assert_ne!(next.deck, job.settings.deck);
         let timeout = Duration::from_secs(2);
-        assert_eq!(
-            send(job, &url, timeout).unwrap_err().to_string(),
-            "duplicate"
-        );
-        send(sample(), &url, timeout)?;
+        assert_eq!(send(job, timeout).unwrap_err().to_string(), "duplicate");
+        send(sample(&url), timeout)?;
         server.join().unwrap();
-        assert!(send(sample(), &url, timeout).is_err());
+        assert!(send(sample(&url), timeout).is_err());
         Ok(())
     }
     #[test]
     fn timeout_does_not_confirm_save() -> Result<()> {
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let url = format!("http://{}/", listener.local_addr()?);
-        assert!(send(sample(), &url, Duration::from_millis(100)).is_err());
+        assert!(send(sample(&url), Duration::from_millis(100)).is_err());
         Ok(())
     }
 }
