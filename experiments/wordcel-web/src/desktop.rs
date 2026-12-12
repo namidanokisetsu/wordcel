@@ -992,7 +992,6 @@ mod tests {
             profile: None,
             query: String::new(),
             report: None,
-            bridge: false,
             hover: false,
             offset: 0,
             vertical: false,
