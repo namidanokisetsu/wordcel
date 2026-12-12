@@ -17,12 +17,14 @@ pub enum Event {
     Start(String),
     Hide,
     Pin,
+    Unpin,
     End(Option<String>),
 }
 
 pub struct Session {
     pub id: u64,
     pub generation: Arc<AtomicU64>,
+    pub pinned: Arc<AtomicBool>,
     stopped: Arc<AtomicBool>,
 }
 
@@ -45,7 +47,9 @@ impl Session {
         let id = NEXT.fetch_add(1, SeqCst);
         let stopped = Arc::new(AtomicBool::new(false));
         let generation = Arc::new(AtomicU64::new(0));
+        let pinned = Arc::new(AtomicBool::new(false));
         let session = Self {
+            pinned: pinned.clone(),
             id,
             generation: generation.clone(),
             stopped: stopped.clone(),
@@ -87,11 +91,25 @@ impl Session {
             let mut mouse = pressed(VK_LBUTTON);
             let mut ticket = 0;
             let mut cursor = None;
+            let mut escape = false;
             while !stopped.load(SeqCst) {
                 std::thread::sleep(Duration::from_millis(16));
-                if pressed(VK_ESCAPE) {
+                let esc = pressed(VK_ESCAPE);
+                let dismiss = esc && !escape;
+                escape = esc;
+                if dismiss {
+                    if pinned.load(SeqCst) {
+                        if !send(Event::Unpin) {
+                            break;
+                        }
+                        continue;
+                    }
                     send(Event::End(None));
                     break;
+                }
+                if pinned.load(SeqCst) {
+                    mouse = pressed(VK_LBUTTON);
+                    continue;
                 }
                 let down = pressed(VK_LBUTTON);
                 let clicked = down && !mouse;
@@ -142,8 +160,11 @@ impl Session {
                 }
                 let Some(scan) = &frame else { continue };
                 if clicked && last.is_some() {
-                    send(Event::Pin);
-                    break;
+                    pinned.store(true, SeqCst);
+                    if !send(Event::Pin) {
+                        break;
+                    }
+                    continue;
                 }
                 if cursor == Some(point) {
                     continue;
@@ -168,5 +189,24 @@ impl Session {
             }
         });
         session
+    }
+}
+
+pub fn visible(window: &tao::window::Window, show: bool) {
+    use tao::platform::windows::WindowExtWindows;
+    use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
+    let hwnd = HWND(window.hwnd() as _);
+    // Keep Tao's Search visibility separate from the transient overlay.
+    unsafe {
+        let flags = if show { SWP_SHOWWINDOW } else { SWP_HIDEWINDOW };
+        let _ = SetWindowPos(
+            hwnd,
+            Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            flags | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        );
     }
 }

@@ -260,6 +260,7 @@ element("scan").onclick = () => {
 window.endScan = error => {
     if (!beforeScan) return;
     ++revision; pending = null;
+    pinned = false;
     current = beforeScan.current;
     history.splice(0, history.length, ...beforeScan.history);
     pages.replaceChildren(...history.map(p => p.article));
@@ -274,6 +275,7 @@ window.endScan = error => {
     controls();
     query.focus();
 };
+window.unpinScan = () => { if (pinned && beforeScan) pin.click(); };
 window.pinScan = () => { if (!pinned && current?.fromHover) pin.click(); };
 window.receive = data => {
     if (data.version !== 1) return;
@@ -357,10 +359,7 @@ pin.onclick = () => {
     if (!current) return;
     ++revision; pending = null;
     pinned = !pinned;
-    if (pinned && beforeScan) {
-        beforeScan = null;
-        current.data.generation = 0;
-    }
+
     if (current.fromHover) {
         current.preview = !pinned;
         display(current.article, pinned ? current.data.full : current.data.preview);
@@ -371,6 +370,11 @@ pin.onclick = () => {
     fit();
 };
 element("open").onclick = () => {
+    if (beforeScan) {
+        beforeScan = null;
+        pinned = false;
+        current.data.generation = 0;
+    }
     current.fromHover = false;
     if (current.preview) { display(current.article, current.data.full); current.preview = false; editor.render(current); }
     controls(); fit(); query.focus(); query.select();
@@ -403,7 +407,7 @@ pages.onmouseup = event => {
 pages.onkeydown = event => {
     if (event.key === "Enter" && event.target.tagName === "ARTICLE") lookupSelection();
 };
-element("dismiss").onclick = () => send("close");
+element("dismiss").onclick = () => beforeScan && pinned ? pin.click() : send("close");
 document.onkeydown = event => {
     if (event.isComposing || packDialog.open || element("editor").open) return;
     if (event.key === "Escape") send("close");

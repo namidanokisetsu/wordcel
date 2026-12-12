@@ -282,6 +282,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Control::Start(language) if live.is_none() => {
                         shown = 0;
                         window.set_visible(false);
+                        window.set_focusable(false);
+                        window.set_decorations(false);
+                        window.set_always_on_top(true);
                         live = Some(scan::live::Session::start(
                             language,
                             commands.clone(),
@@ -291,7 +294,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Control::Start(_) => {}
                     Control::Hide => {
                         shown = 0;
-                        window.set_visible(false);
+                        scan::live::visible(&window, false);
                     }
                     Control::Pin => {
                         if shown != 0 {
@@ -300,10 +303,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             let _ = live_proxy.send_event(Message::Live(id, Control::End(None)));
                         }
                     }
+                    Control::Unpin => {
+                        let _ = view.evaluate_script("window.unpinScan()");
+                    }
                     Control::End(error) => {
                         live = None;
                         shown = 0;
+                        scan::live::visible(&window, false);
                         window.set_always_on_top(false);
+                        window.set_decorations(true);
+                        window.set_focusable(true);
                         popup.fit(&window, None, None);
                         let _ = view.evaluate_script(&format!(
                             "window.endScan({})",
@@ -336,14 +345,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             } => *control = ControlFlow::Exit,
             Event::UserEvent(Message::Pin(pinned)) => {
                 #[cfg(windows)]
-                if pinned && live.take().is_some() {
-                    window.set_visible(true);
+                if let Some(session) = &live {
+                    session
+                        .pinned
+                        .store(pinned, std::sync::atomic::Ordering::SeqCst);
+                    if !pinned {
+                        shown = 0;
+                        scan::live::visible(&window, false);
+                    }
+                    return;
                 }
                 window.set_always_on_top(pinned)
             }
             Event::UserEvent(Message::Fit(height, anchor, generation)) => {
                 #[cfg(windows)]
                 if let Some(session) = &live {
+                    if height.is_none() {
+                        live = None;
+                        shown = 0;
+                        scan::live::visible(&window, false);
+                        window.set_always_on_top(false);
+                        window.set_decorations(true);
+                        window.set_focusable(true);
+                        popup.fit(&window, None, None);
+                        window.set_visible(true);
+                        window.set_focus();
+                        return;
+                    }
                     if generation != Some(shown)
                         || shown == 0
                         || session.generation.load(std::sync::atomic::Ordering::SeqCst) != shown
@@ -351,15 +379,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         return;
                     }
                     popup.fit(&window, height, anchor);
-                    window.set_always_on_top(true);
-                    use tao::platform::windows::WindowExtWindows;
-                    use windows::Win32::{
-                        Foundation::HWND,
-                        UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE},
-                    };
-                    unsafe {
-                        let _ = ShowWindow(HWND(window.hwnd() as _), SW_SHOWNOACTIVATE);
-                    }
+                    scan::live::visible(&window, true);
                     return;
                 }
                 if generation.unwrap_or(0) == 0 {
