@@ -105,13 +105,13 @@ def main():
                 assert focused(), "Preview activated the overlay"
                 key(0x78, True)
                 key(0x78, False)
-                def recorded():
+                def recorded(expected=(("run",),)):
                     db = root / "history.sqlite3"
                     if not db.exists():
                         return False
                     try:
                         with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as connection:
-                            return connection.execute("SELECT form FROM encounters").fetchall() == [("run",)]
+                            return connection.execute("SELECT form FROM encounters ORDER BY id").fetchall() == list(expected)
                     except sqlite3.OperationalError:
                         return False
                 assert wait(recorded), "Missing pointed OCR pin"
@@ -123,11 +123,20 @@ def main():
             assert wait(lambda: not visible()) and focused(), "Dismissal failed"
             app.processEvents()
             assert not received.intersection({0x77, 0x78, 0x79}), "Reserved key reached fixture"
+            user.CreateWindowExW.restype = wintypes.HWND
+            field = wintypes.HWND(user.CreateWindowExW(0, "EDIT", "we ran home", 0x50000000,
+                                  0, 0, 200, 30, wintypes.HWND(target), None, None, None))
+            assert field.value
+            user.SetFocus(field)
+            user.SendMessageW(field, 0xB1, 3, 6)  # EM_SETSEL
+            sequence = user.GetClipboardSequenceNumber()
             key(0x76, True)
             key(0x76, False)
             assert wait(lambda: visible() and user.GetForegroundWindow() == hwnd.value), "Search shortcut failed"
             assert 0x76 not in received, "Search shortcut reached fixture"
-            print("Borderless capture, pointed run, preview, pin, dismissal, focus and Search shortcut passed", flush=True)
+            assert wait(lambda: recorded((("run",), ("ran",)))), "Search did not use selected text"
+            assert sequence == user.GetClipboardSequenceNumber(), "Clipboard changed"
+            print("Borderless capture, pointed run, preview, pin, dismissal, focus and selected-text Search passed", flush=True)
         finally:
             user.SetCursorPos(cursor.x, cursor.y)
             if windows:

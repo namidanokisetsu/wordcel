@@ -6,6 +6,8 @@ mod popup_window;
 #[cfg(any(windows, target_os = "macos"))]
 mod scan;
 #[cfg(any(windows, target_os = "macos"))]
+mod selection;
+#[cfg(any(windows, target_os = "macos"))]
 mod shortcuts;
 #[cfg(any(windows, target_os = "macos"))]
 mod tray;
@@ -206,6 +208,8 @@ enum Action {
 enum Message {
     Activate(instance::Launch),
     #[cfg(any(windows, target_os = "macos"))]
+    Selected(u64, String),
+    #[cfg(any(windows, target_os = "macos"))]
     Shortcut(u32),
     #[cfg(any(windows, target_os = "macos"))]
     Bind(shortcuts::Bindings),
@@ -363,6 +367,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut tray: Option<tray::Tray> = None;
     #[cfg(any(windows, target_os = "macos"))]
     let mut shortcuts = shortcuts::Owner::start(activation.clone());
+    #[cfg(any(windows, target_os = "macos"))]
+    let mut selection = selection::Capture::default();
     let mut popup = PopupWindow::default();
     #[cfg(any(windows, target_os = "macos"))]
     let live_proxy = event_loop.create_proxy();
@@ -460,9 +466,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let _ = activation.send_event(Message::Tray("search".into()));
             }
             #[cfg(any(windows, target_os = "macos"))]
+            Event::UserEvent(Message::Selected(id, text)) => {
+                if selection.generation == id && !window.is_focused() {
+                    let _ = activation
+                        .send_event(Message::Activate(instance::Launch { text, scan: false }));
+                }
+            }
+            #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(Message::Shortcut(id)) => {
                 if let Some(action) = shortcuts.command(id) {
-                    if let Some(session) = live.as_ref().filter(|_| action == "scan") {
+                    if action == "search" && !window.is_focused() {
+                        selection.start(activation.clone());
+                    } else if let Some(session) = live.as_ref().filter(|_| action == "scan") {
                         let _ = activation
                             .send_event(Message::Live(session.id, scan::live::Event::End(None)));
                     } else {
@@ -483,51 +498,62 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             },
             #[cfg(any(windows, target_os = "macos"))]
-            Event::UserEvent(Message::Tray(action)) => match action.as_str() {
-                id if id.starts_with("select:") => {
-                    let id = serde_json::json!(&id[7..]);
-                    if live.take().is_some() {
-                        shown = 0;
-                        popup.end_scan(&window);
+            Event::UserEvent(Message::Tray(action)) => {
+                selection.generation += 1;
+                match action.as_str() {
+                    id if id.starts_with("select:") => {
+                        let id = serde_json::json!(&id[7..]);
+                        if live.take().is_some() {
+                            shown = 0;
+                            popup.end_scan(&window);
+                        }
+                        let _ = view.evaluate_script(&format!("window.switchProfile({id})"));
                     }
-                    let _ = view.evaluate_script(&format!("window.switchProfile({id})"));
-                }
-                "quit" => {
-                    let _ = commands.send(Action::Close);
-                }
-                "hide" if tray.is_none() => {
-                    let _ = commands.send(Action::Close);
-                }
-                "hide" => {
-                    if let Some(session) = &live {
-                        let _ = activation
-                            .send_event(Message::Live(session.id, scan::live::Event::End(None)));
-                    } else {
-                        window.set_visible(false);
+                    "quit" => {
+                        let _ = commands.send(Action::Close);
                     }
-                }
-                "search" | "scan" => {
-                    let request = instance::Launch {
-                        text: String::new(),
-                        scan: action == "scan",
-                    };
-                    let _ = activation.send_event(Message::Activate(request));
-                }
-                "visits" | "profile" => {
-                    if let Some(session) = &live {
-                        let _ = activation
-                            .send_event(Message::Live(session.id, scan::live::Event::End(None)));
-                        let _ = activation.send_event(Message::Tray(action));
-                    } else {
-                        window.set_minimized(false);
-                        window.set_visible(true);
-                        window.set_focus();
-                        let _ = view.evaluate_script(&format!("window.openPanel('{action}')"));
+                    "hide" if tray.is_none() => {
+                        let _ = commands.send(Action::Close);
                     }
+                    "hide" => {
+                        if let Some(session) = &live {
+                            let _ = activation.send_event(Message::Live(
+                                session.id,
+                                scan::live::Event::End(None),
+                            ));
+                        } else {
+                            window.set_visible(false);
+                        }
+                    }
+                    "search" | "scan" => {
+                        let request = instance::Launch {
+                            text: String::new(),
+                            scan: action == "scan",
+                        };
+                        let _ = activation.send_event(Message::Activate(request));
+                    }
+                    "visits" | "profile" => {
+                        if let Some(session) = &live {
+                            let _ = activation.send_event(Message::Live(
+                                session.id,
+                                scan::live::Event::End(None),
+                            ));
+                            let _ = activation.send_event(Message::Tray(action));
+                        } else {
+                            window.set_minimized(false);
+                            window.set_visible(true);
+                            window.set_focus();
+                            let _ = view.evaluate_script(&format!("window.openPanel('{action}')"));
+                        }
+                    }
+                    _ => {}
                 }
-                _ => {}
-            },
+            }
             Event::UserEvent(Message::Activate(request)) => {
+                #[cfg(any(windows, target_os = "macos"))]
+                {
+                    selection.generation += 1;
+                }
                 #[cfg(any(windows, target_os = "macos"))]
                 if let Some(session) = &live {
                     if !request.scan {
