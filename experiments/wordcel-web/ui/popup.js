@@ -27,10 +27,6 @@ copy.onclick = () => {
     const text = current?.data.context || query.value;
     if (text) send("copy", {text});
 };
-for (const svg of [...actions.querySelectorAll("svg"), ...["anki-mark","audio-mark"].map(id => element(id).content.firstChild)]) {
-    svg.setAttribute("viewBox","0 0 24 24");
-    svg.setAttribute("aria-hidden","true");
-}
 const navigation = settingsNavigation(tools,element,send);
 const recordings = localAudio(element, send, () => current, statusText);
 const translations = localTranslation(element, send, () => current);

@@ -163,6 +163,9 @@ window.onload = () => {
         pinScan();
         check(sent.filter(s => s.action === "record").length === 1, "record pin");
         check(add.title === "Checking Anki…" && sent.some(s => s.action === "ankicheck" && s.token === 9), "check on pin");
+        const ring = add.querySelector("circle"), viewport = ring.ownerSVGElement.viewBox.baseVal;
+        const radius = ring.r.baseVal.value + parseFloat(getComputedStyle(ring).strokeWidth) / 2;
+        check(ring.cx.baseVal.value + radius <= viewport.width && ring.cy.baseVal.value + radius <= viewport.height, "Anki checking ring fits");
         receive({version:1,type:"ankiStatus",token:8,groups:[[111]]});
         check(!add.noteIds, "stale duplicate");
         receive({version:1,type:"ankiStatus",token:9,groups:[[22]],allow:true});
