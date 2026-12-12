@@ -151,7 +151,7 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
                 if let Some(dir @ ("rtl" | "ltr")) = node["dir"].as_str() {
                     write!(out, " dir=\"{dir}\"").unwrap();
                 }
-                if style["fontStyle"] == "italic" {
+                if kind == "example-sentence-a" || style["fontStyle"] == "italic" {
                     out.push_str(r#" style="font-style:italic""#);
                 }
                 out.push('>');
@@ -176,11 +176,11 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
                     if source["data"]["content"] == "example-sentence-a"
                         && translation["data"]["content"] == "example-sentence-b" =>
                 {
-                    out.push_str("<bdi>");
+                    out.push_str("<i dir=\"auto\">");
                     content(&source["content"], out, owner, images);
-                    out.push_str("</bdi> – <i dir=\"auto\">");
+                    out.push_str("</i> – <bdi>");
                     content(&translation["content"], out, owner, images);
-                    out.push_str("</i>");
+                    out.push_str("</bdi>");
                     children_html(rest, &[], out, owner, images);
                 }
                 _ => content(&node["content"], out, owner, images),
@@ -391,11 +391,11 @@ fn wiktionary_example_translation_follows_the_sentence() {
     };
     assert_eq!(
         render(json!([source, translation, credit])),
-        r#"<div><bdi>Ему́ <span>не</span> сде́лать.</bdi> – <i dir="auto">He won't &lt;do&gt; it.</i><div>Book</div></div>"#
+        r#"<div><i dir="auto">Ему́ <span>не</span> сде́лать.</i> – <bdi>He won't &lt;do&gt; it.</bdi><div>Book</div></div>"#
     );
     assert_eq!(
         render(json!([source, credit])),
-        "<div><div>Ему́ <span>не</span> сде́лать.</div><div>Book</div></div>"
+        r#"<div><div style="font-style:italic">Ему́ <span>не</span> сде́лать.</div><div>Book</div></div>"#
     );
 }
 
