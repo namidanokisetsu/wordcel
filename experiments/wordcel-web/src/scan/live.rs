@@ -332,23 +332,55 @@ impl Session {
                             screenshot,
                         );
                     }
-                    if !provider.paddle {
-                        return Scan::recognize(&engine, screen.capture()?, screenshot);
+                    if let Some(point) = moved {
+                        let image = frozen.as_ref().ok_or("Missing frozen screen")?;
+                        return Scan::pointed(
+                            &engine,
+                            Arc::clone(image),
+                            screen,
+                            point,
+                            screenshot,
+                        );
                     }
-                    if moved.is_none() {
-                        frozen = Some(Arc::new(screen.capture()?));
-                    }
-                    let image = frozen.as_ref().ok_or("Missing frozen screen")?;
-                    let point = moved.or_else(|| {
-                        Display::pointer()
+                    #[cfg(windows)]
+                    let (image, duplicated) = screen.capture_for_scan()?;
+                    #[cfg(target_os = "macos")]
+                    let image = screen.capture()?;
+                    let point = Display::pointer()
+                        .ok()
+                        .filter(|(s, _)| *s == screen)
+                        .map(|(_, p)| p);
+                    let recognize = |image: image::DynamicImage| -> wordcel_web::Result<_> {
+                        if let Some(p) = point.filter(|_| provider.paddle) {
+                            let pixels = Arc::new(image);
+                            let scan =
+                                Scan::pointed(&engine, pixels.clone(), screen, p, screenshot)?;
+                            Ok((scan, Some(pixels)))
+                        } else {
+                            Ok((Scan::recognize(&engine, image, screenshot)?, None))
+                        }
+                    };
+                    let primary = recognize(image)?;
+                    // A fullscreen video overlay can be absent from an otherwise valid DXGI frame.
+                    #[cfg(windows)]
+                    let primary = if let Some(p) = point.filter(|p| {
+                        duplicated
+                            && primary.0.select(*p, &provider.language).is_none()
+                            && !stop.load(SeqCst)
+                            && token.load(SeqCst) == ticket
+                            && Display::pointer().is_ok_and(|(current, _)| current == screen)
+                    }) {
+                        screen
+                            .desktop_pixels()
+                            .and_then(recognize)
                             .ok()
-                            .filter(|(s, _)| *s == screen)
-                            .map(|(_, p)| p)
-                    });
-                    match point {
-                        Some(p) => Scan::pointed(&engine, image.clone(), screen, p, screenshot),
-                        None => Scan::recognize(&engine, (**image).clone(), screenshot),
-                    }
+                            .filter(|(scan, _)| scan.select(p, &provider.language).is_some())
+                            .unwrap_or(primary)
+                    } else {
+                        primary
+                    };
+                    frozen = primary.1;
+                    Ok(primary.0)
                 })()
                 .map_err(|e| e.to_string());
                 if result.send((ticket, scan)).is_err() {

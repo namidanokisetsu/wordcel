@@ -60,6 +60,8 @@ pub(super) fn capture(bounds: [i32; 4]) -> Result<Option<DynamicImage>> {
         desktop.AcquireNextFrame(300, &mut info, &mut resource)?;
         let result = if info.ProtectedContentMaskedOut.as_bool() {
             Ok(None)
+        } else if info.LastPresentTime == 0 {
+            Err("Only the cursor changed.".into())
         } else {
             read_frame(&device, &context, resource, rotation, bounds).map(Some)
         };

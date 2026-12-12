@@ -138,13 +138,19 @@ impl Display {
         ])
     }
     pub fn capture(&self) -> Result<DynamicImage> {
+        self.capture_for_scan().map(|(image, _)| image)
+    }
+    pub(super) fn capture_for_scan(&self) -> Result<(DynamicImage, bool)> {
         if self.fullscreen.is_some() {
             match duplication::capture(self.bounds) {
-                Ok(Some(image)) => return Ok(image),
+                Ok(Some(image)) => return Ok((image, true)),
                 Ok(None) => return Err("Protected content cannot be captured.".into()),
                 Err(error) => eprintln!("Desktop duplication unavailable: {error}"),
             }
         }
+        Ok((self.capture_rect(self.bounds)?, false))
+    }
+    pub(super) fn desktop_pixels(&self) -> Result<DynamicImage> {
         self.capture_rect(self.bounds)
     }
     fn capture_rect(&self, rect: [i32; 4]) -> Result<DynamicImage> {
