@@ -328,7 +328,7 @@ impl Desktop {
         Ok(
             json!({"version":1,"type":"result","id":id,"text":shown,"source":result.source,"target":result.target,
             "context":text,"span":[start,end],"entries":result.entries,"kanji":result.kanji,"full":full,"sharedMarkup":true,"images":images,
-            "selectionLookup":false, "backShortcut":["left",false,false,true,false]}),
+            "selectionLookup":self.settings["profiles"][&self.active]["selection"]==true, "backShortcut":["left",false,false,true,false]}),
         )
     }
 }
@@ -525,12 +525,21 @@ pub fn serve(
             Action::Profile {
                 id,
                 source,
+                selection,
                 operation,
                 name,
                 target,
             } => {
                 let error = app
-                    .change_profile(&options.library, &id, &operation, &name, &target, &source)
+                    .change_profile(
+                        &options.library,
+                        &id,
+                        &operation,
+                        &name,
+                        &target,
+                        &source,
+                        selection,
+                    )
                     .err()
                     .map(|e| e.to_string());
                 json!({"version":1,"type":"profile","error":error,"language":app.active,"startup":app.settings["startup"],"profiles":app.descriptions(),
@@ -640,7 +649,15 @@ mod tests {
             .reload(&options.library, Some(json!({"order":["A"],"disabled":[]})))
             .is_err());
         assert_eq!(Desktop::open(&options)?.dictionaries(), expected);
-        app.change_profile(&options.library, "ja", "duplicate", " Game ", "tr", "ja")?;
+        app.change_profile(
+            &options.library,
+            "ja",
+            "duplicate",
+            " Game ",
+            "tr",
+            "ja",
+            true,
+        )?;
         let copy = app.active.clone();
         assert_eq!(app.settings["profiles"][&copy]["name"], "Game");
         assert_eq!(app.language(&copy), "ja");
@@ -652,8 +669,10 @@ mod tests {
         )?;
         let mut app = Desktop::open(&options)?;
         assert_eq!(app.active, copy);
+        assert_eq!(app.descriptions()[&copy]["selection"], true);
+        assert_eq!(app.descriptions()["ja"]["selection"], false);
         assert!(app.search.library.active("ja", None).len() == 2);
-        app.change_profile(&options.library, "ja", "select", "", "", "ja")?;
+        app.change_profile(&options.library, "ja", "select", "", "", "ja", false)?;
         assert_eq!(app.dictionaries(), expected);
         assert_eq!(app.partner("ja"), "en");
         app.startup(&copy)?;
@@ -661,14 +680,14 @@ mod tests {
         app.startup("")?;
         assert_eq!(Desktop::open(&options)?.active, "ja");
         app.startup(&copy)?;
-        app.change_profile(&options.library, &copy, "delete", "", "", "ja")?;
+        app.change_profile(&options.library, &copy, "delete", "", "", "ja", false)?;
         let mut app = Desktop::open(&options)?;
         assert!(!app.profiles.contains(&copy));
         assert_eq!(app.dictionaries().len(), 2);
-        app.change_profile(&options.library, "ja", "delete", "", "", "ja")?;
-        app.change_profile(&options.library, "tr", "delete", "", "", "ja")?;
+        app.change_profile(&options.library, "ja", "delete", "", "", "ja", false)?;
+        app.change_profile(&options.library, "tr", "delete", "", "", "ja", false)?;
         assert!(app
-            .change_profile(&options.library, "en", "delete", "", "", "ja")
+            .change_profile(&options.library, "en", "delete", "", "", "ja", false)
             .is_err());
         assert_eq!(Desktop::open(&options)?.active, "en");
         Ok(())

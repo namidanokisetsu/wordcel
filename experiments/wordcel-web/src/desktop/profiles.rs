@@ -18,7 +18,7 @@ impl Desktop {
     pub(super) fn descriptions(&self) -> Value {
         let mut out = json!({});
         for id in &self.profiles {
-            out[id] = json!({"language":self.language(id),"target":self.partner(id),"name":self.settings["profiles"][id]["name"]});
+            out[id] = json!({"language":self.language(id),"target":self.partner(id),"name":self.settings["profiles"][id]["name"],"selection":self.settings["profiles"][id]["selection"]==true});
         }
         out
     }
@@ -40,6 +40,7 @@ impl Desktop {
         name: &str,
         target: &str,
         source: &str,
+        selection: bool,
     ) -> Result<()> {
         let index = self.profiles.get_index_of(id).ok_or("Unknown profile.")?;
         let mut order = self.profiles.clone();
@@ -117,7 +118,7 @@ impl Desktop {
                     }
                 }
                 next["profiles"][&active] =
-                    json!({"language":language,"name":name,"target":target});
+                    json!({"language":language,"name":name,"target":target,"selection":selection});
             }
             _ => return Err("Unknown profile action.".into()),
         }

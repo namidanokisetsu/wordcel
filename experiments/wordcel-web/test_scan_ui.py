@@ -29,8 +29,9 @@ window.onload = () => {
             profiles:{ja:{language:"ja",target:"en"},en:{language:"en",target:"ja"}}});
         element("profile").click();
         element("profile-name").value = "Game";
+        element("selection-lookup").click();
         element("duplicate-profile").click();
-        check(sent.at(-1).operation === "duplicate" && sent.at(-1).target === "en", "duplicate");
+        check(sent.at(-1).selection && sent.at(-1).operation === "duplicate" && sent.at(-1).target === "en", "duplicate");
         receive({version:1,type:"profile",language:"game",languages:["game","ja"],packs:[],
             profiles:{game:{language:"ja",name:"Game",target:"en"},ja:{language:"ja"}}});
         element("keys").click();
@@ -67,6 +68,17 @@ window.onload = () => {
         check(current.kanjiPanel.innerText.includes("cat, feline"), "meanings");
         back.click();
         check(current.article.scrollTop === top && getSelection().toString() === "Prev", "kanji back");
+        const count = sent.length;
+        text.parentNode.dispatchEvent(new MouseEvent("mouseup", {bubbles:true}));
+        check(sent.length === count, "default selection");
+        current.data.selectionLookup = true;
+        text.parentNode.dispatchEvent(new MouseEvent("mouseup", {bubbles:true}));
+        const nested = sent.at(-1);
+        check(nested.action === "lookup" && nested.text === "Prev", "nested selection");
+        receive({version:1,type:"result",id:nested.id,source:"en",text:"Prev",sharedMarkup:true,full:"Nested"});
+        check(pinned && current.fromHover && current.article.innerText === "Nested", "nested page");
+        back.click();
+        check(current.article.scrollTop === top && getSelection().toString() === "Prev", "nested back " + [current.article.scrollTop,top,getSelection().toString(),current.selection]);
         scrollScan(36);
         check(current.article.scrollTop === 0, "home");
         unpinScan();
@@ -80,7 +92,7 @@ window.onload = () => {
             output = subprocess.run([EDGE, "--headless", "--no-first-run", "--disable-background-networking",
                                      f"--user-data-dir={root / 'browser'}", "--dump-dom", page.as_uri()],
                                     capture_output=True, timeout=30, check=True).stdout.decode()
-            self.assertIn(">passed</body>", output, output[-500:])
+            self.assertIn(">passed</body>", output[-500:])
 
 
 if __name__ == "__main__":

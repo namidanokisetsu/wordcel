@@ -122,6 +122,7 @@ enum Action {
     Profile {
         id: String,
         source: String,
+        selection: bool,
         operation: String,
         name: String,
         target: String,

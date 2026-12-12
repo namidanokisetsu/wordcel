@@ -216,7 +216,13 @@ function show(data) {
     const {preview, profile, start, nested} = pending;
     pending = null;
     if (data.error) { statusText.textContent = data.error; return; }
-    if (nested) remember();
+    if (nested) {
+        if (beforeScan && current?.fromHover) {
+            if (!pinned) pin.click();
+            data.generation = current.data.generation;
+        }
+        remember();
+    }
     else {
         history.length = 0;
         pages.replaceChildren();
@@ -224,7 +230,7 @@ function show(data) {
     const article = document.createElement("article");
     article.lang = data.source;
     article.tabIndex = 0;
-    current = {article, data, preview, profile, fromHover:preview};
+    current = {article, data, preview, profile, fromHover:preview || Boolean(nested && beforeScan)};
     article.classList.toggle("shared", Boolean(data.sharedMarkup));
     display(article, preview && !data.sharedMarkup ? data.preview : data.full);
     pages.append(article);
@@ -331,7 +337,7 @@ const sourceSelect = element("profile-source");
 let profiles, activeProfile;
 function changeProfile(operation) {
     ++revision; pending = null;
-    send("profile", {id:language.value, operation, name:profileName.value, source:sourceSelect.value, target:target.value});
+    send("profile", {id:language.value, operation, name:profileName.value, source:sourceSelect.value, target:target.value, selection:element("selection-lookup").checked});
 }
 function populate(data) {
     profiles = data.profiles;
@@ -353,6 +359,7 @@ element("profile").onclick = () => {
     const source = profiles[id]?.language || id;
     const partner = profiles[id]?.target || (source === "en" ? "ja" : "en");
     profileName.value = language.selectedOptions[0].text;
+    element("selection-lookup").checked = Boolean(profiles[id]?.selection);
     target.replaceChildren();
     const codes = new Set([partner, "en", "ja", "tr", ...packs.map(pack => pack.language), ...Object.values(profiles).map(p => p.language)]);
     sourceSelect.replaceChildren();
@@ -566,7 +573,7 @@ pin.onclick = () => {
     const rect = article.getBoundingClientRect();
     const anchor = article.scrollTop && document.elementFromPoint(rect.left + rect.width / 2, rect.top + 1);
     const top = anchor && article.contains(anchor) ? anchor.getBoundingClientRect().top : null;
-    if (current.fromHover) {
+    if (current.fromHover && (!beforeScan || !history.length)) {
         current.preview = !pinned;
         if (!current.data.sharedMarkup) {
             display(article, pinned ? current.data.full : current.data.preview);
@@ -603,17 +610,17 @@ back.onclick = () => {
     applyAppearance(current.data.appearance);
     editor.render(current);
     current.article.scrollTop = current.scroll;
-    if (current.selection) getSelection().setBaseAndExtent(...current.selection);
     query.value = current.data.text;
     language.value = current.profile;
     statusText.textContent = "";
     controls();
+    if (current.selection) getSelection().setBaseAndExtent(...current.selection);
 };
 function lookupSelection() {
     const selection = getSelection();
     if (!current?.article.contains(selection.anchorNode) || !current.article.contains(selection.focusNode)) return;
     const word = selection.toString().trim();
-    if (word) lookup(word, false, 0, language.value, true);
+    if (word && Array.from(word).length <= 2000) lookup(word, false, 0, language.value, true);
 }
 pages.onmouseup = event => {
     if (event.button === 0 && current?.data.selectionLookup && !event.target.closest("button,summary"))
