@@ -8,6 +8,7 @@ license = "GPL-3.0"
 
 [dependencies]
 base64 = "0.22"
+caseless = "0.2.2"
 directories = "6.0.0"
 flate2 = "1.1.11"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }

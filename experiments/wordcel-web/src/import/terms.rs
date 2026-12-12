@@ -32,7 +32,7 @@ fn plain(node: &Value) -> String {
     }
 }
 
-fn gloss(node: &Value) -> String {
+pub(crate) fn gloss(node: &Value) -> String {
     if let Some(text) = node.as_str() {
         return text.trim().into();
     }

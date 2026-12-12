@@ -12,6 +12,7 @@ use std::{
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
+pub(crate) use terms::gloss;
 use zip::ZipArchive;
 
 struct Archive {

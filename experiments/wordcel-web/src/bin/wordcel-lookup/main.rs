@@ -50,6 +50,31 @@ fn main() -> Result<()> {
             }
             return Ok(());
         }
+        if flag == "--history" {
+            let path = std::path::PathBuf::from(args.next().ok_or("Missing history path")?);
+            let mut store = wordcel_web::history::Store::open(&path)?;
+            for line in io::stdin().lock().lines() {
+                let mut request: serde_json::Value = serde_json::from_str(&line?)?;
+                if let Some(time) = request["timestamp"].as_f64() {
+                    store.record(&serde_json::from_value(request["visit"].take())?, time)?;
+                }
+                if let Some(id) = request["delete"].as_i64() {
+                    store.delete(Some(id), None)?;
+                }
+                if let Some(time) = request["before"].as_f64() {
+                    store.delete(None, Some(time))?;
+                }
+                let rows = store.search(
+                    request["query"].as_str().unwrap_or_default(),
+                    request["language"].as_str().unwrap_or_default(),
+                    0,
+                    100,
+                    || Ok(serde_json::from_value(request["forms"].clone()).unwrap_or_default()),
+                )?;
+                println!("{rows}");
+            }
+            return Ok(());
+        }
         if flag == "--import" {
             let directory = std::path::PathBuf::from(args.next().ok_or("Missing directory")?);
             let archive = std::path::PathBuf::from(args.next().ok_or("Missing archive")?);
