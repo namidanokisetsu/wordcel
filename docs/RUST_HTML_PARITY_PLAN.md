@@ -22,6 +22,31 @@ The [renderer check](../experiments/chibipop/renderer-check.ts) runs the upstrea
 2. Run `pnpm check` and `pnpm build`. Serve `dist` locally with `python -m http.server 8760 --bind 127.0.0.1 --directory dist`.
 3. Open `http://127.0.0.1:8760/popup.html?word=日本` in Chromium. Repeat for `run` and `kitap`, then repeat all three with `&default`. The page sets `document.documentElement.dataset.result` to `pass` after checking content and action dispatch. The custom cases also check computed styles and footer placement. English and Turkish are rendering fixtures. Live lookup quality, pinning and focus need the native app.
 
+### Run the Wordcel web popup
+
+From a source checkout with the desktop Python environment active and Rust installed:
+
+```sh
+cargo build --locked --release --manifest-path experiments/wordcel-web/Cargo.toml
+python experiments/wordcel-web/run.py --query kitap
+python experiments/wordcel-web/run.py --installed
+python experiments/wordcel-web/run.py --profile ja --hover --vertical --query 前日本へ --offset 1
+```
+
+The default launcher imports disposable sample dictionaries. `--installed` reads desktop profiles and dictionaries. Both modes save layouts in the trial's own settings. The hover command replays recognized text at a character offset. Windows uses WebView2 and macOS uses WKWebView.
+
+Look up a word, open **Layout**, then **Duplicate**. Choose a dictionary under **Style for** to change grammar labels, examples or CSS. **Template and styles** accepts layout elements around the `headword` and `dictionaries` slots. Use `:scope` to style the selected dictionary container. **Preview** uses the current entry. **Apply** saves the preset for the selected profile.
+
+Run `python experiments/wordcel-web/smoke_native.py` to exercise the local native view. For the Windows visual and timing comparison, install the test dependencies `psutil` and `websocket-client`, create a clean reference worktree, then run:
+
+```sh
+git worktree add --detach build/parity-reference d3a356e57b88cfae3e7de9c0c7cbac5bbcf4cb43
+python experiments/wordcel-web/compare.py --reference build/parity-reference --output build/parity-comparison
+python experiments/wordcel-web/parity/check_placement.py --reference build/parity-reference
+```
+
+The placement check uses [Rust Anything](https://github.com/erkamyaman/rust-anything) on the PATH with the Rust formatter and Clippy installed. It records the pinned Qt implementation, compares the same inputs to the host's Rust module and runs the tool's held-out gate.
+
 ## Implementation sequence
 
 | Milestone | Work and review evidence |
