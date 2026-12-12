@@ -8,7 +8,29 @@ function ankiCards(element, send, status) {
     let settings, request = 0;
     const pending = new Map();
     const address = element("anki-endpoint"), key = element("anki-key"), clear = element("anki-clear-key");
-    let removeKey = false;
+    const refresh = element("anki-refresh"), deck = element("anki-deck"), model = element("anki-model");
+    const names = element("anki-names"), decks = element("anki-decks"), models = element("anki-models");
+    let removeKey = false, loading;
+    function resetCatalog() {
+        loading = null;
+        refresh.disabled = false;
+        for (const list of [names,decks,models]) list.replaceChildren();
+        element("anki-error").textContent = "";
+    }
+    function browse(type) {
+        loading = ++request;
+        refresh.disabled = true;
+        element("anki-error").textContent = "";
+        send("ankibrowse", {...connection(),request:loading,model:type});
+    }
+    refresh.onclick = () => { resetCatalog(); browse(); };
+    model.oninput = () => names.replaceChildren();
+    model.onchange = () => {
+        if (Array.from(models.options).some(option => option.value === model.value)) browse(model.value);
+    };
+    function fill(list, values) {
+        list.replaceChildren(...values.map(name => new Option(name, name)));
+    }
     function connection() {
         return {endpoint:address.value.trim(), key:key.value || (removeKey ? "" : undefined)};
     }
@@ -18,15 +40,17 @@ function ankiCards(element, send, status) {
         clear.hidden = !saved && !key.value;
     }
     clear.onclick = () => {
+        resetCatalog();
         removeKey = true;
         key.value = "";
         keyHint();
     };
-    address.oninput = key.oninput = keyHint;
-    panel.onclose = () => { key.value = ""; };
+    address.oninput = key.oninput = () => { resetCatalog(); keyHint(); };
+    panel.onclose = () => { if (!panel.open) { key.value = ""; resetCatalog(); } };
     function row(name, source) {
         const line = document.createElement("div"), input = document.createElement("input");
         const select = document.createElement("select"), remove = document.createElement("button");
+        input.setAttribute("list", names.id);
         input.value = name;
         input.placeholder = "Anki field";
         for (const [value, label] of Object.entries(sources)) select.add(new Option(label, value));
@@ -40,6 +64,7 @@ function ankiCards(element, send, status) {
     element("anki-options").onclick = () => {
         for (const key of ["enabled","allow"]) element("anki-" + key).checked = settings[key];
         element("anki-tags").value = settings.tags.join(" ") || (!settings.model ? "wordcel" : "");
+        resetCatalog();
         address.value = settings.endpoint || "";
         key.value = "";
         removeKey = false;
@@ -69,7 +94,26 @@ function ankiCards(element, send, status) {
             tags:element("anki-tags").value.split(/\s+/).filter(Boolean)}});
     };
     return {
-        configure(value) {
+        discovered({request, catalog, error}) {
+            if (!panel.open || loading !== request) return;
+            loading = null;
+            refresh.disabled = false;
+            if (error) element("anki-error").textContent = error;
+            else if (catalog.fields) {
+                if (model.value === catalog.model) fill(names, catalog.fields);
+            } else {
+                fill(decks, catalog.decks);
+                fill(models, catalog.models);
+                if (!deck.value) deck.value = catalog.decks[0] || "";
+                if (!model.value) model.value = catalog.models[0] || "";
+                model.onchange();
+            }
+        },
+        configure(value, switched = false) {
+            if (switched) {
+                panel.close();
+                pending.clear();
+            }
             settings = value;
             element("anki-options").hidden = !value;
         },

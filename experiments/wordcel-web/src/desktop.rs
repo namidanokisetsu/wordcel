@@ -762,6 +762,22 @@ pub fn serve(
                 };
                 json!({"version":1,"type":"ankiSettings","anki":app.anki_settings().public(),"error":error})
             }
+            Action::AnkiBrowse {
+                request,
+                endpoint,
+                key,
+                model,
+            } => {
+                let connection = app.anki_settings().connection(&endpoint, key);
+                match connection
+                    .and_then(|(url, key)| app.anki.browse(&proxy, url, key, model, request))
+                {
+                    Ok(()) => continue,
+                    Err(e) => {
+                        json!({"version":1,"type":"ankiBrowse","request":request,"error":e.to_string()})
+                    }
+                }
+            }
             Action::AnkiSave {
                 token,
                 group,

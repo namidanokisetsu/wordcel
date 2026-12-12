@@ -643,6 +643,7 @@ window.receive = data => {
         else if (data.initial) lookup(data.initial, {preview:data.hover, offset:data.offset, vertical:data.vertical});
     } else if (data.type === "audio" || data.type === "clip") recordings.receive(data);
     else if (data.type.startsWith("translation")) translations.receive(data);
+    else if (data.type === "ankiBrowse") cards.discovered(data);
     else if (data.type === "ankiSaved") cards.saved(data);
     else if (data.type === "ankiSettings") {
         if (data.error) element("anki-error").textContent = data.error;
@@ -670,7 +671,7 @@ window.receive = data => {
         recordings.configure(data.audio);
         translations.configure(data.translation);
         shortcutSettings(data);
-        cards.configure(data.anki);
+        cards.configure(data.anki, true);
         profileEditor.close();
         scanKeys = data.scanKeys || {};
         editor.init(data.layouts);

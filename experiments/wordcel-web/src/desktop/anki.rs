@@ -66,7 +66,6 @@ struct Job {
     selection: String,
     translation: String,
     settings: Settings,
-    request: u64,
 }
 
 fn send(job: Job, timeout: Duration) -> Result<()> {
@@ -109,11 +108,19 @@ fn send(job: Job, timeout: Duration) -> Result<()> {
     Ok(())
 }
 
+type Task = Box<dyn FnOnce() -> Value + Send>;
+
 #[derive(Default)]
 pub struct Queue {
     pages: std::collections::VecDeque<(u64, Arc<Page>)>,
     seq: u64,
-    tx: Option<SyncSender<Job>>,
+    saves: Worker,
+    discovery: Worker,
+}
+
+#[derive(Default)]
+struct Worker {
+    tx: Option<SyncSender<Task>>,
     worker: Option<std::thread::JoinHandle<()>>,
 }
 impl Queue {
@@ -143,34 +150,62 @@ impl Queue {
             .ok_or("Reopen the entry to save it.")?
             .1
             .clone();
-        let tx = self.tx.get_or_insert_with(|| {
-            let (tx, rx) = sync_channel::<Job>(8);
-            let proxy = proxy.clone();
-            self.worker = Some(std::thread::spawn(move || {
-                for job in rx {
-                    let request = job.request;
-                    let error = send(job, Duration::from_secs(5))
-                        .err()
-                        .map(|e| e.to_string());
-                    let _ = proxy.send_event(Message::Result(
-                        json!({"version":1,"type":"ankiSaved","request":request,"error":error}),
-                    ));
-                }
-            }));
-            tx
-        });
-        tx.try_send(Job {
+        let job = Job {
             page,
             group,
             selection,
             translation,
             settings,
-            request,
+        };
+        self.saves.schedule(proxy, move || {
+            let error = send(job, Duration::from_secs(5))
+                .err()
+                .map(|e| e.to_string());
+            json!({"version":1,"type":"ankiSaved","request":request,"error":error})
         })
-        .map_err(|_| "Anki queue full.".into())
+    }
+
+    pub fn browse(
+        &mut self,
+        proxy: &EventLoopProxy<Message>,
+        url: String,
+        key: Option<String>,
+        model: Option<String>,
+        request: u64,
+    ) -> Result<()> {
+        self.discovery.schedule(proxy, move || {
+            let mut reply = json!({"version":1,"type":"ankiBrowse","request":request});
+            match Client::new(&url, key, Duration::from_secs(5))
+                .and_then(|client| client.discover(model.as_deref()))
+            {
+                Ok(data) => reply["catalog"] = data,
+                Err(e) => reply["error"] = e.to_string().into(),
+            }
+            reply
+        })
     }
 }
-impl Drop for Queue {
+impl Worker {
+    fn schedule(
+        &mut self,
+        proxy: &EventLoopProxy<Message>,
+        task: impl FnOnce() -> Value + Send + 'static,
+    ) -> Result<()> {
+        let tx = self.tx.get_or_insert_with(|| {
+            let (tx, rx) = sync_channel::<Task>(8);
+            let proxy = proxy.clone();
+            self.worker = Some(std::thread::spawn(move || {
+                for task in rx {
+                    let _ = proxy.send_event(Message::Result(task()));
+                }
+            }));
+            tx
+        });
+        tx.try_send(Box::new(task))
+            .map_err(|_| "Anki queue full.".into())
+    }
+}
+impl Drop for Worker {
     fn drop(&mut self) {
         self.tx.take();
         if let Some(worker) = self.worker.take() {
@@ -201,7 +236,7 @@ mod tests {
             morphology: vec![],
             lookup_length: 1,
         };
-        Job{page:Arc::new(Page{entries:vec![entry],sentence:"猫だ".into(),form:"猫".into(),profile:"ja".into()}),group:0,selection:"cat & dog".into(),translation:String::new(),request:1,
+        Job{page:Arc::new(Page{entries:vec![entry],sentence:"猫だ".into(),form:"猫".into(),profile:"ja".into()}),group:0,selection:"cat & dog".into(),translation:String::new(),
  settings:serde_json::from_value(json!({"endpoint":url,"key":"fixture","deck":"Original","enabled":true,"model":"Basic","fields":{"Front":"expression","Back":"popup-selection-text"},"tags":["wordcel"]})).unwrap()}
     }
 

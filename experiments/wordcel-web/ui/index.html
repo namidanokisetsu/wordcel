@@ -58,8 +58,10 @@
 <label>Address <input id="anki-endpoint" placeholder="http://127.0.0.1:8765"></label>
 <div><label>API key <input id="anki-key" type="password" autocomplete="off"></label>
 <button id="anki-clear-key" hidden>Remove key</button></div>
-<label>Deck <input id="anki-deck"></label>
-<label>Note type <input id="anki-model"></label>
+<div><label>Deck <input id="anki-deck" list="anki-decks"></label>
+<button id="anki-refresh" title="Load decks and note types from Anki">Refresh</button></div>
+<datalist id="anki-decks"></datalist><datalist id="anki-models"></datalist><datalist id="anki-names"></datalist>
+<label>Note type <input id="anki-model" list="anki-models"></label>
 <label>Tags <input id="anki-tags"></label>
 <label><input id="anki-allow" type="checkbox"> Allow duplicates</label>
 <details open><summary>Fields</summary><div id="anki-fields"></div><button id="anki-add">Add field</button></details>

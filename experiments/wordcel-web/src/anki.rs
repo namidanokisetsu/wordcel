@@ -49,6 +49,9 @@ impl Client {
             .read_json()
             .map_err(|_| "Invalid Anki response.")?;
         if let Some(error) = data["error"].as_str() {
+            if self.key.as_ref().is_some_and(|key| error.contains(key)) {
+                return Err("AnkiConnect rejected the request.".into());
+            }
             return Err(error.to_string().into());
         }
         if data.get("error") != Some(&Value::Null) {

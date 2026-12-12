@@ -182,6 +182,12 @@ enum Action {
     AnkiSettings {
         settings: desktop::anki::Settings,
     },
+    AnkiBrowse {
+        request: u64,
+        endpoint: String,
+        key: Option<String>,
+        model: Option<String>,
+    },
     AnkiSave {
         token: u64,
         group: usize,

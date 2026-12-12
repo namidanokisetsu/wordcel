@@ -32,6 +32,18 @@ window.onload = () => {
         element("anki-options").click();
         const key = element("anki-key");
         check(!key.value && key.placeholder === "Saved" && key.type === "password", "hidden API key");
+        const refresh = element("anki-refresh");
+        refresh.click();
+        const reply = catalog => receive({version:1,type:"ankiBrowse",request:sent.at(-1).request,catalog});
+        check(sent.at(-1).action === "ankibrowse" && !("key" in sent.at(-1)), "refresh");
+        reply({decks:["Default","Japanese"],models:["Basic","Custom"]});
+        check(element("anki-deck").value === "Japanese" && sent.at(-1).model === "Basic", "preserve deck");
+        reply({model:"Basic",fields:["Front","Back"]});
+        check(element("anki-fields").querySelector("input").list.options.length === 2, "field list");
+        refresh.click();
+        key.dispatchEvent(new Event("input"));
+        reply({decks:["Stale"],models:["Basic"]});
+        check(!element("anki-decks").options.length && !refresh.disabled, "ignore stale catalog");
         element("anki-apply").click();
         check(!("key" in sent.at(-1).settings), "preserve API key");
         element("anki-clear-key").click();
