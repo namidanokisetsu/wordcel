@@ -25,6 +25,7 @@ impl Pack {
 
 pub struct Library {
     pub packs: Vec<Pack>,
+    defaults: Value,
     pub errors: Vec<String>,
     pub(crate) databases: Vec<Connection>,
 }
@@ -111,17 +112,6 @@ impl Library {
             .ok()
             .and_then(|data| serde_json::from_slice(&data).ok())
             .unwrap_or_default();
-        let preferences = preferences.unwrap_or(&saved);
-        let strings = |key: &str| {
-            preferences[key]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .collect::<Vec<_>>()
-        };
-        let order = strings("order");
-        let disabled = strings("disabled");
         let mut errors = Vec::new();
         let mut newest = indexmap::IndexMap::new();
         let files = match fs::read_dir(directory) {
@@ -144,33 +134,58 @@ impl Library {
                 continue;
             }
             match open(&path) {
-                Ok((mut pack, db, stamp)) => {
+                Ok((pack, db, stamp)) => {
                     let id = pack.value("resource_id").to_owned();
                     if newest.get(&id).is_some_and(|(_, _, old)| *old >= stamp) {
                         continue;
                     }
-                    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                    pack.enabled = !disabled.contains(&id.as_str()) && !disabled.contains(&name);
                     newest.shift_remove(&id);
                     newest.insert(id, (pack, db, stamp));
                 }
                 Err(error) => errors.push(format!("{}: {error}", path.display())),
             }
         }
-        let mut selected: Vec<_> = newest.into_values().collect();
-        selected.sort_by_cached_key(|(pack, _, _)| {
+        let (packs, databases) = newest.into_values().map(|(pack, db, _)| (pack, db)).unzip();
+        let mut library = Self {
+            packs,
+            databases,
+            errors,
+            defaults: saved,
+        };
+        library.configure(preferences);
+        Ok(library)
+    }
+
+    pub fn configure(&mut self, preferences: Option<&Value>) {
+        let preferences = preferences.unwrap_or(&self.defaults);
+        let strings = |key: &str| {
+            preferences[key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+        };
+        let order = strings("order");
+        let disabled = strings("disabled");
+        // A pack and its prepared SQLite statements must move together.
+        let mut pairs: Vec<_> = self.packs.drain(..).zip(self.databases.drain(..)).collect();
+        for (pack, _) in &mut pairs {
+            let name = pack.path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+            pack.enabled =
+                !disabled.contains(&pack.value("resource_id")) && !disabled.contains(&name);
+        }
+        pairs.sort_by_cached_key(|(pack, _)| {
             let name = pack.path.file_name().and_then(|s| s.to_str()).unwrap_or("");
             let rank = [pack.value("resource_id"), name]
                 .iter()
                 .find_map(|k| order.iter().position(|v| v == k));
             (rank.unwrap_or(order.len()), pack.value("title").to_owned())
         });
-        let (packs, databases) = selected.into_iter().map(|(pack, db, _)| (pack, db)).unzip();
-        Ok(Self {
-            packs,
-            databases,
-            errors,
-        })
+        for (pack, db) in pairs {
+            self.packs.push(pack);
+            self.databases.push(db);
+        }
     }
 
     pub fn active(&self, language: &str, target: Option<&str>) -> Vec<usize> {

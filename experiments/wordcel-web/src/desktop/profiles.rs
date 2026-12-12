@@ -212,7 +212,6 @@ impl Desktop {
     }
     pub(super) fn change_profile(
         &mut self,
-        root: &Path,
         id: &str,
         op: &str,
         name: &str,
@@ -310,18 +309,20 @@ impl Desktop {
         next["profileOrder"] = json!(order.iter().collect::<Vec<_>>());
         next["active"] = json!(active);
         let prefs = next["dictionaries"].get(&active);
-        let replacement = if prefs != self.settings["dictionaries"].get(&self.active) {
-            let library = Library::open(root, prefs)?;
-            if !library.active("tr", None).is_empty() {
-                self.search.prepare_turkish()?;
-            }
-            Some(library)
-        } else {
-            None
-        };
+        let changed = prefs != self.settings["dictionaries"].get(&self.active);
+        if changed
+            && self
+                .search
+                .library
+                .packs
+                .iter()
+                .any(|pack| pack.value("language") == "tr")
+        {
+            self.search.prepare_turkish()?;
+        }
         save(&self.settings_path, &next)?;
-        if let Some(library) = replacement {
-            self.search.library = library;
+        if changed {
+            self.search.library.configure(prefs);
         }
         self.settings = next;
         self.profiles = order;

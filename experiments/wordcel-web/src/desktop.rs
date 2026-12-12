@@ -958,15 +958,7 @@ pub fn serve(
             } => {
                 let error = app
                     .change_profile(
-                        &options.library,
-                        &id,
-                        &operation,
-                        &name,
-                        &target,
-                        &source,
-                        selection,
-                        automatic,
-                        display,
+                        &id, &operation, &name, &target, &source, selection, automatic, display,
                     )
                     .err()
                     .map(|e| e.to_string());
@@ -1124,7 +1116,6 @@ mod tests {
             .is_err());
         assert_eq!(Desktop::open(&options)?.dictionaries(), expected);
         app.change_profile(
-            &options.library,
             "ja",
             "duplicate",
             " Game ",
@@ -1154,7 +1145,6 @@ mod tests {
         assert_eq!(app.descriptions()["ja"]["selection"], false);
         assert!(app.search.library.active("ja", None).len() == 2);
         app.change_profile(
-            &options.library,
             "ja",
             "select",
             "",
@@ -1172,7 +1162,6 @@ mod tests {
         assert_eq!(Desktop::open(&options)?.active, "ja");
         app.startup(&copy)?;
         app.change_profile(
-            &options.library,
             &copy,
             "delete",
             "",
@@ -1186,7 +1175,6 @@ mod tests {
         assert!(!app.profiles.contains(&copy));
         assert_eq!(app.dictionaries().len(), 2);
         app.change_profile(
-            &options.library,
             "ja",
             "delete",
             "",
@@ -1197,7 +1185,6 @@ mod tests {
             Default::default(),
         )?;
         app.change_profile(
-            &options.library,
             "tr",
             "delete",
             "",
@@ -1209,7 +1196,6 @@ mod tests {
         )?;
         assert!(app
             .change_profile(
-                &options.library,
                 "en",
                 "delete",
                 "",
