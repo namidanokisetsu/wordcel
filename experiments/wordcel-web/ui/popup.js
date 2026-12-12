@@ -364,6 +364,7 @@ element("bundle-import").onclick = () => send("bundlepick",{export:false});
 element("bundle-stop").onclick = () => send("canceljob");
 function refreshPacks(data) {
     packs = data.packs;
+    navigation.storage({});
     for (const code of data.languages) {
         if (![...language.options].some(o => o.value === code)) {
             language.add(new Option(code.toUpperCase(), code));
@@ -819,9 +820,16 @@ window.receive = data => {
         }
         element("pack-error").textContent = data.error || (!data.busy ? "" : data.bytes === 0 ?
             "Importing…" : data.bytes ? "Downloading… " + Math.floor(data.bytes / 1e6) + " MB" : "Downloading…");
-    } else if (data.type === "bundle") {
-        element("bundle-export").disabled = element("bundle-import").disabled = !!data.busy;
+    } else if (data.type === "bundle" || data.type === "updates") {
+        element("check-updates").disabled = element("bundle-export").disabled = element("bundle-import").disabled = !!data.busy;
         element("bundle-stop").hidden = !data.busy;
+        if (data.type === "updates") {
+            if (data.install && data.packs) refreshPacks(data);
+            navigation.storage(data.rows);
+            element("bundle-status").textContent = data.error || (data.cancelled ? "Cancelled" : !data.busy ? "" : data.install ? "Updating…" : "Checking…");
+            return;
+        }
+        navigation.storage();
         element("bundle-status").textContent = data.error || (data.busy ?
             (data.export ? "Exporting…" : "Importing…") : data.export ? "Exported" : "Imported");
         if (!data.busy && !data.error && !data.export) {
@@ -877,6 +885,7 @@ window.receive = data => {
         scanKeys = data.scanKeys || {};
         editor.init(data.layouts);
         packs = data.packs;
+    navigation.storage({});
         populate(data);
         navigation.refresh();
         if (resumeScan) {

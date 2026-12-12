@@ -24,6 +24,22 @@ function settingsNavigation(tools, element, send) {
             dialog.show();
         }
     }
+    let updates = {};
+    function storage(rows) {
+        if (rows) updates = rows;
+        const revisions = Object.create(null);
+        element("storage-list").replaceChildren(...packs.map(pack => {
+            const row = document.createElement("p");
+            const size = pack.bytes ? " · " + (pack.bytes / 1e6).toLocaleString(undefined,{maximumFractionDigits:1}) + " MB" : "";
+            const update = updates[pack.id];
+            row.textContent = pack.title + " · " + pack.language.toUpperCase() + size + (update ? " · " + update.status : "");
+            if (update?.revision) revisions[pack.id] = update.revision;
+            return row;
+        }));
+        element("update-all").disabled = element("check-updates").disabled || !Object.keys(revisions).length;
+        element("update-all").onclick = () => send("dictionaryupdates",{requested:revisions});
+    }
+    element("check-updates").onclick = () => send("dictionaryupdates");
     function select(link) {
         section = link.dataset.page;
         tools.dataset.page = section;
@@ -43,14 +59,7 @@ function settingsNavigation(tools, element, send) {
             if (panel !== element("profile-editor")) element("profile").onclick();
             if (section === "popup") element("display-options").open = true;
         } else if (section === "storage" || section === "about") {
-            if (section === "storage") {
-                element("storage-list").replaceChildren(...packs.map(pack => {
-                    const row = document.createElement("p");
-                    const size = pack.bytes ? " · " + (pack.bytes / 1e6).toLocaleString(undefined,{maximumFractionDigits:1}) + " MB" : "";
-                    row.textContent = pack.title + " · " + pack.language.toUpperCase() + size;
-                    return row;
-                }));
-            }
+            if (section === "storage") storage();
             present(element(section));
         } else {
             link.onclick();
@@ -99,5 +108,5 @@ function settingsNavigation(tools, element, send) {
     element("tools-close").onclick = close;
     element("more").onclick = open;
     window.closeSettings = close;
-    return {present,close,refresh};
+    return {present,close,refresh,storage};
 }

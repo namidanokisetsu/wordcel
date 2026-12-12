@@ -126,6 +126,11 @@ window.onload = () => {
         check(sent.at(-1).action === "canceljob","stop bundle");
         receive({version:1,type:"bundle",packs:[{id:"fixture",title:"Words",language:"en",bytes:1250000}],languages:["ja","en"]});
         check(element("storage-list").textContent.includes("Words") && element("bundle-stop").hidden,"storage refresh");
+        element("check-updates").click();
+        check(sent.at(-1).action === "dictionaryupdates","check dictionary updates");
+        receive({version:1,type:"updates",rows:{fixture:{revision:"release-b",status:"Update available"}}});
+        element("update-all").click();
+        check(sent.at(-1).requested.fixture === "release-b","keep publisher revision");
         element("tools-close").click();
         check(!tools.open && !element("profile-editor").open && !sent.at(-1).open, "restore Search");
         element("profile").click();

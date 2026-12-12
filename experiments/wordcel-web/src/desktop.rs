@@ -711,6 +711,38 @@ pub fn serve(
                 });
                 json!({"version":1,"type":"import","busy":true})
             }
+            Action::DictionaryUpdates { requested } if options.writable => {
+                if job.is_some() {
+                    json!({"version":1,"type":"updates","error":"Another transfer is running."})
+                } else {
+                    let directory = options.library.clone();
+                    let packs = app.search.library.packs.clone();
+                    let cancel = Arc::new(AtomicBool::new(false));
+                    job = Some(cancel.clone());
+                    let sender = commands.clone();
+                    let install = requested.is_some();
+                    std::thread::spawn(move || {
+                        let rows = catalog::updates(packs, &directory, requested, &cancel);
+                        let _ = sender.send(Action::UpdatesDone { rows, install });
+                    });
+                    json!({"version":1,"type":"updates","busy":true,"install":install})
+                }
+            }
+            Action::UpdatesDone { rows, install } => {
+                let cancelled = job.take().is_some_and(|c| c.load(Ordering::Acquire));
+                if closing {
+                    let _ = commands.send(Action::Close);
+                    continue;
+                }
+                let error = if install {
+                    app.reload(&options.library, None)
+                        .err()
+                        .map(|e| e.to_string())
+                } else {
+                    None
+                };
+                json!({"version":1,"type":"updates","install":install,"rows":rows,"cancelled":cancelled,"error":error,"packs":app.dictionaries(),"language":app.active,"profiles":app.descriptions(),"languages":app.profiles.iter().collect::<Vec<_>>()})
+            }
             Action::DownloadDictionary { id } if options.writable => {
                 let item = wordcel_web::inventory::recommendations(app.language(&app.active))
                     .into_iter()

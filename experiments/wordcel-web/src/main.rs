@@ -190,6 +190,14 @@ enum Action {
         profile: String,
     },
     CancelTranslation,
+    DictionaryUpdates {
+        requested: Option<Value>,
+    },
+    #[serde(skip)]
+    UpdatesDone {
+        rows: Value,
+        install: bool,
+    },
     DownloadDictionary {
         id: String,
     },

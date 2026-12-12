@@ -44,6 +44,16 @@ impl Recommendation {
     pub fn identity(&self) -> String {
         identity(&self.language, &self.url)
     }
+    pub fn index_url(&self) -> String {
+        if self.index.is_empty() {
+            format!(
+                "{}.json",
+                self.url.strip_suffix(".zip").unwrap_or(&self.url)
+            )
+        } else {
+            self.index.into()
+        }
+    }
     pub fn matches(&self, title: &str) -> bool {
         if self.exact {
             title == self.prefix
