@@ -7,6 +7,21 @@ use wordcel_web::{inventory::Library, Result};
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Request {
+    Reverse {
+        text: String,
+        language: String,
+        limit: usize,
+        exact_gloss: bool,
+    },
+    Suggest {
+        text: String,
+        language: String,
+        limit: usize,
+    },
+    Spans {
+        text: String,
+        language: String,
+    },
     Japanese {
         text: String,
         max_length: usize,
@@ -32,6 +47,20 @@ pub fn serve(path: &Path) -> Result<()> {
     let mut output = io::BufWriter::new(io::stdout().lock());
     for line in io::stdin().lock().lines() {
         let response = match serde_json::from_str(&line?)? {
+            Request::Reverse {
+                text,
+                language,
+                limit,
+                exact_gloss,
+            } => serde_json::to_value(library.reverse(&text, &language, limit, exact_gloss)?)?,
+            Request::Suggest {
+                text,
+                language,
+                limit,
+            } => serde_json::to_value(library.suggest(&text, &language, limit)?)?,
+            Request::Spans { text, language } => {
+                serde_json::to_value(wordcel_web::language::word_spans(&text, &language))?
+            }
             Request::Japanese {
                 text,
                 max_length,

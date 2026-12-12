@@ -75,6 +75,95 @@ pub struct Entry {
 }
 
 impl Library {
+    pub fn reverse(
+        &self,
+        text: &str,
+        language: &str,
+        limit: usize,
+        exact: bool,
+    ) -> Result<Vec<Entry>> {
+        let words: Vec<_> = text
+            .split(|c| !crate::language::alphanumeric(c))
+            .filter(|s| !s.is_empty())
+            .take(12)
+            .collect();
+        if words.is_empty() {
+            return Ok(vec![]);
+        }
+        let query = words
+            .iter()
+            .map(|w| format!("\"{w}\""))
+            .collect::<Vec<_>>()
+            .join(" AND ");
+        let plain = words.join(" ").to_lowercase();
+        let rows = read_entries(
+            &self.databases,
+            &self.active(language, None),
+            &crate::gloss_sql(exact),
+            &[&query, &plain, &(limit as i64)],
+        )?;
+        let mut entries = rows
+            .into_iter()
+            .take(limit)
+            .map(|row| self.entry(row, "English gloss", &[]))
+            .collect::<Result<Vec<_>>>()?;
+        self.attach_metadata(&mut entries, language)?;
+        Ok(entries)
+    }
+
+    pub fn suggest(&self, text: &str, language: &str, limit: usize) -> Result<Vec<String>> {
+        let word = if language == "tr" {
+            folded(text)
+        } else {
+            key(text, language)
+        };
+        let chars: Vec<char> = word.chars().collect();
+        if !(2..=40).contains(&chars.len()) || !chars.iter().copied().all(crate::language::letter) {
+            return Ok(vec![]);
+        }
+        let mut variants = std::collections::BTreeSet::new();
+        for i in 0..=chars.len() {
+            let before: String = chars[..i].iter().collect();
+            let after: String = chars[i..].iter().collect();
+            let rest = after.chars().skip(1).collect::<String>();
+            if i < chars.len() {
+                variants.insert(format!("{before}{rest}"));
+            }
+            if i + 1 < chars.len() {
+                let mut swapped = chars.clone();
+                swapped.swap(i, i + 1);
+                variants.insert(swapped.iter().collect());
+            }
+            if language == "tr" {
+                for c in 'a'..='z' {
+                    variants.insert(format!("{before}{c}{after}"));
+                    if i < chars.len() {
+                        variants.insert(format!("{before}{c}{rest}"));
+                    }
+                }
+            }
+        }
+        variants.remove(&word);
+        let variants: Vec<_> = variants.into_iter().collect();
+        let mut found = std::collections::BTreeSet::new();
+        for i in self.active(language, None) {
+            for batch in variants.chunks(400) {
+                let args = vec!["?"; batch.len()].join(",");
+                let column = if language == "tr" { "folded" } else { "key" };
+                let sql = format!("SELECT term FROM terms WHERE {column} IN ({args}) LIMIT 40");
+                let mut stmt = self.databases[i].prepare_cached(&sql)?;
+                let rows =
+                    stmt.query_map(rusqlite::params_from_iter(batch), |r| r.get::<_, String>(0))?;
+                for row in rows {
+                    found.insert(row?);
+                }
+            }
+        }
+        let mut found: Vec<_> = found.into_iter().collect();
+        found.sort_by_key(|s| s.chars().count().abs_diff(chars.len()));
+        found.truncate(limit);
+        Ok(found)
+    }
     fn entry(&self, row: EntryRow, route: &str, labels: &[String]) -> Result<Entry> {
         let pack = &self.packs[row.pack];
         Ok(Entry {

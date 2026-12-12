@@ -8,6 +8,7 @@ import sys
 
 from wordcel.dictionary import library
 from wordcel.dictionary.search import SearchEngine
+from wordcel.language.profiles import get_profile
 
 
 assert Path(library.__file__).resolve().is_relative_to(Path(os.environ["PYTHONPATH"]).resolve())
@@ -25,6 +26,12 @@ with closing(SearchEngine(sys.argv[1])) as engine:
         elif kind == "lookup":
             request["target_language"] = request.pop("target", None)
             result = [asdict(e) for e in db.lookup(**request)]
+        elif kind == "spans":
+            result = get_profile(request["language"]).word_spans(request["text"])
+        elif kind == "reverse":
+            result = [asdict(e) for e in db.reverse(**request)]
+        elif kind == "suggest":
+            result = db.suggest(**request)
         elif kind == "japanese":
             entries = engine._japanese(request["text"], request["max_length"], full_only=request["full_only"],
                                        prefer_spelling=request["prefer_spelling"])

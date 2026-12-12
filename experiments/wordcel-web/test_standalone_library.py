@@ -85,6 +85,14 @@ class StandaloneLibraryTests(unittest.TestCase):
             queries = [("en", "ran"), ("ja", "にほん"), ("ja", "ニホン"), ("ja", "ﾆﾎﾝ"), ("ja", "新"),
                        ("ja", "旧"), ("tr", "kitap"), ("tr", "KİTAPLAR"), ("tr", "isigi"), ("tr", "sik")]
             requests = [dict(kind="inventory")]
+            for lang in ("tr", "en", "ja", "zh-Hans", "th", "ar"):
+                requests += [dict(kind="spans", language=lang, text=text) for text in
+                             ("前𠀋へ。 ガ", "Ankara’ya ².² 12,5", "كِتَاب ته\u200cران", "กี่บาท")]
+            for lang, query in [("tr","book"), ("tr","race"), ("tr",'FOOT_"race"'), ("ja","Japan"), ("en","move quickly")]:
+                requests += [dict(kind="reverse", text=query, language=lang, limit=30, exact_gloss=exact) for exact in (True, False)]
+            for lang, query in [("tr","ktiap"), ("tr","kitaps"), ("tr","ktap"), ("tr","kitax"), ("tr","kütüp"),
+                                ("en","rnu"), ("ja","日本で"), ("tr","1a"), ("tr","a"*41)]:
+                requests.append(dict(kind="suggest", text=query, language=lang, limit=8))
             for prefs in ({}, {"disabled": [tdk]}, {"order": [tdk]}):
                 requests += [dict(kind="preferences", preferences=prefs), dict(kind="inventory")]
                 requests += [dict(kind="lookup", language=lang, text=text, limit=limit, tolerant=tolerant)

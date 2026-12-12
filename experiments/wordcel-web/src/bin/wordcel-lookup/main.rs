@@ -1,7 +1,7 @@
 mod library;
 use serde::Deserialize;
 use std::io::{self, BufRead, Write};
-use wordcel_web::{forms, open_packs, read_entries, Result, EXACT_GLOSS, FOLDED};
+use wordcel_web::{forms, gloss_sql, open_packs, read_entries, Result, FOLDED};
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -82,7 +82,12 @@ fn main() -> Result<()> {
             }
             Lookup::ExactGloss { query, plain } => serde_json::to_writer(
                 &mut out,
-                &read_entries(&packs, &selected, EXACT_GLOSS, &[&query, &plain, &limit])?,
+                &read_entries(
+                    &packs,
+                    &selected,
+                    &gloss_sql(true),
+                    &[&query, &plain, &limit],
+                )?,
             )?,
         }
         writeln!(out)?;

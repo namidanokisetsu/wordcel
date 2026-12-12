@@ -2,6 +2,7 @@ pub mod deconjugator;
 pub mod forms;
 pub mod inventory;
 pub mod japanese;
+pub mod language;
 pub mod lookup;
 
 use rusqlite::{Connection, OpenFlags, ToSql};
@@ -36,16 +37,22 @@ const EXACT: &str = "SELECT id,term,reading,rules,definitions FROM terms
              WHERE key=?1 OR reading_key=?1 ORDER BY score DESC,id LIMIT ?2";
 pub const FOLDED: &str = "SELECT id,term,reading,rules,definitions FROM terms
              WHERE folded=?1 ORDER BY score DESC,id LIMIT ?2";
-pub const EXACT_GLOSS: &str = "SELECT t.id,t.term,t.reading,t.rules,t.definitions
-             FROM gloss_search g JOIN terms t ON t.id=g.rowid
-             WHERE gloss_search MATCH ?1 AND EXISTS (
+pub fn gloss_sql(exact: bool) -> String {
+    let meaning = "EXISTS (
                  SELECT 1 FROM json_tree(t.definitions) j WHERE j.type='text' AND (
                      lower(j.value) IN (?2, 'to ' || ?2)
                      OR lower(j.value) LIKE ?2 || ';%'
                      OR lower(j.value) LIKE ?2 || ' (%'
                      OR lower(j.value) LIKE 'to ' || ?2 || ' (%'
-                     OR lower(j.value) LIKE ?2 || ',%'))
-             ORDER BY t.score DESC, length(t.term), rank LIMIT ?3";
+                     OR lower(j.value) LIKE ?2 || ',%'))";
+    let clause = if exact {
+        format!("AND {meaning} ORDER BY")
+    } else {
+        format!("ORDER BY {meaning} DESC,")
+    };
+    format!("SELECT t.id,t.term,t.reading,t.rules,t.definitions FROM gloss_search g JOIN terms t ON t.id=g.rowid
+             WHERE gloss_search MATCH ?1 {clause} t.score DESC, length(t.term), rank LIMIT ?3")
+}
 
 pub fn read_entries(
     packs: &[Connection],
