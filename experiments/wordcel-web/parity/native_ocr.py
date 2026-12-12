@@ -21,14 +21,23 @@ else:
 def main():
     assert Path(native.__file__).resolve().is_relative_to(REFERENCE)
     languages = native.supported_languages()
-    print("Available native OCR packs", languages)
+    selected = sys.argv[1] if len(sys.argv) > 1 else None
+    if not selected:
+        print("Available native OCR packs", languages, flush=True)
     fonts = ROOT / "src/wordcel/resources/fonts"
     count = 0
     with TemporaryDirectory() as temp:
         path = Path(temp) / "sample.png"
         for code, text in [("en", "one book, one picture"), ("ja", "日本語を勉強する。"),
                            ("tr", "Masada bir kitap var."), ("ru", "Слово и книга")]:
+            if selected and code != selected:
+                continue
             if not native.supports_language(code, languages):
+                continue
+            if sys.platform == "darwin" and not selected:
+                # Release Vision model state between languages while retaining both scans in one process.
+                subprocess.run([sys.executable, "-X", "utf8", __file__, code], check=True, timeout=120)
+                count += 1
                 continue
             image = Image.new("RGB", (850, 150), "white")
             font = ImageFont.truetype(fonts / ("NotoSansJP.ttf" if code == "ja" else "NotoSans.ttf"), 52)
