@@ -12,6 +12,7 @@ from wordcel.gui.lookup_render import render_result
 from wordcel.gui.popup_style import surface_colors
 from wordcel.gui.profile_appearance import load_appearance
 from wordcel.gui.profile_preferences import dictionary_display_titles, lookup_render_options
+from wordcel.gui.typography import bundled_family
 from wordcel.language.morphology import model_available
 from wordcel.language.profiles import default_partner, get_profile, is_sentence, visible_profiles
 from wordcel.utils.timing import mark
@@ -106,7 +107,7 @@ class PopupLookup:
             library.set_preferences(dictionary_preferences(self.settings, identity))
             if library.revision != before:
                 self.engine.cache.clear()
-            load_appearance(self.settings, identity)
+            load_appearance(self.settings, identity, default_font=bundled_family)
             self.appearance = _appearance()
             self.profile = identity
 

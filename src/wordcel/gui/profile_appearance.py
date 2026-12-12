@@ -29,14 +29,14 @@ def custom_palette(settings, profile):
     return palette
 
 
-def load_appearance(settings, profile):
+def load_appearance(settings, profile, *, default_font=default_family):
     scale = settings.value(f"profiles/{profile}/scale", 100, type=int) / 100
     custom = custom_palette(settings, profile)
     name = theme_name(settings.value(f"profiles/{profile}/theme_name", DEFAULTS["theme_name"]))
     palette = custom if name == "Custom" else THEMES[name]
     for key, default in DEFAULTS.items():
         if key == "font_family" and not _configured_font:
-            default = default_family(profile_language(settings, profile))
+            default = default_font(profile_language(settings, profile))
         if key in palette:
             value = palette[key]
         else:

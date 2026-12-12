@@ -51,6 +51,13 @@ class TrialEngineTests(unittest.TestCase):
         self.assertEqual(selected, "tr")
         self.assertFalse(self.settings.contains("profiles_version"))
 
+    def test_browser_owns_font_loading_and_honors_explicit_family(self):
+        self.settings.setValue("profiles/tr/font_family", "Custom Sans")
+        with patch("wordcel.gui.typography.register_fonts", side_effect=AssertionError("Qt loaded fonts")):
+            for identity, expected in (("ja", "Noto Sans JP"), ("ar", "Noto Naskh Arabic"), ("tr", "Custom Sans")):
+                self.worker.select(identity)
+                self.assertEqual(self.worker.appearance["font"], expected)
+
     def test_named_profiles_apply_order_disabled_appearance_and_render_settings_read_only(self):
         ids = {meta["title"]: meta["resource_id"] for _, meta, _ in self.engine.library.packs}
         order = [ids["Turkish Wiktionary"], ids["TDK"]]
