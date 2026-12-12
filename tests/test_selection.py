@@ -128,3 +128,33 @@ class SelectionTests(unittest.TestCase):
             unavailable.assert_called_once_with(True)
             self.assertEqual(self.values, [])
             clipboard.return_value.setMimeData.assert_not_called()
+
+    def test_search_can_take_focus_while_waiting_for_the_source_app(self):
+        opened = Mock()
+        self.capture.copy_pending.connect(opened)
+        with patch("wordcel.gui.selection.sys.platform", "win32"), \
+                patch.object(QApplication, "activeWindow", return_value=None), \
+                patch.object(QApplication, "clipboard") as clipboard, patch("pynput.keyboard.Controller"), \
+                patch("wordcel.gui.selection.monotonic", return_value=10) as clock:
+            clipboard.return_value.mimeData.return_value = None
+            clipboard.return_value.text.return_value = "delayed"
+            for owner, expected in ((123, ["delayed"]), (789, [])):
+                self.values.clear()
+                opened.reset_mock()
+                clipboard.reset_mock()
+                self.capture.user32.GetForegroundWindow.return_value = 123
+                self.capture.user32.GetClipboardSequenceNumber.return_value = 10
+                self.capture.user32.GetClipboardOwner.return_value = owner
+                def process(handle, pid):
+                    pid._obj.value = handle
+                self.capture.user32.GetWindowThreadProcessId.side_effect = process
+                clock.return_value = 10
+                self.capture.start(wait_for_modifiers=True, search_popup=456)
+                clock.return_value = 10.1
+                self.capture.poll()
+                opened.assert_called_once_with()
+                self.capture.user32.GetForegroundWindow.return_value = 456
+                self.capture.user32.GetClipboardSequenceNumber.return_value = 11
+                self.capture.poll()
+                self.assertEqual(self.values, expected)
+                self.assertEqual(clipboard.return_value.setMimeData.called, bool(expected))

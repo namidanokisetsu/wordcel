@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import QApplication
 class SelectionCapture(QObject):
     completed = pyqtSignal(str)
     unavailable = pyqtSignal(bool)
+    copy_pending = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -23,11 +24,13 @@ class SelectionCapture(QObject):
             from ctypes import wintypes
             self.user32 = ctypes.WinDLL("user32", use_last_error=True)
             self.user32.GetForegroundWindow.restype = wintypes.HWND
+            self.user32.GetClipboardOwner.restype = wintypes.HWND
+            self.user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
             self.user32.GetClipboardSequenceNumber.restype = wintypes.DWORD
         elif sys.platform == "darwin":
             self.user32 = _MacSelectionInput()
 
-    def start(self, wait_for_modifiers=False, *, copy_timeout=.45):
+    def start(self, wait_for_modifiers=False, *, copy_timeout=.45, search_popup=None):
         if self.pending or QApplication.activeWindow() is not None:
             return
         if sys.platform not in ("win32", "darwin"):
@@ -39,6 +42,8 @@ class SelectionCapture(QObject):
                 self.unavailable.emit(True)
             return
         self.foreground = self.user32.GetForegroundWindow()
+        self.search_popup = search_popup if sys.platform == "win32" else None
+        self.opening_popup = False
         self.copy_timeout = copy_timeout
         self.timer.setInterval(5 if copy_timeout <= .05 else 15)
         self.waiting = wait_for_modifiers
@@ -64,7 +69,6 @@ class SelectionCapture(QObject):
             for name in mime.formats():
                 self.original.setData(name, mime.data(name))
         self.pending = True
-        self.deadline = monotonic() + self.copy_timeout
         from pynput.keyboard import Controller, Key, KeyCode
         keys = Controller()
         modifier = Key.cmd if sys.platform == "darwin" else Key.ctrl
@@ -80,10 +84,26 @@ class SelectionCapture(QObject):
             self.cancel()
             self.unavailable.emit(True)
             return
+        sent = monotonic()
+        self.deadline = sent + self.copy_timeout
+        self.open_after = sent + .05
         self.timer.start()
 
+    def _source_owns_clipboard(self):
+        import ctypes
+        from ctypes import wintypes
+
+        def process(handle):
+            pid = wintypes.DWORD()
+            if handle:
+                self.user32.GetWindowThreadProcessId(handle, ctypes.byref(pid))
+            return pid.value
+        owner = process(self.user32.GetClipboardOwner())
+        return bool(owner) and owner == process(self.foreground)
+
     def poll(self):
-        if self.user32.GetForegroundWindow() != self.foreground:
+        foreground = self.user32.GetForegroundWindow()
+        if foreground != self.foreground and not (self.opening_popup and foreground == self.search_popup):
             self.cancel()
             self.unavailable.emit(False)
             return
@@ -96,11 +116,19 @@ class SelectionCapture(QObject):
             return
         sequence = self.user32.GetClipboardSequenceNumber()
         if sequence != self.sequence:
+            # After Search takes focus, another copy must not replace its input
+            # or be overwritten when restoring the original clipboard.
+            if self.opening_popup and not self._source_owns_clipboard():
+                self.cancel()
+                self.unavailable.emit(False)
+                return
             text = QApplication.clipboard().text()
-            # Restore only while the clipboard is still the value just observed.
-            if self.user32.GetClipboardSequenceNumber() == sequence:
-                QApplication.clipboard().setMimeData(self.original)
-                self.original = None
+            if self.user32.GetClipboardSequenceNumber() != sequence:
+                self.cancel()
+                self.unavailable.emit(not self.opening_popup)
+                return
+            QApplication.clipboard().setMimeData(self.original)
+            self.original = None
             self.cancel()
             if text.strip() and len(text) <= 2000:
                 self.completed.emit(text)
@@ -109,6 +137,9 @@ class SelectionCapture(QObject):
         elif monotonic() >= self.deadline:
             self.cancel()
             self.unavailable.emit(True)
+        elif self.search_popup and not self.opening_popup and monotonic() >= self.open_after:
+            self.opening_popup = True
+            self.copy_pending.emit()
 
     def cancel(self):
         self.timer.stop()

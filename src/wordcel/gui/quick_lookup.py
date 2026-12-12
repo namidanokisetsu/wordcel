@@ -330,6 +330,7 @@ class QuickLookupWindow(QDialog):
         self._passive_text = False
         self._selection_passive = False
         self._selection_for_search = False
+        self._selection_open_revision = None
         self._capture_visibility = False
         self.setWindowTitle("Wordcel")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -538,7 +539,7 @@ class QuickLookupWindow(QDialog):
         self.browser.document().documentLayout().documentSizeChanged.connect(self._position_actions)
         self.debounce = QTimer(self)
         self.debounce.setSingleShot(True)
-        self.debounce.setInterval(180)
+        self.debounce.setInterval(0)
         self.debounce.timeout.connect(lambda: self.submit(auto_translate=False))
         self.busy_delay = QTimer(self)
         self.busy_delay.setSingleShot(True)
@@ -574,6 +575,7 @@ class QuickLookupWindow(QDialog):
         self.previous_profile_requested.connect(lambda: self.cycle_profile(-1))
         from wordcel.gui.selection import SelectionCapture
         self.selection = SelectionCapture(self)
+        self.selection.copy_pending.connect(self._open_pending_search)
         self.selection.completed.connect(self._selected_text_ready)
         self.selection.unavailable.connect(self._selection_unavailable)
         self.selection_requested.connect(self.request_selection)
@@ -2374,15 +2376,18 @@ class QuickLookupWindow(QDialog):
             else:
                 self.lookup_word(browser.selected_text())
         elif self.isVisible():
-            self.selection.cancel()
+            if self._selection_open_revision is None:
+                self.selection.cancel()
             self.hide()
-        elif self.selection.pending:
+        elif self.selection.pending and self._selection_open_revision is None:
             self.selection.cancel()
             self._selection_for_search = False
         else:
             self.request_lookup()
 
     def request_selection(self):
+        if self.selection.pending:
+            return
         self._selection_for_search = False
         self._selection_passive = False
         self.selection.start(wait_for_modifiers=True)
@@ -2395,20 +2400,36 @@ class QuickLookupWindow(QDialog):
             self.open_search(text)
             return
         if self.selection.pending:
-            return
+            if self._selection_open_revision is None:
+                return
+            self.selection.cancel()
         self._selection_for_search = True
-        self.selection.start(wait_for_modifiers=True)
+        self._selection_open_revision = None
+        self.selection.start(wait_for_modifiers=True, search_popup=int(self.winId()))
+
+    def _open_pending_search(self):
+        if self._selection_for_search:
+            self.open_search()
+            self._selection_open_revision = self.revision
 
     def _selected_text_ready(self, text):
         if self._selection_for_search:
             self._selection_for_search = False
-            self.open_search(text, selection=True)
+            opened, self._selection_open_revision = self._selection_open_revision, None
+            if opened is None:
+                self.open_search(text, selection=True)
+            elif opened == self.revision and self.isVisible() and not self._translation_view:
+                self._selection_lookup = True
+                self.search.setText(text)
+                self.search.selectAll()
+                self.submit()
         else:
             self.lookup_selected(text, passive=self._selection_passive)
 
     def _selection_unavailable(self, same_application):
         requested, self._selection_for_search = self._selection_for_search, False
-        if requested and same_application:
+        opened, self._selection_open_revision = self._selection_open_revision, None
+        if requested and same_application and opened is None:
             self.open_search()
 
     def scan_hold_changed(self, active):
@@ -2704,6 +2725,9 @@ class QuickLookupWindow(QDialog):
         return False, 0
 
     def eventFilter(self, watched, event):
+        if (event.type() == QEvent.Type.InputMethod and watched is self.search
+                and event.preeditString() and self._selection_open_revision == self.revision):
+            self._selection_open_revision = -1
         if (event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape
                 and watched in (self.search, self.browser, self.translation_browser,
                                 self.translation_panel.source)):

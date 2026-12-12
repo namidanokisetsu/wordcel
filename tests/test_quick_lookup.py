@@ -4859,7 +4859,7 @@ class QuickLookupTests(unittest.TestCase):
                 patch.object(self.window.selection, "start") as capture:
             clipboard.return_value.text.return_value = "clipboard"
             self.window.request_lookup()
-            capture.assert_called_once_with(wait_for_modifiers=True)
+            capture.assert_called_once_with(wait_for_modifiers=True, search_popup=int(self.window.winId()))
             self.assertFalse(self.window.isVisible())
             self.window.selection.completed.emit("selected")
             self.assertEqual(self.window.search.text(), "selected")
@@ -4872,6 +4872,28 @@ class QuickLookupTests(unittest.TestCase):
             self.window.selection.unavailable.emit(False)
             self.assertFalse(self.window.isVisible())
             clipboard.assert_not_called()
+
+    def test_slow_copy_fills_only_an_untouched_search(self):
+        from PyQt6.QtGui import QInputMethodEvent
+        with patch.object(QApplication, "activeWindow", return_value=None), \
+                patch.object(self.window.selection, "start"), patch.object(self.window.worker, "request") as lookup:
+            for action in ("untouched", "edited", "dismissed", "composing"):
+                self.window.request_lookup()
+                self.window.selection.copy_pending.emit()
+                self.assertTrue(self.window.isVisible())
+                if action == "edited":
+                    self.window.search.setText("typed")
+                    self.window.search.clear()
+                elif action == "dismissed":
+                    self.window.hide()
+                elif action == "composing":
+                    QApplication.sendEvent(self.window.search, QInputMethodEvent("ne", []))
+                self.window.selection.completed.emit("selected")
+                self.assertEqual(self.window.search.text(), "selected" if action == "untouched" else "")
+                self.assertEqual(self.window.isVisible(), action != "dismissed")
+                self.assertEqual(lookup.call_count, int(action == "untouched"))
+                lookup.reset_mock()
+                self.window.hide()
 
     def test_lookup_shortcut_reads_selection_while_popup_is_visible(self):
         from PyQt6.QtWidgets import QLabel
