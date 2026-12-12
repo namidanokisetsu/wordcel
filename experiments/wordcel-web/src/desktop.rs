@@ -21,6 +21,8 @@ use wordcel_web::{
 };
 
 pub struct Options {
+    #[cfg(windows)]
+    replay: Option<(PathBuf, [i32; 2])>,
     pub writable: bool,
     archives: Vec<PathBuf>,
     pub root: PathBuf,
@@ -40,6 +42,8 @@ impl Options {
             .ok_or("Missing application data directory")?;
         let mut root = dirs.data_local_dir().to_owned();
         let mut library = None;
+        #[cfg(windows)]
+        let mut replay = None;
         let mut archives = vec![];
         let mut profile = None;
         let mut report = None;
@@ -64,6 +68,17 @@ impl Options {
                 }
                 Some("--query") => query = value()?.into_string().map_err(|_| "Invalid query")?,
                 Some("--paint-report") => report = Some(PathBuf::from(value()?)),
+                #[cfg(windows)]
+                Some("--ocr-image") => {
+                    replay = Some((
+                        PathBuf::from(value()?),
+                        [
+                            value()?.to_string_lossy().parse()?,
+                            value()?.to_string_lossy().parse()?,
+                        ],
+                    ));
+                    hover = true;
+                }
                 Some("--hover") => hover = true,
                 Some("--offset") => offset = value()?.to_string_lossy().parse()?,
                 Some("--vertical") => vertical = true,
@@ -75,7 +90,13 @@ impl Options {
             return Err("Cannot import into an external library.".into());
         }
         let library = library.unwrap_or_else(|| root.join("dictionaries"));
+        #[cfg(windows)]
+        if replay.is_some() && (bridge || !archives.is_empty() || !query.is_empty()) {
+            return Err("Use OCR image replay on its own.".into());
+        }
         Ok(Self {
+            #[cfg(windows)]
+            replay,
             writable,
             archives,
             root,
@@ -239,8 +260,7 @@ impl Desktop {
             return Err("Unknown profile.".into());
         }
         let partner = if profile == "en" { "ja" } else { "en" };
-        let chars: Vec<_> = text.chars().collect();
-        if chars.len() > 2000 {
+        if text.chars().count() > 2000 {
             return Err("Enter at most 2,000 characters.".into());
         }
         let (start, end, result) = if preview {
@@ -269,8 +289,20 @@ impl Desktop {
             };
             (start, start + length, result)
         };
+        self.present(id, text, preview, start, end, result)
+    }
+
+    fn present(
+        &mut self,
+        id: u64,
+        text: &str,
+        preview: bool,
+        start: usize,
+        end: usize,
+        result: wordcel_web::search::SearchResult,
+    ) -> Result<Value> {
         let shown = if preview {
-            chars[start..end].iter().collect()
+            text.chars().skip(start).take(end - start).collect()
         } else {
             result.text.clone()
         };
@@ -405,7 +437,26 @@ pub fn serve(
                 json!({"version":1,"type":"preferences","error":error,"packs":app.dictionaries(),
                     "languages":app.profiles.iter().collect::<Vec<_>>()})
             }
+            #[cfg(windows)]
+            Action::Scanned(selection) => {
+                let resolve = || -> Result<Value> {
+                    let selected = selection?;
+                    let mut hit = selected.hit();
+                    let result = hit.resolve(&app.search, 25, hit.language == "tr")?;
+                    let mut data = app.present(1, hit.text, true, hit.start, hit.end, result)?;
+                    data["profile"] = hit.language.into();
+                    Ok(data)
+                };
+                let mut data =
+                    resolve().unwrap_or_else(|e| json!({"version":1,"id":1,"error":e.to_string()}));
+                data["type"] = "scan".into();
+                data
+            }
             Action::Ready => {
+                #[cfg(windows)]
+                if let Some((path, point)) = options.replay.take() {
+                    crate::scan::replay(path, point, app.active.clone(), commands.clone())
+                }
                 let importing = !options.archives.is_empty();
                 if importing {
                     commands
@@ -468,6 +519,8 @@ mod tests {
         let options = Options {
             root: root.path().into(),
             library: root.path().join("dictionaries"),
+            #[cfg(windows)]
+            replay: None,
             writable: true,
             archives: vec![],
             profile: None,

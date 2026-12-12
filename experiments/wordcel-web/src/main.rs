@@ -2,6 +2,8 @@
 mod desktop;
 mod placement;
 mod popup_window;
+#[cfg(windows)]
+mod scan;
 
 use popup_window::{HoverAnchor, PopupWindow};
 use serde::{Deserialize, Serialize};
@@ -81,6 +83,9 @@ struct DictionaryStyle {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
 enum Action {
+    #[cfg(windows)]
+    #[serde(skip)]
+    Scanned(std::result::Result<scan::Selection, String>),
     Import,
     CancelJob,
     Remove {

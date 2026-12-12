@@ -269,6 +269,16 @@ window.receive = data => {
         painted(0, performance.now());
         if (data.importing) query.value = data.initial;
         else if (data.initial) lookup(data.initial, data.hover, data.offset, language.value, false, data.vertical);
+    } else if (data.type === "scan") {
+        if (pinned || composing || (data.profile && data.profile !== language.value)) return;
+        if (data.error) {
+            statusText.textContent = data.error;
+            if (probe) send("painted", {id: 1, elapsed: 0, probe: {error: data.error}});
+            return;
+        }
+        data.id = ++revision;
+        pending = {id: revision, preview: true, profile: data.profile, start: performance.now()};
+        show(data);
     } else if (data.type === "preferences") {
         if (data.error) element("pack-error").textContent = data.error;
         else {

@@ -3,12 +3,31 @@ import argparse
 import json
 import os
 from pathlib import Path
+from itertools import chain
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 from fixtures import create_library, import_yomitan
 from test_standalone_library import HERE, REFERENCE_DIR
+
+
+def windows_ocr_cases(root):
+    if sys.platform != "win32":
+        return
+    from PIL import Image, ImageDraw, ImageFont
+    from wordcel.ocr.windows_native import supported_languages, supports_language
+    fonts = HERE.parents[1] / "src/wordcel/resources/fonts"
+    supported = supported_languages()
+    for language, text, visible in [("en", "run", "Move quickly"), ("tr", "kitap", "TDK"), ("ja", "日本", "Japan")]:
+        if not supports_language(language, supported):
+            continue
+        path = root / f"{language}.png"
+        font = ImageFont.truetype(fonts / ("NotoSansJP.ttf" if language == "ja" else "NotoSans.ttf"), 58)
+        image = Image.new("RGB", (380, 150), "white")
+        ImageDraw.Draw(image).text((40, 20), text, fill="black", font=font)
+        image.save(path)
+        yield language, text, [visible], path
 
 
 def smoke(app):
@@ -25,27 +44,30 @@ def smoke(app):
 
         create_library(packs, prepare)
         report = root / "paint.json"
-        for language, text, visible in [
+        cases = [
                 ("tr", "kitaplar", ["kitap", "plural", "TDK", "book", "Masada bir kitap var."]),
                 ("tr", "kitabımızdan", ["kitap", "TDK", "book"]),
                 ("tr", "resim", ["picture"]),
                 ("ar", "كتاب", ["كِتَاب", "book (English)", "هذا كتاب. Example."]),
                 ("ja", "nihon", ["日本", "Japan"]),
                 ("ja", "前日本へ", ["日本", "Japan"]),
-                ("tr", "race", ["koşmak", "yarışmak"])]:
+                ("tr", "race", ["koşmak", "yarışmak"])]
+        for language, text, visible, image in chain(((*case, None) for case in cases), windows_ocr_cases(root)):
             request = dict(kind="search", foreign=language, partner="en", text=text, exact_only=False,
                            romaji=True, max_length=25, morphology=text == "kitabımızdan")
             hover = text == "前日本へ"
-            if hover:
-                request = dict(kind="pointed", language=language, text=text, offset=1, vertical=True,
-                               limit=25, morphology=False)
+            if hover or image:
+                request = dict(kind="pointed", language=language, text=text, offset=int(hover), vertical=hover,
+                               limit=25, morphology=language == "tr")
             expected = json.loads(subprocess.check_output(
                 [sys.executable, HERE / "parity/library_oracle.py", packs], input=json.dumps(request),
                 encoding="utf-8", env=dict(os.environ, PYTHONPATH=str(REFERENCE_DIR / "src"))))
             report.unlink(missing_ok=True)
-            args = ["--data-dir", str(root), "--profile", language, "--query", text, "--paint-report", str(report)]
-            if hover:
-                args.extend(["--hover", "--vertical", "--offset", "1"])
+            args = ["--data-dir", str(root), "--profile", language, "--paint-report", str(report)]
+            args.extend(["--ocr-image", str(image), "60", "70"] if image else ["--query", text])
+            if hover or image:
+                if hover:
+                    args.extend(["--hover", "--vertical", "--offset", "1"])
                 hit, expected = expected
                 span = [hit["start"], hit["end"]]
             else:
@@ -54,6 +76,7 @@ def smoke(app):
             subprocess.run([*command, *args, *imports], check=True, timeout=45, stdin=subprocess.DEVNULL)
             imports.clear()
             page = json.loads(report.read_bytes())
+            assert "error" not in page, page
             assert page["query"] == text[slice(*span)] and page["language"] == language, page
             assert page["ids"] == [e["id"] for e in expected["entries"]], page
             if language == "ja":
