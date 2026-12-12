@@ -54,6 +54,15 @@ class ImportTests(unittest.TestCase):
                     stamp = actual.stat().st_mtime_ns
                     subprocess.check_output(command)
                     self.assertEqual(stamp, actual.stat().st_mtime_ns)
+                    for asset in actual.with_suffix(".assets").glob("*.png"):
+                        asset.unlink()
+                        subprocess.check_output(command)
+                        self.assertEqual(snapshot(expected), snapshot(actual))
+                    with closing(sqlite3.connect(actual)) as db:
+                        db.execute("DELETE FROM metadata WHERE key='definition_tags_version'")
+                        db.commit()
+                    subprocess.check_output(command)
+                    self.assertEqual(snapshot(expected), snapshot(actual))
 
             create_library(root / "reference", compare)
             archive = root / "test.zip"

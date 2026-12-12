@@ -163,6 +163,55 @@ impl Archive {
     }
 }
 
+fn current(dest: &Path, lang: &str, digest: &str) -> Result<bool> {
+    if !dest.try_exists()? {
+        return Ok(false);
+    }
+    let directory = dest.parent().unwrap().canonicalize()?;
+    if dest.canonicalize()? != directory.join(dest.file_name().unwrap()) {
+        return Err("Invalid dictionary path.".into());
+    }
+    let db = Connection::open_with_flags(dest, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let fields = db
+        .prepare("SELECT key,value FROM metadata")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<BTreeMap<String, String>>>()?;
+    let field = |key: &str| fields.get(key).map(String::as_str).unwrap_or("");
+    if field("sha256") != digest || field("language") != lang {
+        return Err("Dictionary identity mismatch.".into());
+    }
+    if field("schema_version") != "3"
+        || field("definition_tags_version") != "1"
+        || (lang == "ar"
+            && (field("form_metadata_version") != "1" || field("arabic_alias_version") != "1"))
+        || field("media_version") != "1"
+        || field("image_failures") != "0"
+    {
+        return Ok(false);
+    }
+    let Ok(files) = serde_json::from_str::<Vec<String>>(field("image_files")) else {
+        return Ok(false);
+    };
+    if Some(files.len()) != field("images").parse().ok() {
+        return Ok(false);
+    }
+    let assets = directory.join(dest.with_extension("assets").file_name().unwrap());
+    let pattern = Regex::new(r"^[0-9a-f]{64}\.png$")?;
+    for name in files {
+        if !pattern.is_match(&name) {
+            return Ok(false);
+        }
+        let path = assets.join(name);
+        if !path.is_file() {
+            return Ok(false);
+        }
+        if path.canonicalize()? != path {
+            return Err("Invalid dictionary image path.".into());
+        }
+    }
+    Ok(true)
+}
+
 fn timestamp(directory: &Path) -> Result<u128> {
     let mut stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
     for file in fs::read_dir(directory)? {
@@ -243,6 +292,9 @@ pub fn import(
     }
     archive.stem = format!("{lang}-{digest}");
     let dest = directory.join(format!("{}.sqlite3", archive.stem));
+    if current(&dest, lang, &digest)? {
+        return Ok(dest);
+    }
     let assets = dest.with_extension("assets");
     let tmp = tempfile::NamedTempFile::new_in(directory)?;
     let db = Connection::open(tmp.path())?;
@@ -338,6 +390,9 @@ pub fn import(
         .write(true)
         .open(directory.join(".import.lock"))?;
     lock.lock()?;
+    if current(&dest, lang, &digest)? {
+        return Ok(dest);
+    }
     check()?;
     meta.insert("imported_at_ns", timestamp(directory)?.to_string());
     for (k, v) in meta {
@@ -350,24 +405,45 @@ pub fn import(
     drop(db);
     tmp.as_file().sync_all()?;
     check()?;
-    if !files.is_empty() {
-        if !assets.try_exists()? {
-            fs::rename(archive.stage.path(), &assets)?;
-        } else {
+    let mut added = vec![];
+    let mut created = false;
+    let publish = || -> Result<()> {
+        if !files.is_empty() {
+            if !assets.try_exists()? {
+                fs::create_dir(&assets)?;
+                created = true;
+            }
             if assets.canonicalize()? != directory.canonicalize()?.join(assets.file_name().unwrap())
             {
                 return Err("Invalid dictionary assets directory.".into());
             }
             for file in files {
+                check()?;
                 let target = assets.join(file);
-                if !target.try_exists()? {
-                    fs::rename(archive.stage.path().join(file), target)?;
+                if target.try_exists()? {
+                    if !target.is_file()
+                        || target.canonicalize()? != assets.canonicalize()?.join(file)
+                    {
+                        return Err("Invalid dictionary image path.".into());
+                    }
+                } else {
+                    fs::rename(archive.stage.path().join(file), &target)?;
+                    added.push(target);
                 }
             }
         }
-    }
-    if !dest.try_exists()? {
-        tmp.persist_noclobber(&dest)?;
+        check()?;
+        tmp.persist(&dest)?;
+        Ok(())
+    };
+    if let Err(e) = publish() {
+        for file in added {
+            let _ = fs::remove_file(file);
+        }
+        if created {
+            let _ = fs::remove_dir(assets);
+        }
+        return Err(e);
     }
     Ok(dest)
 }
