@@ -52,23 +52,33 @@ impl Client {
 
     pub fn call(&self, action: &str, params: Value) -> Result<Value> {
         let body = self.action(action, params);
+        let failure = if action == "addNote" {
+            "Anki did not confirm the save. Check Anki before retrying."
+        } else {
+            "Could not reach AnkiConnect."
+        };
+        let invalid = if action == "addNote" {
+            failure
+        } else {
+            "Invalid Anki response."
+        };
         let mut response = self
             .agent
             .post(&self.url)
             .send_json(&body)
-            .map_err(|_| "Could not reach AnkiConnect.")?;
-        let mut data: Value = response
-            .body_mut()
-            .read_json()
-            .map_err(|_| "Invalid Anki response.")?;
+            .map_err(|_| failure)?;
+        if response.status() != 200 {
+            return Err(invalid.into());
+        }
+        let mut data: Value = response.body_mut().read_json().map_err(|_| invalid)?;
         if let Some(error) = data["error"].as_str() {
             if self.key.as_ref().is_some_and(|key| error.contains(key)) {
                 return Err("AnkiConnect rejected the request.".into());
             }
             return Err(error.to_string().into());
         }
-        if data.get("error") != Some(&Value::Null) {
-            return Err("Invalid Anki response.".into());
+        if data.get("error") != Some(&Value::Null) || data.get("result").is_none() {
+            return Err(invalid.into());
         }
         Ok(data["result"].take())
     }

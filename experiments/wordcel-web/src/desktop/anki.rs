@@ -179,7 +179,7 @@ fn send(job: Job, timeout: Duration) -> Result<Outcome> {
     Ok(Outcome::Saved(id))
 }
 
-type Task = Box<dyn FnOnce() -> Value + Send>;
+type Task = Box<dyn FnOnce() + Send>;
 
 #[derive(Default)]
 pub struct Queue {
@@ -300,12 +300,18 @@ impl Worker {
         proxy: &EventLoopProxy<Message>,
         task: impl FnOnce() -> Value + Send + 'static,
     ) -> Result<()> {
+        let proxy = proxy.clone();
+        self.submit(move || {
+            let _ = proxy.send_event(Message::Result(task()));
+        })
+    }
+
+    fn submit(&mut self, task: impl FnOnce() + Send + 'static) -> Result<()> {
         let tx = self.tx.get_or_insert_with(|| {
             let (tx, rx) = sync_channel::<Task>(8);
-            let proxy = proxy.clone();
             self.worker = Some(std::thread::spawn(move || {
                 for task in rx {
-                    let _ = proxy.send_event(Message::Result(task()));
+                    task();
                 }
             }));
             tx
@@ -390,6 +396,9 @@ mod tests {
                 json!({"result":[{"result":["Front","Back"]},{"result":{"Basic":1}},{"result":{"Original":2}}],"error":null}),
                 json!({"result":[{"result":[]}],"error":null}),
                 json!({"result":123,"error":null}),
+                json!({"result":[{"result":["Front","Back"]},{"result":{"Basic":1}},{"result":{"Original":2}}],"error":null}),
+                json!({"result":[{"result":[]}],"error":null}),
+                Value::Null,
             ] {
                 let (mut socket, _) = listener.accept().unwrap();
                 let mut input = BufReader::new(&socket);
@@ -421,16 +430,31 @@ mod tests {
                     assert_eq!(note["fields"], json!({"Front":"猫","Back":"cat &amp; dog"}));
                     assert_eq!(note["options"]["allowDuplicate"], false);
                 }
+                if response.is_null() {
+                    break;
+                }
                 write!(socket,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",response.to_string().len(),response).unwrap();
             }
         });
-        let job = sample(&url);
-        let mut next = job.settings.clone();
-        next.deck = "Changed".into();
-        assert_ne!(next.deck, job.settings.deck);
         let timeout = Duration::from_secs(2);
-        assert_eq!(send(job, timeout).unwrap_err().to_string(), "duplicate");
-        send(sample(&url), timeout)?;
+        let mut worker = Worker::default();
+        let (tx, rx) = std::sync::mpsc::channel();
+        for _ in 0..3 {
+            let job = sample(&url);
+            let tx = tx.clone();
+            worker.submit(move || {
+                tx.send(send(job, timeout).map_err(|e| e.to_string()))
+                    .unwrap();
+            })?;
+        }
+        // Closing the window must drain queued writes, including an unconfirmed final response.
+        drop(worker);
+        assert_eq!(rx.recv()?.unwrap_err(), "duplicate");
+        assert!(matches!(rx.recv()?, Ok(Outcome::Saved(123))));
+        assert!(rx
+            .recv()?
+            .unwrap_err()
+            .contains("Check Anki before retrying"));
         server.join().unwrap();
         assert!(send(sample(&url), timeout).is_err());
         Ok(())
