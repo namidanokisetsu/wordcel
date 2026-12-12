@@ -20,6 +20,10 @@ pub struct Keys {
     #[serde(default)]
     scroll: bool,
     #[serde(default)]
+    pub manual_only: bool,
+    #[serde(default)]
+    pub refresh: bool,
+    #[serde(default)]
     reserve: bool,
     hold: String,
     pin: String,
@@ -29,6 +33,8 @@ impl Default for Keys {
     fn default() -> Self {
         Self {
             scroll: false,
+            manual_only: false,
+            refresh: false,
             reserve: false,
             hold: "Shift,Middle".into(),
             pin: "Click".into(),
@@ -439,12 +445,12 @@ impl Session {
                         break;
                     }
                 }
-                if regional
+                if (regional || keys.refresh)
                     && (excluded || last.is_none())
                     && refresh.is_some_and(|t| t.elapsed() >= Duration::from_millis(500))
                 {
                     refresh = None;
-                    if request.send((ticket, screen, true)).is_err() {
+                    if request.send((ticket, screen, regional)).is_err() {
                         break;
                     }
                 }

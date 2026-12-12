@@ -592,7 +592,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         shown = 0;
                         popup.begin_scan(&window);
                         let region = area.selected.take();
-                        let excluded = region.is_some() && scan::live::exclude(&window, true);
+                        let excluded = (region.is_some() || keys.refresh)
+                            && scan::live::exclude(&window, true);
                         live = Some(scan::live::Session::start(
                             language,
                             keys,
@@ -1083,7 +1084,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         .filter(|v| v.valid())
                         .unwrap_or_default();
                         held = keys.down();
-                        trigger = Some(keys);
+                        trigger = (!keys.manual_only).then_some(keys);
                     }
                     provider.paddle = data["profiles"][id]["paddle"] == true;
                     provider.language = data["profiles"][id]["language"]
@@ -1097,7 +1098,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         serde_json::from_value::<scan::live::Keys>(data["keys"].clone())
                     {
                         held = keys.down();
-                        trigger = Some(keys);
+                        trigger = (!keys.manual_only).then_some(keys);
                     }
                 }
                 #[cfg(any(windows, target_os = "macos"))]

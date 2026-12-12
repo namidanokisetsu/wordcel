@@ -165,10 +165,12 @@ fn reset(settings: &mut Value, id: &str, scope: &str) -> Result<()> {
                 defaults.push("Middle");
             }
             if !defaults.is_empty() {
-                *keys = json!({"hold":defaults.join(","),"pin":"Click","dismiss":"Escape"})
-                    .as_object()
-                    .unwrap()
-                    .clone();
+                *keys = json!({"hold":defaults.join(","),"pin":"Click","dismiss":"Escape",
+                    "manual_only":keys.get("manual_only")==Some(&Value::Bool(true)),
+                    "refresh":keys.get("refresh")==Some(&Value::Bool(true))})
+                .as_object()
+                .unwrap()
+                .clone();
             }
         }
     }
