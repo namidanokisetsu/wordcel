@@ -144,6 +144,11 @@ window.onload = () => {
         element("history-list").querySelector("button").click();
         if (previous !== null) receive({version:1,type:"result",id:previous,source:"en",text:"original",sharedMarkup:true,full:"Old"});
         check(JSON.stringify(sent.at(-1).restored) === JSON.stringify(["あ猫い",1,2]), "restore context");
+        receive({version:1,type:"result",id:inFlight,source:"ja",target:"en",text:"猫",sharedMarkup:true,full:"cat"});
+        translations.configure({enabled:true});
+        window.activateSearch("猫だ", true);
+        receive({version:1,type:"result",id:inFlight,source:"ja",target:"en",text:"猫だ",sharedMarkup:true,full:"cat"});
+        check(sent.at(-1).action === "translate" && sent.at(-1).text === "猫だ", "translate shortcut");
         document.body.textContent = "passed";
     } catch (error) { document.body.textContent = error.stack; }
 };

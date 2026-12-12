@@ -240,7 +240,7 @@ function remember() {
 
 function show(data) {
     if (!pending || data.id !== revision || pinned && pending.preview) return;
-    const {preview, profile, start, nested, restored} = pending;
+    const {preview, profile, start, nested, restored, translate} = pending;
     pending = null;
     if (data.error) { statusText.textContent = data.error; return; }
     if (nested) {
@@ -272,6 +272,7 @@ function show(data) {
     controls();
     if (!nested) fit(preview);
     visits.display(current, preview ? "hover" : "manual", Boolean(restored));
+    if (translate) window.translateCurrent();
     painted(data.id, start);
 }
 
@@ -433,7 +434,7 @@ let scanKeys = {}, draftKeys, recording;
 const keyLabel = code => code.split(",").map(group => group.split("+").map(key =>
     key.replace(/^Key/, "").replace(/(Left|Right)$/, " $1")).join("+")).join(" / ");
 let shortcuts = {}, draftShortcuts = {}, shortcutKey = null;
-const shortcutLabels = {search:"Search", scan:"Toggle Scan", next:"Next profile", previous:"Previous profile"};
+const shortcutLabels = {search:"Search", translate:"Translate", scan:"Toggle Scan", next:"Next profile", previous:"Previous profile"};
 function shortcutSettings(data) {
     element("shortcut-options").hidden = !Object.hasOwn(data,"shortcuts");
     shortcuts = data.shortcuts || {};
@@ -459,7 +460,7 @@ function shortcutRows(active = null) {
     }
 }
 element("shortcut-preset").onclick = () => {
-    draftShortcuts = {search:"Control+Shift+KeyD", scan:"Control+Shift+KeyH", next:"Control+PageDown", previous:"Control+PageUp"};
+    draftShortcuts = {search:"Control+Shift+KeyD", translate:"Control+Shift+KeyT", scan:"Control+Shift+KeyH", next:"Control+PageDown", previous:"Control+PageUp"};
     shortcutRows();
 };
 element("shortcut-save").onclick = () => send("shortcuts",{bindings:draftShortcuts});
@@ -721,12 +722,16 @@ window.hover = (context, offset, profile, vertical = false, source = null) =>
 window.openPanel = id => {
     if (!document.querySelector("dialog[open]")) element(id).click();
 };
-window.activateSearch = text => {
+window.translateCurrent = () => {
+    if (!document.querySelector("dialog[open]") && !element("translate").hidden) element("translate").click();
+};
+window.activateSearch = (text, translate = false) => {
     if (document.querySelector("dialog[open]")) return;
     if (pinned) pin.click();
     if (current?.fromHover) element("open").click();
     query.value = text;
     edited();
+    if (pending && translate) pending.translate = true;
     query.focus();
     query.select();
 };

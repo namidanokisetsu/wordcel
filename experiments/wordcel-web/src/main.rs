@@ -222,9 +222,9 @@ enum Action {
 }
 
 enum Message {
-    Activate(instance::Launch),
+    Activate(instance::Launch, bool),
     #[cfg(any(windows, target_os = "macos"))]
-    Selected(u64, String),
+    Selected(u64, String, bool),
     #[cfg(any(windows, target_os = "macos"))]
     Shortcut(u32),
     #[cfg(any(windows, target_os = "macos"))]
@@ -482,17 +482,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let _ = activation.send_event(Message::Tray("search".into()));
             }
             #[cfg(any(windows, target_os = "macos"))]
-            Event::UserEvent(Message::Selected(id, text)) => {
+            Event::UserEvent(Message::Selected(id, text, translate)) => {
                 if selection.generation == id && !window.is_focused() {
-                    let _ = activation
-                        .send_event(Message::Activate(instance::Launch { text, scan: false }));
+                    let _ = activation.send_event(Message::Activate(
+                        instance::Launch { text, scan: false },
+                        translate,
+                    ));
                 }
             }
             #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(Message::Shortcut(id)) => {
                 if let Some(action) = shortcuts.command(id) {
-                    if action == "search" && !window.is_focused() {
-                        selection.start(activation.clone());
+                    if matches!(action.as_str(), "search" | "translate") && !window.is_focused() {
+                        selection.start(activation.clone(), action == "translate");
+                    } else if action == "translate" {
+                        let _ = view.evaluate_script("window.translateCurrent()");
                     } else if let Some(session) = live.as_ref().filter(|_| action == "scan") {
                         let _ = activation
                             .send_event(Message::Live(session.id, scan::live::Event::End(None)));
@@ -546,7 +550,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             text: String::new(),
                             scan: action == "scan",
                         };
-                        let _ = activation.send_event(Message::Activate(request));
+                        let _ = activation.send_event(Message::Activate(request, false));
                     }
                     "visits" | "profile" => {
                         if let Some(session) = &live {
@@ -565,7 +569,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     _ => {}
                 }
             }
-            Event::UserEvent(Message::Activate(request)) => {
+            Event::UserEvent(Message::Activate(request, translate)) => {
                 #[cfg(any(windows, target_os = "macos"))]
                 {
                     selection.generation += 1;
@@ -575,7 +579,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if !request.scan {
                         let _ = live_proxy
                             .send_event(Message::Live(session.id, scan::live::Event::End(None)));
-                        let _ = live_proxy.send_event(Message::Activate(request));
+                        let _ = live_proxy.send_event(Message::Activate(request, translate));
                     }
                     return;
                 }
@@ -586,7 +590,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     window.set_visible(true);
                     window.set_focus();
                     let _ = view.evaluate_script(&format!(
-                        "window.activateSearch({})",
+                        "window.activateSearch({},{translate})",
                         serde_json::json!(request.text)
                     ));
                 }
@@ -717,7 +721,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let proxy = activation.clone();
                         std::thread::spawn(move || loop {
                             if let Ok(request) = server.next() {
-                                if proxy.send_event(Message::Activate(request)).is_err() {
+                                if proxy.send_event(Message::Activate(request, false)).is_err() {
                                     break;
                                 }
                             }

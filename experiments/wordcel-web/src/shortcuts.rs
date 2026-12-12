@@ -10,7 +10,10 @@ type Map = BTreeMap<u32, (HotKey, String)>;
 fn parse(bindings: &Bindings) -> Result<Map, &'static str> {
     let mut map = Map::new();
     for (name, chord) in bindings {
-        if !matches!(name.as_str(), "search" | "scan" | "next" | "previous") {
+        if !matches!(
+            name.as_str(),
+            "search" | "translate" | "scan" | "next" | "previous"
+        ) {
             return Err("Unknown shortcut.");
         }
         if chord.is_empty() {

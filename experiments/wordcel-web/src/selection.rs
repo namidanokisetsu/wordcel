@@ -13,11 +13,11 @@ pub struct Capture {
 }
 
 impl Capture {
-    pub fn start(&mut self, proxy: EventLoopProxy<Message>) {
+    pub fn start(&mut self, proxy: EventLoopProxy<Message>, translate: bool) {
         self.generation += 1;
         let id = self.generation;
         if self.busy.swap(true, Ordering::SeqCst) {
-            let _ = proxy.send_event(Message::Selected(id, String::new()));
+            let _ = proxy.send_event(Message::Selected(id, String::new(), translate));
             return;
         }
         let (tx, rx) = mpsc::channel();
@@ -34,6 +34,7 @@ impl Capture {
             let _ = proxy.send_event(Message::Selected(
                 id,
                 text.trim().chars().take(2000).collect(),
+                translate,
             ));
         });
     }
