@@ -928,6 +928,9 @@ pub fn serve(
                     let selected = selection?;
                     let mut hit = selected.hit();
                     let result = hit.resolve(&app.search, 25, hit.language == "tr")?;
+                    if generation != 0 && result.entries.is_empty() && result.kanji.is_empty() {
+                        return Ok(json!({"miss":true}));
+                    }
                     let mut data = app.present(
                         1,
                         hit.text,

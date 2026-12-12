@@ -1235,6 +1235,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         return;
                     }
                     shown = 0;
+                    if data["miss"] == true {
+                        scan::live::visible(&window, false);
+                        let _ = view.evaluate_script("visits.reset()");
+                        return;
+                    }
                 }
                 #[cfg(any(windows, target_os = "macos"))]
                 if let Some(preload) = data["preload"].as_bool() {

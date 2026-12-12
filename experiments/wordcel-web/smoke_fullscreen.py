@@ -228,6 +228,9 @@ def main(turkish=False):
             assert saved["crop"] == [x - rect.left - 160, y - rect.top - 90, 320, 180], saved
             visits = (("run",), ("ran",), ("run",))
             assert wait(lambda: recorded(visits)), "Initial hover was not recorded"
+            fixture.setText("xyzzy")
+            fixture.repaint()
+            assert wait(lambda: not visible()) and focused(), "Dictionary miss left a popup visible"
             fixture.setText("ran")
             fixture.repaint()
             assert wait(lambda: recorded((*visits, ("ran",)))), "Stationary hover did not refresh"
