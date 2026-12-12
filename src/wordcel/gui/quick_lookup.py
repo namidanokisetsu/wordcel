@@ -22,16 +22,11 @@ from wordcel.gui.ruby import RubyBrowser
 from wordcel.gui.language_names import LANGUAGE_NAMES, language_name
 from wordcel.gui.lookup_render import (_compact_context, _dictionary_section_key, group_headwords, render_result)
 from wordcel.gui.lookup_worker import LookupWorker
-from wordcel.gui.profile_preferences import audio_autoplay_mode, parts_of_speech_visible
-from wordcel.language.profiles import default_partner
+from wordcel.gui.profile_preferences import audio_autoplay_mode, dictionary_display_titles, lookup_render_options
+from wordcel.language.profiles import default_partner, is_sentence
 from wordcel.config.profiles import (profile_ids, profile_language, profile_name, languages as profile_languages,
                                      dictionary_preferences)
 from wordcel.utils.timing import mark
-
-
-def is_sentence(text):
-    words = re.findall(r"[^\W\d_]+", text, re.UNICODE)
-    return len(words) > 2 or bool(re.search(r"[。！？!?\n]|\.(?:\s|$)", text.strip())) or "、" in text
 
 
 class LocalDictionaryBrowser(RubyBrowser):
@@ -1330,9 +1325,7 @@ class QuickLookupWindow(QDialog):
             bar.setValue(bar.maximum())
 
     def dictionary_display_titles(self, mode):
-        selected = set(self.settings.value(f"profiles/{self.active_profile}/{mode}_dictionaries", [], type=list))
-        mapping = getattr(self, "_dictionary_titles", {})
-        return {mapping.get(identity, identity) for identity in selected}
+        return dictionary_display_titles(self.settings, self.active_profile, getattr(self, "_dictionary_titles", {}), mode)
 
     def collapsed_dictionaries(self):
         return self.dictionary_display_titles("collapsed")
@@ -1425,19 +1418,8 @@ class QuickLookupWindow(QDialog):
             static, self._static_disclosure = self._static_disclosure, False
             preserve_scroll, self._preserve_scroll = self._preserve_scroll, False
             compact = self.compact_preview()
-            prefix = f"profiles/{self.active_profile}/"
-            from wordcel.dictionary.wiktionary_sections import hidden_sections
-            preview_options = dict(
-                hidden_sections=hidden_sections(self.settings, self.active_profile, self._dictionary_titles, self._result.entries),
-                preview_frequency=self.settings.value(prefix + "preview_frequency", True, bool),
-                preview_pitch=self.settings.value(prefix + "preview_pitch", True, bool),
-                preview_definitions=self.settings.value(prefix + "preview_definitions", 3, int),
-                pinned_frequency=self.settings.value(prefix + "pinned_frequency", True, bool),
-                pinned_pitch=self.settings.value(prefix + "pinned_pitch", True, bool),
-                dictionary_labels=self.settings.value(prefix + "dictionary_labels", True, bool),
-                parts_of_speech=parts_of_speech_visible(self.settings, self.active_profile, self._peek and not self.is_pinned),
-                grammar=self.settings.value(prefix + "preview_grammar", False, bool)
-                if self._peek and not self.is_pinned else self.settings.value(prefix + "pinned_grammar", False, bool))
+            render_options = lookup_render_options(self.settings, self.active_profile, self._dictionary_titles,
+                                                   self._result.entries, self._peek and not self.is_pinned)
             separate_headwords = (not self.browser.section_scroll.enabled and
                                   len(self._presentation_groups()) > 1)
             self.browser.section_scroll.set_preview(self._peek and not self.is_pinned)
@@ -1460,12 +1442,9 @@ class QuickLookupWindow(QDialog):
             from wordcel.gui.profile_appearance import DEFAULTS
             identity = (repr(self._result), self.preferred_foreign, tuple(sorted(expanded)),
                         tuple(sorted(self._details_expanded)),
-                        self._peek, self.is_pinned, compact, tuple(preview_options.values()),
+                        self._peek, self.is_pinned, compact, tuple(render_options.values()),
                         tuple(getattr(config, key) for key in DEFAULTS), self.devicePixelRatioF(),
                         self.audio_actions.sizeHint().width(), show_source, source_identity if show_source else None,
-                        self.settings.value(f"profiles/{self.active_profile}/headword_furigana", False, bool),
-                        self.settings.value(f"profiles/{self.active_profile}/definition_furigana", True, bool),
-                        self.settings.value(f"profiles/{self.active_profile}/combine_frequencies", True, bool),
                         tuple(sorted(self._collapsed)), separate_headwords, self._headword_clearance())
             if identity == self._render_identity:
                 if show_source and source_text:
@@ -1481,18 +1460,15 @@ class QuickLookupWindow(QDialog):
                                  if self._result.entries or self._automatic_translation else self._result)
             self._action_heading = None
             self._headword_blocks = []
-            self.browser.setHtml(render_result(dictionary_result, expanded, **preview_options,
+            self.browser.setHtml(render_result(dictionary_result, expanded, **render_options,
                                                overlay_actions=self._action_clearance(),
                                                headword_actions=self._headword_clearance(),
                                                preview=self._peek and not self.is_pinned, compact=compact,
                                                show_source=show_source, source_text=source_text,
                                                details_expanded=self._details_expanded,
-                                               headword_furigana=self.settings.value(f"profiles/{self.active_profile}/headword_furigana", False, bool),
-                                               definition_furigana=self.settings.value(f"profiles/{self.active_profile}/definition_furigana", True, bool),
                                                collapsed=self._collapsed,
                                                groups=self._presentation_groups(),
-                                               separate_headwords=separate_headwords,
-                                               combine_frequencies=self.settings.value(f"profiles/{self.active_profile}/combine_frequencies", True, bool)))
+                                               separate_headwords=separate_headwords))
             action_heading = None
             headword_blocks = []
             reservations = {}

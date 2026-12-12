@@ -43,6 +43,11 @@ def default_partner(code):
     return "ja" if code == "en" else "en"
 
 
+def is_sentence(text):
+    words = re.findall(r"[^\W\d_]+", text, re.UNICODE)
+    return len(words) > 2 or bool(re.search(r"[。！？!?\n]|\.(?:\s|$)", text.strip())) or "、" in text
+
+
 def _letter_or_number(char):
     return char.isalnum()
 
