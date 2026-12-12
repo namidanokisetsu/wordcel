@@ -16,7 +16,6 @@ use popup_window::{HoverAnchor, PopupWindow};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::borrow::Cow;
-use std::io::{self, BufRead, Write};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
@@ -212,8 +211,6 @@ enum Action {
         id: u64,
         elapsed: f64,
         #[serde(default)]
-        layout: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
         probe: Option<Value>,
     },
     Lookup {
@@ -289,33 +286,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     let options = desktop::Options::parse()?;
-    let owner = if options.bridge {
-        None
-    } else {
-        let Some(owner) = instance::acquire(
-            &options.root,
-            &options.query,
-            options.scan,
-            options.background,
-            options.forwardable(),
-        )?
-        else {
-            return Ok(());
-        };
-        Some(owner)
+    let Some(owner) = instance::acquire(
+        &options.root,
+        &options.query,
+        options.scan,
+        options.background,
+        options.forwardable(),
+    )?
+    else {
+        return Ok(());
     };
+    let mut owner = Some(owner);
     let event_loop = EventLoopBuilder::<Message>::with_user_event().build();
     let background = options.background;
     let hover = options.hover || options.scan || background;
     #[cfg(any(windows, target_os = "macos"))]
-    let enable_tray = !options.bridge && options.report.is_none() && !options.exit_on_close;
+    let enable_tray = options.report.is_none() && !options.exit_on_close;
     let window = WindowBuilder::new()
         .with_visible(!options.scan && !background)
-        .with_title(if options.bridge {
-            "Wordcel · Search"
-        } else {
-            "Wordcel Rust Dev · Search"
-        })
+        .with_title("Wordcel Rust Dev · Search")
         .with_focused(!hover)
         .with_inner_size(LogicalSize::new(480, 360))
         .build(&event_loop)?;
@@ -323,7 +312,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let actions = event_loop.create_proxy();
     let mut context = WebContext::new(Some(options.web_data()));
     let (sender, inbox) = std::sync::mpsc::channel();
-    let bridge = options.bridge;
     let writable = options.writable;
     let commands = sender.clone();
     let worker = sender.clone();
@@ -349,7 +337,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Action::Pin { pinned } => {
                     let _ = actions.send_event(Message::Pin(pinned));
                 }
-                Action::AudioPick if !bridge => {
+                Action::AudioPick => {
                     let _ = actions.send_event(Message::PickAudio);
                 }
                 Action::Import if writable => {
@@ -359,55 +347,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let _ = actions.send_event(Message::PickArchives(Some(id)));
                 }
                 #[cfg(any(windows, target_os = "macos"))]
-                Action::Shortcuts { bindings } if !bridge => {
+                Action::Shortcuts { bindings } => {
                     let _ = actions.send_event(Message::Bind(bindings));
                 }
                 #[cfg(any(windows, target_os = "macos"))]
                 Action::Close if enable_tray => {
                     let _ = actions.send_event(Message::Tray("hide".into()));
                 }
-                Action::Close if bridge => {
-                    let _ = actions.send_event(Message::Close);
-                }
-                _ if !bridge => {
-                    let _ = sender.send(action);
-                }
                 _ => {
-                    if writeln!(
-                        io::stdout().lock(),
-                        "{}",
-                        serde_json::to_string(&action).unwrap()
-                    )
-                    .is_err()
-                    {
-                        let _ = actions.send_event(Message::Close);
-                    }
+                    let _ = sender.send(action);
                 }
             }
         })
         .with_url(HOME)
         .build(&window)?;
     std::thread::spawn(move || {
-        if !bridge {
-            if let Err(e) = desktop::serve(options, inbox, worker, input.clone()) {
-                eprintln!("Wordcel startup: {e}");
-                let _ = input.send_event(Message::Close);
-            }
-            return;
+        if let Err(e) = desktop::serve(options, inbox, worker, input.clone()) {
+            eprintln!("Wordcel startup: {e}");
+            let _ = input.send_event(Message::Close);
         }
-        for line in io::stdin().lock().lines().map_while(Result::ok) {
-            match serde_json::from_str::<Value>(&line) {
-                Ok(data) if data["version"] == 1 => {
-                    if input.send_event(Message::Result(data)).is_err() {
-                        return;
-                    }
-                }
-                _ => break,
-            }
-        }
-        let _ = input.send_event(Message::Close);
     });
-    let mut owner = owner;
     let activation = event_loop.create_proxy();
     #[cfg(any(windows, target_os = "macos"))]
     let mut tray: Option<tray::Tray> = None;
@@ -763,7 +722,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
-            } if !bridge => {
+            } => {
                 #[cfg(any(windows, target_os = "macos"))]
                 if tray.is_some() {
                     let _ = activation.send_event(Message::Tray("hide".into()));
@@ -771,11 +730,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 let _ = commands.send(Action::Close);
             }
-            Event::UserEvent(Message::Close)
-            | Event::WindowEvent {
-                event: WindowEvent::CloseRequested,
-                ..
-            } => *control = ControlFlow::Exit,
+            Event::UserEvent(Message::Close) => *control = ControlFlow::Exit,
             Event::UserEvent(Message::Pin(pinned)) => {
                 #[cfg(any(windows, target_os = "macos"))]
                 if let Some(session) = &live {
@@ -847,7 +802,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         .to_string();
                 }
                 #[cfg(any(windows, target_os = "macos"))]
-                let data = if !bridge && data.get("shortcuts").is_some() {
+                let data = if data.get("shortcuts").is_some() {
                     let mut data = data;
                     if data["type"] == "init" {
                         area.saved = serde_json::from_value(data["hoverRegion"].take()).ok();

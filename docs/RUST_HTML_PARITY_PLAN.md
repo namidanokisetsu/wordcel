@@ -14,34 +14,13 @@ For Turkish morphology, run `python experiments/wordcel-web/compile_turkish.py b
 
 Open work includes remaining language and morphology paths, import and storage jobs, full dictionary rendering, desktop input, OCR, profiles, integrations, installation lifecycle and physical platform checks. The functional matrix below tracks the required workflows.
 
-## Run the comparison host
+## Compare the standalone app
 
-From a source checkout with the desktop Python environment active and Rust installed:
-
-```sh
-cargo build --locked --release --manifest-path experiments/wordcel-web/Cargo.toml
-python experiments/wordcel-web/run.py --query kitap
-python experiments/wordcel-web/run.py --installed
-python experiments/wordcel-web/run.py --profile ja --hover --vertical --query 前日本へ --offset 1
-```
-
-The default launcher imports disposable sample dictionaries. `--installed` reads desktop profiles and dictionaries. Both modes save layouts in the trial's own settings. The hover command replays recognized text at a character offset. Windows uses WebView2 and macOS uses WKWebView.
-
-The trial requires the desktop Python environment and both Cargo binaries. Its Python Search worker starts `wordcel-lookup` for enabled English and Turkish packs and closes it on inventory refresh or exit. Lookup uses local packs and previously installed analysis resources.
-
-| Lookup or data path | Current implementation |
-| --- | --- |
-| English and Turkish headwords, readings and imported form chains | Rust reads the exact indexes and resolves redirects across selected packs. |
-| English glosses in Turkish definitions | Rust handles exact-gloss queries. Python handles broader gloss searches. |
-| Turkish accent recovery | Rust reads the folded form and term indexes. Python supplies the same normalized keys used at import and merges the spelling and form results. |
-| Suggestions and Turkish offline morphology | Python generates typo candidates and runs the installed analyzer. |
-| Japanese | Rust reads kana alternatives and imported form chains. Python still supplies the kana keys, deconjugation, frequency ranking, pitch and kanji. |
-| Arabic and remaining languages | Python handles indexed reads, spelling variants, prefix lookup and optional analysis. |
-| Shared Search and data | Python selects packs and direction, normalizes keys, merges results, attaches frequency, pitch and kanji data, and renders the entry. Imports, indexing and pack updates also use Python. |
+Build both binaries with `cargo build --locked --release --manifest-path experiments/wordcel-web/Cargo.toml`. Use `--profile ja --hover --vertical --query 前日本へ --offset 1` with Japanese packs to replay recognized text in WebView2 or WKWebView.
 
 Look up a word, open **Layout**, then **Duplicate**. Choose a dictionary under **Style for** to change grammar labels, examples or CSS. **Template and styles** accepts layout elements around the `headword` and `dictionaries` slots. Use `:scope` to style the selected dictionary container. **Preview** uses the current entry. **Apply** saves the preset for the selected profile.
 
-Run `python experiments/wordcel-web/smoke_native.py` to exercise the local native view. For the Windows visual and timing comparison, install the test dependencies `psutil` and `websocket-client`, create a clean reference worktree, then run:
+For the Windows visual and timing comparison, install the test dependencies `psutil` and `websocket-client`, create a clean reference worktree, then run:
 
 ```sh
 git worktree add --detach build/parity-reference d3a356e57b88cfae3e7de9c0c7cbac5bbcf4cb43
@@ -53,7 +32,7 @@ The placement check uses [Rust Anything](https://github.com/erkamyaman/rust-anyt
 
 ## Remaining implementation order
 
-Work in `experiments/wordcel-web`. Run the pinned checkout through `parity/library_oracle.py` on identical inputs. Use `test_standalone_library.py` for direct engine comparisons and `smoke_standalone.py` for the packaged app. The older bridge tests still exercise Python code. Compare the [language table](LANGUAGES.md), [user guide](USER_GUIDE.md) and [development contracts](DEVELOPMENT.md) when closing a workflow.
+Work in `experiments/wordcel-web`. Run the pinned checkout through `parity/library_oracle.py` on identical inputs. Use `test_standalone_library.py` for direct engine comparisons and `smoke_standalone.py` for the packaged app. Compare the [language table](LANGUAGES.md), [user guide](USER_GUIDE.md) and [development contracts](DEVELOPMENT.md) when closing a workflow.
 
 1. Finish dictionary management in the standalone app. Test forced interruption during media publication and after the removal commit, legacy pack repair, large archives and media formats. Keep external `--library` paths read-only. Exercise the native picker, renamed replacements, cancellation, order, enabled state and removal on each platform.
 2. Finish optional offline analyzers, Arabic context ranking and pointed spelling recovery. Keep Japanese lexical-group ranking after all sources are merged. Exercise Turkish graph builds with and without cached family counts.

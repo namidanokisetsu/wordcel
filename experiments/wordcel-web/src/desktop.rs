@@ -33,7 +33,6 @@ pub struct Options {
     pub profile: Option<String>,
     pub query: String,
     pub report: Option<PathBuf>,
-    pub bridge: bool,
     pub hover: bool,
     pub offset: usize,
     pub vertical: bool,
@@ -51,7 +50,6 @@ impl Options {
         let mut profile = None;
         let mut report = None;
         let mut query = String::new();
-        let mut bridge = false;
         let mut hover = false;
         let mut scan = false;
         let mut background = false;
@@ -62,10 +60,6 @@ impl Options {
         while let Some(flag) = args.next() {
             let mut value = || args.next().ok_or("Missing option value");
             match flag.to_str() {
-                Some("--bridge") => {
-                    bridge = true;
-                    root = value()?.into()
-                }
                 Some("--data-dir") => root = value()?.into(),
                 Some("--import") => archives.push(PathBuf::from(value()?)),
                 Some("--library") => library = Some(PathBuf::from(value()?)),
@@ -96,14 +90,11 @@ impl Options {
                 _ => return Err(format!("Unknown option {}", flag.to_string_lossy()).into()),
             }
         }
-        if scan
-            && (bridge || hover || !archives.is_empty() || !query.is_empty() || report.is_some())
-        {
+        if scan && (hover || !archives.is_empty() || !query.is_empty() || report.is_some()) {
             return Err("Use --scan with a profile or library.".into());
         }
         if background
-            && (bridge
-                || exit_on_close
+            && (exit_on_close
                 || hover
                 || scan
                 || !archives.is_empty()
@@ -112,13 +103,13 @@ impl Options {
         {
             return Err("Use --background on its own.".into());
         }
-        let writable = !bridge && library.is_none();
+        let writable = library.is_none();
         if !writable && !archives.is_empty() {
             return Err("Cannot import into an external library.".into());
         }
         let library = library.unwrap_or_else(|| root.join("dictionaries"));
         #[cfg(any(windows, target_os = "macos"))]
-        if replay.is_some() && (bridge || !archives.is_empty() || !query.is_empty()) {
+        if replay.is_some() && (!archives.is_empty() || !query.is_empty()) {
             return Err("Use OCR image replay on its own.".into());
         }
         Ok(Self {
@@ -134,7 +125,6 @@ impl Options {
             profile,
             query,
             report,
-            bridge,
             hover,
             offset,
             vertical,
@@ -145,11 +135,7 @@ impl Options {
         self.writable && self.archives.is_empty() && self.report.is_none() && !self.hover
     }
     pub fn web_data(&self) -> PathBuf {
-        if self.bridge {
-            self.root.clone()
-        } else {
-            self.root.join("webview")
-        }
+        self.root.join("webview")
     }
 }
 

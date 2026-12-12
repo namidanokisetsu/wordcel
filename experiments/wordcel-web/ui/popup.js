@@ -43,7 +43,7 @@ function painted(id, start) {
         for (const image of current.article.querySelectorAll("img")) ready.push(image.decode().catch(() => {}));
     }
     requestAnimationFrame(() => Promise.all(ready).then(() => requestAnimationFrame(() => {
-        const page = probe && id && current ? {text: current.article.innerText, playback,
+        const page = probe && id && current ? {text: current.article.innerText, playback, layout,
             pitch: [...current.article.querySelectorAll(".mora")].map(m => [m.textContent, m.className]),
             ruby: [...current.article.querySelectorAll("h2 rt")].map(rt => rt.textContent),
             kanji: [...current.article.querySelectorAll("button.kanji")].map(b => b.textContent),
@@ -51,7 +51,7 @@ function painted(id, start) {
             senses: [...current.article.querySelectorAll("li")].map(li => getComputedStyle(li).direction),
             images: [...current.article.querySelectorAll("img")].map(i => [i.alt, i.naturalWidth, i.naturalHeight]), span: current.data.span,
             ids: current.data.entries.map(entry => entry.id), language: current.profile, query: query.value} : undefined;
-        send("painted", {id, elapsed: performance.now() - start, layout, probe:page || undefined});
+        send("painted", {id, elapsed: performance.now() - start, probe:page});
     })));
 }
 

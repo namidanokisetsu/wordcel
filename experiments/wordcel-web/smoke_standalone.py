@@ -65,6 +65,9 @@ def smoke(app):
             import_yomitan(target, directory)
 
         create_library(packs, prepare)
+        preset = dict(html='<div><slot name="dictionaries"></slot></div><slot name="headword"></slot>', css="")
+        layouts = {"tr": dict(selected="Reading", presets={"Reading": preset})}
+        (root / "settings.json").write_text(json.dumps(dict(layouts=layouts)))
         report = root / "paint.json"
         cases = [
                 ("tr", "kitaplar", ["kitap", "plural", "TDK", "book", "Masada bir kitap var."]),
@@ -123,6 +126,8 @@ def smoke(app):
                 assert not history.exists(), "Unexpected history recording"
             page = json.loads(report.read_bytes())
             assert "error" not in page, page
+            if text == "kitaplar":
+                assert page["layout"] == "Reading" and page["text"].startswith("TDK"), page
             if text == "nihon":
                 clip = page["playback"]
                 assert clip.get("ended") and clip["source"] == "Voice" and abs(clip["duration"] - .1) < .001, clip
