@@ -88,7 +88,8 @@ class _GlossConverter(StructuredContentConverter):
             return separator + heading
         description = " · ".join(dict.fromkeys(descriptions))
         label = " · ".join(dict.fromkeys(labels))
-        return separator + heading + (f'<div class="metadata"><a href="{TAG_PREFIX}{quote(description, safe="")}" '
+        classes = "metadata grammar-label" if self.web else "metadata"
+        return separator + heading + (f'<div class="{classes}"><a href="{TAG_PREFIX}{quote(description, safe="")}" '
                 f'style="color:{self.colors["muted"]};text-decoration:none">'
                 f'<small>[{escape(label)}]</small></a></div>')
 
@@ -214,9 +215,10 @@ class _GlossConverter(StructuredContentConverter):
         if body and section:
             body = f'<div style="color:{muted}">{body}</div>'
         if inline:
-            return body
+            return f'<div class="example">{body}</div>' if self.web and section == "examples" else body
         if self.web:
-            return f'<details><summary><small>{label}</small></summary>{body}</details>'
+            kind = ' class="grammar"' if section == "grammar" else ' class="example"' if section == "examples" else ""
+            return f'<details{kind}><summary><small>{label}</small></summary>{body}</details>'
         return (f'<div><a name="details-{key}"></a><a href="details:{key}" '
                 f'title="{"Collapse" if opened else "Expand"}" style="color:{muted}"><small>'
                 f'{disclosure_html(opened, muted, round(config.font_size_definitions * .6))} '
@@ -491,7 +493,13 @@ class _GlossConverter(StructuredContentConverter):
             node["style"] = safe_style
             # No source-controlled attributes reach the converter.
             node["data"] = {}
-            return super()._node_to_html(node)
+            body = super()._node_to_html(node)
+            if self.web:
+                if turkdict_example or "example" in semantic_kind:
+                    return f'<span class="example">{body}</span>' if tag == "span" else f'<div class="example">{body}</div>'
+                if semantic_kind == "grammar":
+                    return f'<div class="grammar">{body}</div>'
+            return body
         return super()._node_to_html(node)
 
     @staticmethod

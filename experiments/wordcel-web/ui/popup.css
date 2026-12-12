@@ -2,26 +2,32 @@
 @font-face { font-family: Wordcel; src: url(/italic.ttf); font-weight: 100 900; font-style: italic }
 @font-face { font-family: Japanese; src: url(/japanese.ttf); font-weight: 100 900 }
 @font-face { font-family: Arabic; src: url(/arabic.ttf); font-weight: 400 700 }
-:root { color-scheme: dark; --muted: #b3b3b3; --border: #404040 }
+:root { color-scheme: dark; --muted: #b3b3b3; --border: #404040;
+  --control: color-mix(in srgb, var(--background, black) 93%, var(--foreground, white));
+  --hover: color-mix(in srgb, var(--background, black) 85%, var(--foreground, white)) }
 * { box-sizing: border-box }
 body { margin: 0; height: 100vh; display: flex; flex-direction: column; padding: 4px 6px;
   border: 1px solid var(--border);
-  background: black; color: white; font: 15px Wordcel, Japanese, Arabic, sans-serif }
+  background: var(--background, black); color: var(--foreground, white);
+  font: var(--body-size, 15px) var(--font, Wordcel), Wordcel, Japanese, Arabic, sans-serif }
 form { display: flex; gap: .3em; align-items: baseline; flex-wrap: wrap }
-input, button, select { font: inherit; color: inherit; background: #101010; border: 0; padding: .2em .35em }
+input, button, select { font: inherit; color: inherit; background: var(--control); border: 0; padding: .2em .35em }
 input { flex: 1 1 6em; min-width: 3em; border-bottom: 1px solid var(--border) }
 button, select, summary { cursor: pointer }
 button:disabled { color: var(--muted); cursor: default }
-button:hover:enabled, button[aria-pressed=true], summary:hover { background: #242424 }
+button:hover:enabled, button[aria-pressed=true], summary:hover { background: var(--hover) }
 :focus-visible { outline: 1px solid currentColor; outline-offset: -1px }
 main { flex: 1; min-height: 0; margin-top: 4px }
 article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-width: thin }
 .from-hover form { order: 2; justify-content: flex-end }
 .from-hover main { margin: 0 }
-.from-hover input, .from-hover select { display: none }
-article:lang(ja) { font-family: Japanese, Wordcel, sans-serif }
-article:lang(ar) { font-family: Wordcel, Arabic, sans-serif }
-h2 { font-size: 20px; font-weight: normal; margin: 0 }
+.from-hover form input, .from-hover form select, .from-hover #layouts { display: none }
+.compact form { position: absolute; inset-block-start: 4px; inset-inline-end: 6px; z-index: 1 }
+.compact #dismiss, .compact #open { display: none }
+.compact h2 { margin-inline-end: var(--compact-actions) }
+article:lang(ja) { font-family: var(--font, Japanese), Japanese, Wordcel, sans-serif }
+article:lang(ar) { font-family: var(--font, Wordcel), Arabic, Wordcel, sans-serif }
+h2 { color: var(--headword, inherit); font-size: var(--heading-size, 20px); font-weight: normal; margin: 0 }
 p, ol, ul { margin: 2px 0 }
 ol, ul { padding-inline-start: 1.6em }
 li::marker, summary, .source, .metadata, .part-of-speech { color: var(--muted) }
@@ -30,3 +36,11 @@ li { margin-block: 1px }
 summary { width: fit-content }
 rt { font-size: 50% }
 #status:empty { display: none }
+#pages { contain: paint }
+#pages img, #sample img { max-width: 100%; height: auto }
+dialog { color: inherit; background: var(--control); border: 1px solid var(--border); padding: 1em;
+  width: min(32rem, 95vw); max-height: 95vh; overflow: auto }
+dialog label:not([hidden]) { display: block; margin-block: .4em }
+dialog textarea { display: block; width: 100%; min-height: 4em; resize: vertical; font: .9em monospace }
+dialog::backdrop { background: rgb(0 0 0 / 55%) }
+.buttons { display: flex; flex-wrap: wrap; gap: .3em }

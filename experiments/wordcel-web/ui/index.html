@@ -1,13 +1,28 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Wordcel</title><link rel="stylesheet" href="/popup.css"><script defer src="/popup.js"></script></head>
+<title>Wordcel</title><link rel="stylesheet" href="/popup.css"><script defer src="/layouts.js"></script><script defer src="/popup.js"></script></head>
 <body>
 <form id="search"><button id="back" type="button" aria-label="Back" title="Back" hidden>←</button>
 <input id="query" aria-label="Search" placeholder="Search" autocomplete="off" disabled>
 <select id="language" aria-label="Language"></select>
 <button id="open" type="button" hidden>Search</button>
 <button id="pin" type="button" aria-pressed="false" disabled>Pin</button>
+<button id="layouts" type="button" title="Popup layouts">Layout</button>
 <button id="dismiss" type="button" aria-label="Close" title="Close">×</button></form>
 <main id="pages" aria-label="Definitions"></main>
 <p id="status" role="status"></p>
+<dialog id="editor" aria-label="Popup layouts">
+<label>Layout <select id="preset"></select></label><button id="duplicate">Duplicate</button>
+<label id="name-row" hidden>Name <input id="preset-name"></label>
+<label>Style for <select id="style-source"></select></label>
+<label>Grammar labels <select id="labels-rule"></select></label>
+<label>Examples <select id="examples-rule"></select></label>
+<details><summary>Template and styles</summary>
+<label>HTML <textarea id="html-code" spellcheck="false"></textarea></label>
+<label>CSS <textarea id="css-code" spellcheck="false"></textarea></label></details>
+<div id="sample"></div>
+<p id="layout-error" role="status"></p>
+<div class="buttons"><button id="preview-layout">Preview</button><button id="reset-layout">Reset</button>
+<button id="apply-layout">Apply</button><button id="cancel-layout">Cancel</button></div>
+</dialog>
 </body></html>

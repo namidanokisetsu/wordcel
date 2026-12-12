@@ -204,6 +204,8 @@ def render_result(result, expanded=(), preview=False, overlay_actions=False, sho
                 dictionaries.setdefault(entry.source, []).append(entry)
         if group_index and separate_headwords:
             parts.append("<hr>")
+        if web:
+            parts.append('<section class="word-group" data-group><header class="headword" data-slot="headword">')
         first_source = next(source for source in sources if source in dictionaries)
         section = f'<a name="scroll-section-{group_index}-{sources.index(first_source)}"></a>'
         parts.append(section)
@@ -259,9 +261,13 @@ def render_result(result, expanded=(), preview=False, overlay_actions=False, sho
             parts.append(f'<p class="metadata" dir="ltr">{arabic_metadata}</p>')
         parts.append(_metadata(group_entries, show_frequencies=False, show_inflections=show_inflections,
                                inflection_key=f"inflections:{group_index}", details_expanded=details_expanded))
+        if web:
+            parts.append('</header><div class="dictionaries" data-slot="dictionaries">')
         for source in sources:
             if source not in dictionaries:
                 continue
+            if web:
+                parts.append(f'<section class="dictionary" data-dictionary="{escape(source, quote=True)}">')
             index, entries = sources.index(source), dictionaries[source]
             section_key = _dictionary_section_key(*min(variants), source)
             full = not maximum or (source in expanded or section_key in expanded) and not preview
@@ -288,7 +294,7 @@ def render_result(result, expanded=(), preview=False, overlay_actions=False, sho
                                         inline_unnamed_details=inline_unnamed_details, web=web,
                                         definitions=tuple(definition for definitions in normalized for definition in definitions))
             definitions, sections = [], []
-            visible_entries = () if hidden else zip(entry_tags, normalized)
+            visible_entries = () if hidden and not web else zip(entry_tags, normalized)
             for tags, entry_definitions in visible_entries:
                 more = more or bool(maximum and len(entry_definitions) > maximum)
                 definitions.extend(converter.glosses(entry_definitions))
@@ -310,7 +316,8 @@ def render_result(result, expanded=(), preview=False, overlay_actions=False, sho
                 if dictionary_labels:
                     label = converter.first_source or _source_name(source)
                     if web:
-                        parts.append(f'{section}<details open><summary class="source"><small>{escape(label)}</small></summary>')
+                        opened = "" if hidden else " open"
+                        parts.append(f'{section}<details{opened}><summary class="source"><small>{escape(label)}</small></summary>')
                     else:
                         parts.append(f'<p class="source">{section}<a href="collapse:{group_index}:{index}" '
                                      f'title="{"Expand" if hidden else "Collapse"}" style="color:{muted}">'
@@ -337,6 +344,10 @@ def render_result(result, expanded=(), preview=False, overlay_actions=False, sho
                 parts.append(f'<p class="metadata"><a href="expand:{group_index}:{index}" style="text-decoration:underline">More</a></p>')
             if web and not compact and dictionary_labels:
                 parts.append("</details>")
+            if web:
+                parts.append("</section>")
+        if web:
+            parts.append("</div></section>")
     if result.analyses and not result.entries:
         from wordcel.language.turkish_analyzer import grammar_labels
         lemmas = OrderedDict()
