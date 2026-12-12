@@ -243,6 +243,29 @@ impl Search {
                     japanese::search(&self.library, &self.rules, text, max_length, false, true)?;
             } else {
                 entries = self.library.lookup(text, source, None, Some(60), true)?;
+                if entries.is_empty() && source == "ar" {
+                    entries = self.library.arabic_recovery(text)?;
+                }
+                if entries.is_empty() && source == "fa" {
+                    let unified = text.replace('ك', "ک").replace('ي', "ی");
+                    let variants = IndexSet::from([
+                        unified.clone(),
+                        text.replace('\u{200c}', ""),
+                        unified.replace('\u{200c}', ""),
+                    ]);
+                    for candidate in variants {
+                        if candidate == text {
+                            continue;
+                        }
+                        let matches =
+                            self.library
+                                .lookup(&candidate, "fa", None, Some(60), false)?;
+                        if !matches.is_empty() {
+                            entries = matches.into_iter().map(Entry::recovered).collect();
+                            break;
+                        }
+                    }
+                }
                 if entries.is_empty() && unspaced(source) {
                     let mut previous = 0;
                     let spans = word_spans(text, source);

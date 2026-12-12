@@ -74,6 +74,18 @@ pub struct Entry {
     pub lookup_length: usize,
 }
 
+impl Entry {
+    pub(crate) fn recovered(mut self) -> Self {
+        self.route = if self.route == "form" {
+            "form spelling"
+        } else {
+            "spelling"
+        }
+        .into();
+        self
+    }
+}
+
 impl Library {
     pub fn reverse(
         &self,
@@ -248,6 +260,42 @@ impl Library {
                     read_entries(&self.databases, &packs, FOLDED, &[&folded(&k), &row_limit])?;
                 append(rows, route, &found.labels(&k))?;
             }
+        }
+        if entries.is_empty() && language == "ru" && tolerant {
+            let mut recovered = IndexMap::new();
+            let text: Vec<_> = term.chars().collect();
+            let positions: Vec<_> = text
+                .iter()
+                .enumerate()
+                .filter_map(|(i, c)| matches!(c, 'е' | 'ё').then_some(i))
+                .collect();
+            if positions.len() <= 6 {
+                for mask in 1..(1 << positions.len()) {
+                    let mut variant = text.clone();
+                    for (bit, &i) in positions.iter().enumerate() {
+                        if mask & (1 << bit) != 0 {
+                            variant[i] = if text[i] == 'е' { 'ё' } else { 'е' };
+                        }
+                    }
+                    for entry in self.lookup(
+                        &variant.into_iter().collect::<String>(),
+                        language,
+                        target,
+                        limit,
+                        false,
+                    )? {
+                        let key = entry.id.clone();
+                        recovered.entry(key).or_insert_with(|| entry.recovered());
+                    }
+                    if limit.is_some_and(|n| recovered.len() >= n) {
+                        break;
+                    }
+                }
+            }
+            return Ok(recovered
+                .into_values()
+                .take(limit.unwrap_or(usize::MAX))
+                .collect());
         }
         let mut result: Vec<_> = entries
             .into_values()

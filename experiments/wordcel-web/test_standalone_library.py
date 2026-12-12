@@ -42,6 +42,27 @@ class StandaloneLibraryTests(unittest.TestCase):
                 with self.subTest(request=request):
                     self.assertEqual(expected, actual)
 
+    def test_spelling_recovery(self):
+        packs = [
+            ("Russian", "ru", "en", [term("всё", ["everything"]), term("все", ["everyone"]),
+                term("берёза", ["birch"]), term("пойти", ["go"]), term("пошёл", [["пойти", ["past"]]])]),
+            ("Persian", "fa", "en", [term("کتاب", ["book"]), term("میکنم", ["do"])]),
+            ("Arabic", "ar", "en", [term("كتب", ["write"], "كَتَبَ", "v"),
+                term("يكتب", [["كتب", ["imperfective"]]], "", "v"), term("يد", ["hand"], "", "n")])]
+        with TemporaryDirectory() as temp:
+            directory = Path(temp)
+            with patch("fixtures.PACKS", packs):
+                create_library(directory)
+            requests = [dict(kind="search", foreign=lang, partner="en", text=t, source=lang, exact_only=exact,
+                             romaji=False, max_length=25, morphology=False)
+                        for lang, words in [("ru", ["все", "всё", "береза", "пошел", "еееееее"]),
+                                            ("ar", ["سَيَكتب", "وسيكتب", "فسيكتب", "سيد"]),
+                                            ("fa", ["كتاب", "مي\u200cكنم", "می\u200cکنم"])]
+                        for t in words for exact in (False, True)]
+            for request, expected, actual in compare(directory, requests):
+                with self.subTest(request=request):
+                    self.assertEqual(expected, actual)
+
     def test_arabic_form_paths(self):
         lexicon = [term("كتب", ["books"], "كُتُب", "n"), term("كتب", ["wrote"], "كَتَبَ", "v"),
                    term("كِتَاب", ["book"], "", "n"), term("أمل", ["hope"]), term("امل", ["other"])]

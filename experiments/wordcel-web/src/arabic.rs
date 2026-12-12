@@ -83,6 +83,41 @@ fn rules(raw: &str, labels: &[String]) -> Rules {
 }
 
 impl Library {
+    pub(crate) fn arabic_recovery(&self, text: &str) -> Result<Vec<Entry>> {
+        let plain = text.replace('ـ', "");
+        let stripped: String = plain
+            .chars()
+            .filter(|c| !matches!(c, '\u{64b}'..='\u{652}'))
+            .collect();
+        for candidate in indexmap::IndexSet::from([&plain, &stripped]) {
+            if candidate == text {
+                continue;
+            }
+            let entries: Vec<_> = self
+                .lookup(candidate, "ar", None, Some(60), false)?
+                .into_iter()
+                .filter(|e| e.route.starts_with("form") || compatible(text, &e.reading))
+                .map(Entry::recovered)
+                .collect();
+            if !entries.is_empty() {
+                return Ok(entries);
+            }
+        }
+        let surface = stripped.strip_prefix(['و', 'ف']).unwrap_or(&stripped);
+        if let Some(verb) = surface.strip_prefix('س').filter(|v| {
+            v.starts_with(['أ', 'ن', 'ي', 'ت']) && v.chars().nth(1).is_some() && !v.contains('\n')
+        }) {
+            let mut entries = self.lookup(verb, "ar", None, Some(60), false)?;
+            entries.retain(|e| e.route.starts_with("form") && e.rules.iter().any(|r| r == "v"));
+            for e in &mut entries {
+                e.route = "form".into();
+                e.inflection.insert(0, "future".into());
+            }
+            return Ok(entries);
+        }
+        Ok(vec![])
+    }
+
     fn arabic_entries(
         &self,
         packs: &[usize],
