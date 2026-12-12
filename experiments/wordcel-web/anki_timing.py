@@ -51,13 +51,13 @@ def exercise(executable, delay):
         settings = dict(enabled=True, deck="Test", model="Basic", fields=dict(Front="expression", Back="glossary"),
                         endpoint=f"http://127.0.0.1:{server.server_port}/", key="fixture")
         (root / "settings.json").write_text(json.dumps({"profiles":{"tr":{"anki":settings}}}))
-        env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=0")
+        env = dict(os.environ, WORDCEL_TIMING='1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=0")
         cmd = [executable, "--data-dir", root, "--library", library, "--profile", "tr", "--exit-on-close"]
         timings = []
         with child(cmd, env, root / "log") as proc:
+            until(lambda: "id=0 web_paint" in (root / "log").read_text(encoding="utf-8", errors="replace"), proc)
             page = Page(root, proc)
             try:
-                until(lambda: page.js("document.readyState === 'complete' && document.activeElement.id === 'query'"), proc)
                 for i in range(21):
                     word = ("kitap","run")[i % 2]
                     page.search(word, submit_only=True)
