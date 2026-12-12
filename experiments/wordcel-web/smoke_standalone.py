@@ -85,8 +85,16 @@ def smoke(app):
                 span = [hit["start"], hit["end"]]
             else:
                 span = [0, expected["matched_length"]]
-            command = ["open", "-n", "-W", app, "--args"] if app.suffix == ".app" else [app]
-            subprocess.run([*command, *args, *imports], check=True, timeout=45, stdin=subprocess.DEVNULL)
+            env = {k: v for k, v in os.environ.items()
+                   if not k.upper().startswith(("PYTHON", "VIRTUAL_ENV", "WORDCEL_", "CONDA_"))}
+            env["PATH"] = str(root / "empty-path")
+            command = [app]
+            if app.suffix == ".app":
+                # Exercise Launch Services and direct launches with no interpreter on PATH.
+                command = (["/usr/bin/open", "-n", "-W", app, "--args"] if imports
+                           else [app / "Contents/MacOS/wordcel"])
+            subprocess.run([*command, *args, *imports], cwd=root, env=env, check=True, timeout=45,
+                           stdin=subprocess.DEVNULL)
             imports.clear()
             history = root / "history.sqlite3"
             if text == "race" or image:

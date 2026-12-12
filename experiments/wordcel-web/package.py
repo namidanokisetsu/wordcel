@@ -1,6 +1,7 @@
 """Build a side-by-side developer package and launch Search from the packaged copy."""
 import argparse
 from pathlib import Path
+import os
 import platform
 import plistlib
 from shutil import copy2, copytree
@@ -14,6 +15,20 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 NAME = "Wordcel Rust Dev"
 VERSION = "0.1.0"
+
+
+def check_linkage(binary):
+    if platform.system() == "Windows":
+        installer = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
+        paths = subprocess.check_output([installer, "-latest", "-products", "*", "-find",
+                                         r"VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe"], text=True).splitlines()
+        output = subprocess.check_output([paths[0], "/dependents", binary])
+    else:
+        output = subprocess.check_output(["otool", "-L", binary])
+    if any(b"python" in line.lower() or b"qt6" in line.lower() for line in output.splitlines()
+           if line.startswith((b" ", b"\t"))):
+        raise RuntimeError("Unexpected Python or Qt dependency in standalone package")
+    print("No Python or Qt libraries in native dependencies", flush=True)
 
 
 def macos(output, stage, revision):
@@ -41,6 +56,7 @@ def macos(output, stage, revision):
     try:
         packaged = mount / app.name
         subprocess.run(["codesign", "--verify", "--strict", packaged], check=True)
+        check_linkage(packaged / "Contents/MacOS/wordcel")
         smoke(packaged)
     finally:
         subprocess.run(["hdiutil", "detach", mount], check=True)
@@ -53,6 +69,7 @@ def main(output):
     if platform.system() == "Windows":
         path = output / f"wordcel-rust-dev-{revision}-windows-x64.exe"
         copy2(HERE / "target/release/wordcel-web.exe", path)
+        check_linkage(path)
         smoke(path)
     elif platform.system() == "Darwin":
         with TemporaryDirectory() as temp:
