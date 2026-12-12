@@ -122,7 +122,7 @@ h2 { color: var(--headword, inherit); font-size: var(--heading-size, 20px); font
 p, ol, ul { margin: 2px 0 }
 ol, ul { padding-inline-start: 0 }
 .entry-senses + .entry-senses { border-block-start:1px solid var(--border); margin-block-start:2px; padding-block-start:2px }
-.entry-senses:has(> .extra-meaning:only-child, > ol > .extra-meaning:first-child) { display:none }
+.preview .entry-senses:has(> .extra-meaning, > ol > .extra-meaning:first-child) { display:none }
 li::marker, summary, .source, .metadata, .part-of-speech { color: var(--muted) }
 /* Each sense can have a different writing direction from its list. */
 li { margin-block: 1px; list-style-position: inside }

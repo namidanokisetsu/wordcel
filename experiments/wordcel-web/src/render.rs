@@ -1,6 +1,7 @@
 pub mod anki;
 mod metadata;
 mod pitch;
+mod tags;
 use crate::{lookup::Entry, search::SearchResult};
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -58,24 +59,34 @@ fn flush_labels(labels: &mut indexmap::IndexSet<&str>, out: &mut String) {
     }
 }
 
+fn children_html(
+    children: &[Value],
+    skip: &[usize],
+    out: &mut String,
+    owner: &str,
+    images: &mut HashSet<String>,
+) {
+    let mut labels = indexmap::IndexSet::new();
+    for (i, child) in children.iter().enumerate() {
+        if skip.contains(&i) {
+            continue;
+        }
+        if child["data"]["content"] == "tag" && child["data"]["category"] != "partOfSpeech" {
+            if let Some(label) = child["content"].as_str() {
+                labels.insert(label);
+                continue;
+            }
+        }
+        flush_labels(&mut labels, out);
+        content(child, out, owner, images);
+    }
+    flush_labels(&mut labels, out);
+}
+
 fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<String>) {
     match node {
         Value::String(s) => out.push_str(&escape(s)),
-        Value::Array(children) => {
-            let mut labels = indexmap::IndexSet::new();
-            for child in children {
-                if child["data"]["content"] == "tag" && child["data"]["category"] != "partOfSpeech"
-                {
-                    if let Some(label) = child["content"].as_str() {
-                        labels.insert(label);
-                        continue;
-                    }
-                }
-                flush_labels(&mut labels, out);
-                content(child, out, owner, images);
-            }
-            flush_labels(&mut labels, out);
-        }
+        Value::Array(children) => children_html(children, &[], out, owner, images),
         Value::Object(_) => {
             if node["type"] == "image" || node["tag"] == "img" {
                 let uri = node["path"].as_str().unwrap_or("");
@@ -170,6 +181,7 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
 
 fn definition_section(
     definitions: &[(&str, &Value)],
+    entry: Option<&Entry>,
     html: &mut String,
     images: &mut HashSet<String>,
 ) {
@@ -179,9 +191,17 @@ fn definition_section(
     let mut body = String::new();
     let mut ends = Vec::with_capacity(definitions.len());
     let mut listed = true;
-    for (owner, definition) in definitions {
+    html.push_str(r#"<div class="entry-senses">"#);
+    let skip = entry.map(|e| tags::heading(e, html)).unwrap_or_default();
+    for (i, (owner, definition)) in definitions.iter().enumerate() {
         let start = body.len();
-        content(definition, &mut body, owner, images);
+        if i == 0 && !skip.is_empty() {
+            if let Some(children) = definition["content"].as_array() {
+                children_html(children, &skip, &mut body, owner, images);
+            }
+        } else {
+            content(definition, &mut body, owner, images);
+        }
         let fragment = &body[start..];
         listed &= fragment.contains("<ol>")
             || fragment.contains("<ul>")
@@ -190,7 +210,6 @@ fn definition_section(
         ends.push(body.len());
     }
     let list = definitions.len() > 1 && !listed;
-    html.push_str(r#"<div class="entry-senses">"#);
     if list {
         html.push_str(r#"<ol class="definitions">"#)
     }
@@ -294,7 +313,12 @@ pub fn render<'a>(
                         e.definitions.iter().map(move |d| (owner, d))
                     })
                     .collect();
-                definition_section(&definitions, &mut html, images);
+                definition_section(
+                    &definitions,
+                    (result.source != "ja").then_some(section[0]),
+                    &mut html,
+                    images,
+                );
             }
             html.push_str("</details></section>");
         }
@@ -356,11 +380,12 @@ fn separate_records_and_preserve_structured_numbering() {
     let group = json!({"type":"structured-content","content":{"tag":"ol","content":[{"tag":"li","content":"one"}]}});
     let mut images = HashSet::new();
     let mut html = String::new();
-    definition_section(&[("", &group), ("", &group)], &mut html, &mut images);
+    definition_section(&[("", &group), ("", &group)], None, &mut html, &mut images);
     assert_eq!(html.matches("<ol").count(), 2);
     assert!(!html.contains("class=\"definitions\""));
     definition_section(
         &[("", &json!("two")), ("", &json!("three"))],
+        None,
         &mut html,
         &mut images,
     );

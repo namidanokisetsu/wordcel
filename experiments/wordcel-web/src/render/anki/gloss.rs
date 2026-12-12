@@ -14,48 +14,7 @@ fn plain(text: &str) -> String {
         .replace('>', "&gt;")
 }
 
-fn tag(node: &Value) -> bool {
-    let data = &node["data"];
-    data["content"] != "forms-label"
-        && (data["class"] == "tag"
-            || matches!(
-                data["content"].as_str(),
-                Some("tag" | "part-of-speech-info")
-            ))
-}
-
-fn label(text: &str) -> &str {
-    match text {
-        "noun (common) (futsuumeishi)" => "noun",
-        "noun or participle which takes the aux. verb suru" => "suru",
-        "transitive verb" => "transitive",
-        "intransitive verb" => "intransitive",
-        "female given name or forename" => "female name",
-        "female given name" => "female name",
-        "male given name or forename" => "male name",
-        "male given name" => "male name",
-        "given name or forename, gender not specified" => "given name",
-        "family or surname" => "surname",
-        "place name" => "place",
-        "adjective (keiyoushi)" => "i-adjective",
-        "adjectival nouns or quasi-adjectives (keiyodoshi)" => "na-adjective",
-        "adverb (fukushi)" => "adverb",
-        "expressions (phrases, clauses, etc.)" => "expression",
-        "other surface forms and readings" => "forms",
-        "unclassified" => "unclassified",
-        "vt" => "transitive",
-        "vi" => "intransitive",
-        _ => text,
-    }
-}
-
-fn text(node: &Value) -> String {
-    match node {
-        Value::Array(values) => values.iter().map(text).collect(),
-        Value::Object(_) => text(&node["content"]),
-        _ => node.as_str().unwrap_or_default().into(),
-    }
-}
+use crate::render::tags::{label, tag, text};
 
 fn alt(node: &Value) -> Option<&str> {
     match node {
