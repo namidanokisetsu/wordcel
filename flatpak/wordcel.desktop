@@ -1,9 +1,0 @@
-[Desktop Entry]
-Name=Wordcel
-Comment=Japanese OCR Popup Dictionary
-Exec=wordcel
-Icon=io.github.namidanokisetsu.wordcel
-Terminal=false
-Type=Application
-Categories=Education;Languages;Utility;
-Keywords=Japanese;OCR;Dictionary;Popup;
