@@ -13,6 +13,15 @@ struct Paddle {
 static ENGINE: Mutex<Option<Paddle>> = Mutex::new(None);
 
 fn directory() -> Result<PathBuf> {
+    #[cfg(windows)]
+    if let Some(dir) = std::env::current_exe()?
+        .parent()
+        .map(|base| base.join("resources/paddle"))
+    {
+        if dir.join(RUNTIME).is_file() {
+            return Ok(dir);
+        }
+    }
     Ok(
         directories::ProjectDirs::from("org", "Wordcel", "Wordcel Rust Dev")
             .ok_or("Missing application data directory")?
@@ -46,6 +55,16 @@ pub fn prepare() -> Result<()> {
     let alphabet: Vec<String> = serde_json::from_slice(&std::fs::read(dir.join("alphabet.json"))?)?;
     if alphabet.len() != 18710 {
         return Err("Unexpected recognition alphabet.".into());
+    }
+    #[cfg(windows)]
+    {
+        use sha2::{Digest, Sha256};
+        let digest = Sha256::digest(std::fs::read(dir.join(RUNTIME))?);
+        if format!("{digest:x}")
+            != "443c0065fcdba17618ddef05050308f4b471893c5c7da0337d6957c9073ad8a7"
+        {
+            return Err("Unexpected OCR runtime.".into());
+        }
     }
     ort::init_from(dir.join(RUNTIME))?.commit();
     let load = |name: &str| -> Result<Session> {

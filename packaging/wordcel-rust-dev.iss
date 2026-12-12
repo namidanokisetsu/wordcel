@@ -25,6 +25,14 @@ CloseApplicationsFilter=wordcel.exe
 [Files]
 Source: "..\experiments\wordcel-web\target\release\wordcel-web.exe"; DestDir: "{app}"; DestName: "wordcel.exe"; Flags: ignoreversion
 
+#ifdef PaddleDir
+Source: "{#PaddleDir}\onnxruntime.dll"; DestDir: "{app}\resources\paddle"; Flags: ignoreversion
+Source: "{#PaddleDir}\det.onnx"; DestDir: "{app}\resources\paddle"; Flags: ignoreversion
+Source: "{#PaddleDir}\rec.onnx"; DestDir: "{app}\resources\paddle"; Flags: ignoreversion
+Source: "{#PaddleDir}\alphabet.json"; DestDir: "{app}\resources\paddle"; Flags: ignoreversion
+Source: "{#PaddleDir}\*.txt"; DestDir: "{app}\resources\paddle"; Flags: ignoreversion
+#endif
+
 [Tasks]
 Name: "desktopicon"; Description: "Desktop shortcut"; Flags: unchecked
 Name: "startup"; Description: "Start in the tray at sign-in"; Flags: unchecked
