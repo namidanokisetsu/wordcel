@@ -36,7 +36,7 @@ def smoke(app):
             assert page["ids"] == [e["id"] for e in expected["entries"]], page
             assert page["span"] == [0, expected["matched_length"]], page
             assert all(value in page["text"] for value in visible), page
-            print(f"{language} {text}: ordered IDs, source span and painted definition passed", flush=True)
+            print(f"{language} {text!a}: ordered IDs, source span and painted definition passed", flush=True)
 
 
 if __name__ == "__main__":
