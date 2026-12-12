@@ -306,23 +306,11 @@ pub fn import(
     let mut meta = BTreeMap::<&str, String>::new();
     if lang == "ar" {
         use rusqlite::functions::FunctionFlags;
-        use unicode_normalization::UnicodeNormalization;
         db.create_scalar_function(
             "arabic_key",
             1,
             FunctionFlags::SQLITE_DETERMINISTIC | FunctionFlags::SQLITE_UTF8,
-            |ctx| {
-                Ok(ctx
-                    .get::<String>(0)?
-                    .nfkc()
-                    .filter(|c| !matches!(c, '\u{640}' | '\u{64b}'..='\u{652}' | '\u{670}'))
-                    .map(|c| match c {
-                        '\u{6a9}' => '\u{643}',
-                        '\u{6cc}' => '\u{64a}',
-                        _ => c,
-                    })
-                    .collect::<String>())
-            },
+            |ctx| Ok(crate::arabic::spelling(&ctx.get::<String>(0)?)),
         )?;
         db.execute_batch(include_str!("arabic.sql"))?;
         meta.insert("arabic_alias_version", "1".into());

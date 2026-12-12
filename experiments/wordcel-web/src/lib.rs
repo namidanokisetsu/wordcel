@@ -1,3 +1,4 @@
+mod arabic;
 pub mod deconjugator;
 pub mod forms;
 pub mod import;

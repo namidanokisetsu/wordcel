@@ -164,7 +164,7 @@ impl Library {
         found.truncate(limit);
         Ok(found)
     }
-    fn entry(&self, row: EntryRow, route: &str, labels: &[String]) -> Result<Entry> {
+    pub(crate) fn entry(&self, row: EntryRow, route: &str, labels: &[String]) -> Result<Entry> {
         let pack = &self.packs[row.pack];
         Ok(Entry {
             id: format!(
@@ -202,6 +202,9 @@ impl Library {
         let packs = self.active(language, target);
         let keys = spelling_keys(&term, language);
         let row_limit = limit.map_or(-1, |n| n as i64);
+        if language == "ar" {
+            return self.arabic_lookup(&packs, &term, row_limit);
+        }
         let fold = (tolerant && language == "tr").then(|| folded(&term));
         let mut found = forms::lookup(
             &self.databases,

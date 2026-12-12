@@ -42,6 +42,32 @@ class StandaloneLibraryTests(unittest.TestCase):
                 with self.subTest(request=request):
                     self.assertEqual(expected, actual)
 
+    def test_arabic_form_paths(self):
+        lexicon = [term("كتب", ["books"], "كُتُب", "n"), term("كتب", ["wrote"], "كَتَبَ", "v"),
+                   term("كِتَاب", ["book"], "", "n"), term("أمل", ["hope"]), term("امل", ["other"])]
+        forms = [term("الكتب", [["كتب", ["definite"]]], "الْكُتُب", "n"),
+                 term("وبالكتب", [["الكتب", ["with"]], ["الكتب", ["another"]]]),
+                 term("كتب", [["كِتَاب", ["plural"]]], "", "n"),
+                 term("يكتب", [["كتب", ["imperfective"]]], "", "v"),
+                 term("دور", [["يدور", []]]), term("يدور", [["دور", []]])]
+        cases = ["كتب", "كُتب", "كَتب", "كـتب", "کُتُب", "الكتب", "الْكُتُب", "الْكَتَب", "وبالكتب",
+                 "كتاب", "كِتاب", "يكتب", "يدور", "أمل", "امل", "أمل"]
+        requests = [dict(kind="lookup", language="ar", text=t, limit=n, tolerant=True)
+                    for t in cases for n in (1, 60, None)]
+        with TemporaryDirectory() as temp:
+            directory = Path(temp)
+            with patch("fixtures.PACKS", [("Arabic", "ar", "en", lexicon), ("Forms", "ar", "en", forms)]):
+                create_library(directory, lambda path, dest: subprocess.check_output([READER, "--import", dest, path]))
+            for legacy in (False, True):
+                if legacy:
+                    for path in directory.glob("*.sqlite3"):
+                        with closing(sqlite3.connect(path)) as db:
+                            db.execute("DELETE FROM metadata WHERE key IN ('form_metadata_version','arabic_alias_version')")
+                            db.commit()
+                for request, expected, actual in compare(directory, requests):
+                    with self.subTest(request=request, legacy=legacy):
+                        self.assertEqual(expected, actual)
+
     def test_japanese_ranking_and_prefixes(self):
         words = [term(t, ["fixture"], reading, rules) for t, reading, rules in [
             ("読む", "よむ", "v5"), ("行く", "いく", "v5"), ("書く", "かく", "v5"),
