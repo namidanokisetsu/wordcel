@@ -118,8 +118,19 @@ window.onload = () => {
         check(sent.at(-1).action === "downloaddictionary" && sent.at(-1).id === "jmdict","catalog download");
         receive({version:1,type:"download",busy:true,bytes:2500000});
         check(element("import").disabled && element("pack-error").textContent.includes("2 MB"),"dictionary transfer");
-        receive({version:1,type:"download",packs:[{id:"jmdict",title:"JMdict",language:"ja",enabled:true}],languages:["ja","en"]});
+        receive({version:1,type:"download",packs:[
+            {id:"wty-en-ja",title:"wty-en-ja",language:"en",enabled:true},
+            {id:"jmdict",title:"JMdict",language:"ja",enabled:true},
+            {id:"wty-ja-en",title:"wty-ja-en",language:"ja",enabled:false}
+        ],languages:["ja","en"]});
+        check(packList.children.length === 2 && !packList.textContent.includes("wty-en-ja"),"source dictionaries only");
+        check(element("storage-list").children.length === 3,"storage retains all languages");
+        editSections({});
+        check(element("section-list").rows.length === 1 && element("section-list").textContent.includes("wty-ja-en"),"profile sections");
         check(element("recommended").hidden && !element("import").disabled,"installed recommendation");
+        packList.children[1].children[1].click();
+        element("save-packs").click();
+        check(sent.at(-1).order.join() === "wty-ja-en,jmdict" && sent.at(-1).disabled.join() === "wty-ja-en","save visible dictionaries");
         tools.querySelector('[data-page="storage"]').click();
         receive({version:1,type:"bundle",busy:true,export:true});
         check(element("bundle-import").disabled && !element("bundle-stop").hidden,"bundle progress");

@@ -458,6 +458,10 @@ function show(data) {
 const dictionaries = element("dictionaries"), packDialog = element("packs"), packList = element("pack-list");
 const importStatus = element("import-status");
 let packs = [];
+function profilePacks() {
+    const source = profiles?.[activeProfile]?.language || activeProfile;
+    return packs.filter(pack => pack.language === source);
+}
 element("bundle-export").onclick = () => send("bundlepick",{export:true});
 element("bundle-import").onclick = () => send("bundlepick",{export:false});
 element("bundle-stop").onclick = () => send("canceljob");
@@ -477,15 +481,15 @@ let downloading = false;
 downloadPack.onclick = () => send("downloaddictionary",{id:recommended.value});
 element("stop-download").onclick = () => send("canceljob");
 function packControls() {
-    const rows = [...packList.children];
+    const rows = [...packList.children], visible = profilePacks();
     element("import").disabled = downloading || rows.some((row, i) => {
         const check = row.querySelector("input");
-        return check.value !== packs[i].id || check.checked !== packs[i].enabled;
+        return check.value !== visible[i]?.id || check.checked !== visible[i].enabled;
     });
     downloadPack.disabled = element("import").disabled;
     recommended.disabled = downloading;
     element("stop-download").hidden = !downloading;
-    element("save-packs").disabled = downloading || !packs.length;
+    element("save-packs").disabled = downloading || !rows.length;
     rows.forEach((row, i) => {
         row.querySelector("input").disabled = downloading;
         row.children[3].disabled = row.children[4].disabled = element("import").disabled;
@@ -496,12 +500,12 @@ function packControls() {
 dictionaries.onclick = () => {
     if (dictionaries.dataset.busy) return send("canceljob");
     element("pack-error").textContent = "";
-    const available = (profiles?.[language.value]?.recommendations || []).filter(d => !packs.some(p => p.id === d.id));
+    const available = (profiles?.[activeProfile]?.recommendations || []).filter(d => !packs.some(p => p.id === d.id));
     recommended.replaceChildren(...available.map(d => new Option(d.title,d.id)));
     element("recommended").hidden = !available.length && !downloading;
     if (downloading) element("pack-error").textContent = "Downloading…";
     packList.replaceChildren();
-    for (const pack of packs) {
+    for (const pack of profilePacks()) {
         const row = document.createElement("div"), label = document.createElement("label");
         const check = document.createElement("input");
         check.type = "checkbox";
@@ -563,7 +567,7 @@ function sectionVisible(prefs, key, title, id) {
 function editSections(prefs) {
     const list = element("section-list");
     list.replaceChildren();
-    for (const pack of packs.filter(p => wiktionary(p.title))) {
+    for (const pack of profilePacks().filter(p => wiktionary(p.title))) {
         const row = list.insertRow();
         row.insertCell().textContent = pack.title;
         for (const [key] of sections) {

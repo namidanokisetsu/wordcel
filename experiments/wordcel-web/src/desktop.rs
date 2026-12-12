@@ -325,9 +325,11 @@ impl Desktop {
             self.search.prepare_turkish()?;
         }
         if let Some(value) = preferences {
+            let source = self.language(&self.active);
             let ids: IndexSet<_> = library
                 .packs
                 .iter()
+                .filter(|p| p.value("language") == source)
                 .map(|p| p.value("resource_id"))
                 .collect();
             for key in ["disabled", "order"] {
@@ -1444,10 +1446,10 @@ mod tests {
             vertical: false,
         };
         fs::create_dir(&options.library)?;
-        for name in ["A", "B"] {
+        for (name, language) in [("A", "ja"), ("B", "ja"), ("C", "en")] {
             let db = Connection::open(options.library.join(format!("{name}.sqlite3")))?;
             db.execute("CREATE TABLE metadata(key TEXT,value TEXT)", [])?;
-            db.execute("INSERT INTO metadata VALUES ('title',?1),('resource_id',?1),('language','ja'),('schema_version','3')",[name])?;
+            db.execute("INSERT INTO metadata VALUES ('title',?1),('resource_id',?1),('language',?2),('schema_version','3')",[name,language])?;
         }
         save(
             &root.path().join("settings.json"),
@@ -1456,6 +1458,24 @@ mod tests {
         let mut named = Desktop::open(&options)?;
         named.reload(&options.library, None)?;
         assert_eq!(named.profiles.iter().collect::<Vec<_>>(), ["game"]);
+        assert!(named
+            .reload(
+                &options.library,
+                Some(json!({"order":["A","B","C"],"disabled":[]}))
+            )
+            .is_err());
+        assert!(named
+            .reload(
+                &options.library,
+                Some(json!({"order":["A","B"],"disabled":["C"]}))
+            )
+            .is_err());
+        named.reload(
+            &options.library,
+            Some(json!({"order":["B","A"],"disabled":["A"]})),
+        )?;
+        assert_eq!(named.dictionaries().len(), 3);
+        assert_eq!(named.search.library.active("en", None), vec![2]);
         drop(named);
         save(
             &root.path().join("settings.json"),
@@ -1556,7 +1576,7 @@ mod tests {
         )?;
         let mut app = Desktop::open(&options)?;
         assert!(!app.profiles.contains(&copy));
-        assert_eq!(app.dictionaries().len(), 2);
+        assert_eq!(app.dictionaries().len(), 3);
         app.change_profile(
             "ja",
             "delete",
