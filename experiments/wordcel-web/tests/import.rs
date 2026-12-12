@@ -250,3 +250,31 @@ fn media_requires_a_declared_local_png_in_an_enabled_pack() -> Result<()> {
     assert!(resolve(&library).is_empty());
     Ok(())
 }
+
+#[test]
+fn committed_removal_cleans_only_marked_members() -> Result<()> {
+    use wordcel_web::inventory::recover_removals;
+    let root = tempfile::tempdir()?;
+    let dir = root.path().join("packs");
+    let source = root.path().join("test.zip");
+    archive(&source, "first")?;
+    let original = import(&source, &dir, None, || false)?;
+    let stage = ".wordcel-remove-abc123";
+    let committed = dir.join(stage).join("committed");
+    fs::create_dir_all(&committed)?;
+    let old = committed.join(original.file_name().unwrap());
+    fs::rename(&original, &old)?;
+    let assets = old.with_extension("assets");
+    fs::create_dir(&assets)?;
+    fs::write(assets.join("one.png"), b"fixture")?;
+    let marker = original.with_extension("removing");
+    fs::write(&marker, stage)?;
+    fs::write(committed.join("unrelated"), b"keep")?;
+    fs::write(&original, b"new file")?;
+    recover_removals(&dir)?;
+    recover_removals(&dir)?;
+    assert!(!old.exists() && !marker.exists() && !assets.exists());
+    assert_eq!(fs::read(committed.join("unrelated"))?, b"keep");
+    assert_eq!(fs::read(original)?, b"new file");
+    Ok(())
+}

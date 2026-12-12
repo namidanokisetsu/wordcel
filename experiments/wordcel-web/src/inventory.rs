@@ -264,9 +264,7 @@ pub fn remove(
         Ok(())
     })();
     restore_markers(&root)?;
-    if result.is_ok() {
-        fs::remove_dir_all(stage)?;
-    } else {
+    if result.is_err() {
         let _ = fs::remove_dir(pending);
         let _ = fs::remove_dir(stage);
     }
@@ -288,7 +286,7 @@ pub fn recover_removals(directory: &Path) -> Result<()> {
 }
 
 fn restore_markers(root: &Path) -> Result<()> {
-    let mut restored = std::collections::BTreeSet::new();
+    let mut finished = std::collections::BTreeSet::new();
     for entry in fs::read_dir(root)? {
         let entry = entry?;
         let marker = entry.path();
@@ -312,28 +310,41 @@ fn restore_markers(root: &Path) -> Result<()> {
         if stage.canonicalize()? != stage {
             return Err("Invalid removal directory.".into());
         }
-        if pending.try_exists()? {
-            if pending.canonicalize()? != pending {
-                return Err("Invalid recovery directory.".into());
+        let rollback = pending.try_exists()?;
+        let files = if rollback {
+            pending
+        } else {
+            stage.join("committed")
+        };
+        if files.canonicalize()? != files || !files.is_dir() {
+            return Err("Invalid recovery directory.".into());
+        }
+        // Keep the marker until both members are handled, even after a second interruption.
+        for ext in ["assets", "sqlite3"] {
+            let original = marker.with_extension(ext);
+            let moved = files.join(original.file_name().unwrap());
+            if !moved.try_exists()? {
+                continue;
             }
-            for ext in ["assets", "sqlite3"] {
-                let original = marker.with_extension(ext);
-                let moved = pending.join(original.file_name().unwrap());
-                if moved.try_exists()? {
-                    if moved.canonicalize()? != moved || original.symlink_metadata().is_ok() {
-                        return Err("Dictionary changed during recovery.".into());
-                    }
-                    fs::rename(moved, original)?;
+            if moved.canonicalize()? != moved {
+                return Err("Invalid staged dictionary.".into());
+            }
+            if rollback {
+                if original.symlink_metadata().is_ok() {
+                    return Err("Dictionary changed during recovery.".into());
                 }
+                fs::rename(moved, original)?;
+            } else if ext == "assets" {
+                fs::remove_dir_all(moved)?;
+            } else {
+                fs::remove_file(moved)?;
             }
-            restored.insert(stage);
-        } else if !stage.join("committed").is_dir() {
-            return Err("Missing staged dictionary.".into());
         }
         fs::remove_file(marker)?;
+        finished.insert((files, stage));
     }
-    for stage in restored {
-        let _ = fs::remove_dir(stage.join("pending"));
+    for (files, stage) in finished {
+        let _ = fs::remove_dir(files);
         let _ = fs::remove_dir(stage);
     }
     Ok(())
