@@ -163,7 +163,7 @@ impl Archive {
     }
 }
 
-fn current(dest: &Path, lang: &str, digest: &str) -> Result<bool> {
+fn current(dest: &Path, lang: &str, digest: &str, replacement: Option<&str>) -> Result<bool> {
     if !dest.try_exists()? {
         return Ok(false);
     }
@@ -179,6 +179,16 @@ fn current(dest: &Path, lang: &str, digest: &str) -> Result<bool> {
     let field = |key: &str| fields.get(key).map(String::as_str).unwrap_or("");
     if field("sha256") != digest || field("language") != lang {
         return Err("Dictionary identity mismatch.".into());
+    }
+    if let Some(expected) = replacement {
+        let actual = if field("resource_id").is_empty() {
+            legacy_identity(lang, field("title"), field("index_url"))
+        } else {
+            field("resource_id").to_owned()
+        };
+        if expected != actual {
+            return Err("This ZIP is already installed as another dictionary.".into());
+        }
     }
     if field("schema_version") != "3"
         || field("definition_tags_version") != "1"
@@ -241,6 +251,16 @@ pub fn import(
     language: Option<&str>,
     cancelled: impl Fn() -> bool,
 ) -> Result<PathBuf> {
+    install(path, directory, language, None, cancelled)
+}
+
+pub fn install(
+    path: &Path,
+    directory: &Path,
+    language: Option<&str>,
+    selected: Option<&crate::inventory::Pack>,
+    cancelled: impl Fn() -> bool,
+) -> Result<PathBuf> {
     let check = || -> Result<()> {
         if cancelled() {
             Err("Dictionary import cancelled.".into())
@@ -281,7 +301,10 @@ pub fn import(
     ) {
         return Err("Unsupported Yomitan dictionary version.".into());
     }
-    let language = language
+    let replacement = selected.map(|pack| pack.value("resource_id"));
+    let language = selected
+        .map(|pack| pack.value("language"))
+        .or(language)
         .or_else(|| index["sourceLanguage"].as_str().filter(|s| !s.is_empty()))
         .unwrap_or("ja")
         .trim()
@@ -290,9 +313,12 @@ pub fn import(
     if !Regex::new(r"^[a-z]{2,3}(-[a-z0-9]{2,8})*$")?.is_match(lang) {
         return Err("Invalid dictionary language.".into());
     }
+    if replacement.is_some() && index.get("sourceLanguage").is_some_and(|v| v != lang) {
+        return Err("Replacement dictionary must use the same language.".into());
+    }
     archive.stem = format!("{lang}-{digest}");
     let dest = directory.join(format!("{}.sqlite3", archive.stem));
-    if current(&dest, lang, &digest)? {
+    if current(&dest, lang, &digest, replacement)? {
         return Ok(dest);
     }
     let assets = dest.with_extension("assets");
@@ -329,6 +355,18 @@ pub fn import(
     if count == 0 {
         return Err("Dictionary contains no usable entries.".into());
     }
+    if let Some(pack) = selected {
+        for key in ["entries", "forms", "frequencies", "kanji", "pitches"] {
+            if pack.value(key).parse::<u64>().unwrap_or_default() > 0 && meta[key] == "0" {
+                return Err(
+                    format!("Replacement is missing the installed dictionary's {key}.").into(),
+                );
+            }
+        }
+        if pack.value("target_language") != field("targetLanguage") {
+            return Err("Replacement dictionary must use the same definition language.".into());
+        }
+    }
     let mut files: Vec<_> = archive
         .images
         .values()
@@ -350,17 +388,30 @@ pub fn import(
         ("form_metadata_version", "1"),
         ("definition_tags_version", "1"),
         ("media_version", "1"),
-        ("origin", "imported"),
+        (
+            "origin",
+            selected.map_or("imported", |p| {
+                p.metadata.get("origin").map_or("unknown", String::as_str)
+            }),
+        ),
         ("index_url", field("indexUrl")),
         ("download_url", field("downloadUrl")),
-        ("source", field("url")),
+        (
+            "source",
+            selected
+                .map(|p| p.value("source"))
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| field("url")),
+        ),
         ("publisher", field("author")),
     ] {
         meta.insert(name, value.into());
     }
     meta.insert(
         "resource_id",
-        legacy_identity(lang, title, field("indexUrl")),
+        replacement
+            .map(str::to_owned)
+            .unwrap_or_else(|| legacy_identity(lang, title, field("indexUrl"))),
     );
     meta.insert("image_files", serde_json::to_string(&files)?);
     meta.insert("images", files.len().to_string());
@@ -378,7 +429,7 @@ pub fn import(
         .write(true)
         .open(directory.join(".import.lock"))?;
     lock.lock()?;
-    if current(&dest, lang, &digest)? {
+    if current(&dest, lang, &digest, replacement)? {
         return Ok(dest);
     }
     check()?;

@@ -10,7 +10,7 @@ use std::time::UNIX_EPOCH;
 
 type Metadata = BTreeMap<String, String>;
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct Pack {
     pub path: PathBuf,
     pub metadata: Metadata,

@@ -1,16 +1,22 @@
 use std::{
     fs::{self, File},
-    io::Write,
     path::Path,
 };
 use wordcel_web::{import::import, inventory::Library, Result};
 use zip::{write::SimpleFileOptions, ZipWriter};
 
 fn archive(path: &Path, definition: &str) -> Result<()> {
+    named_archive(path, definition, "Test", "en")
+}
+
+fn named_archive(path: &Path, definition: &str, title: &str, lang: &str) -> Result<()> {
     let mut zip = ZipWriter::new(File::create(path)?);
     let options = SimpleFileOptions::default();
     zip.start_file("index.json", options)?;
-    zip.write_all(br#"{"title":"Test","format":3,"sourceLanguage":"en"}"#)?;
+    serde_json::to_writer(
+        &mut zip,
+        &serde_json::json!({"title":title,"format":3,"sourceLanguage":lang}),
+    )?;
     zip.start_file("term_bank_1.json", options)?;
     serde_json::to_writer(
         &mut zip,
@@ -58,5 +64,48 @@ fn cancel_during_publication_then_retry() -> Result<()> {
     wordcel_web::inventory::remove(&directory, &id, hidden, || false)?;
     assert!(!original.exists() && !updated.exists() && !assets.exists());
     assert_eq!(fs::read_dir(&directory)?.count(), 1);
+    Ok(())
+}
+
+#[test]
+fn replace_renamed_resource() -> Result<()> {
+    use wordcel_web::import::install;
+    let root = tempfile::tempdir()?;
+    let dir = root.path().join("packs");
+    let source = root.path().join("test.zip");
+    archive(&source, "first")?;
+    let old = import(&source, &dir, None, || false)?;
+    let opened = Library::open(&dir, None)?;
+    let id = opened.packs[0].value("resource_id");
+    let replace = || install(&source, &dir, None, Some(&opened.packs[0]), || false);
+    named_archive(&source, "second", "New", "ja")?;
+    assert!(replace().unwrap_err().to_string().contains("same language"));
+    named_archive(&source, "second", "New", "en")?;
+    let mut required = opened.packs[0].clone();
+    for (field, value, error) in [
+        ("pitches", "1", "pitches"),
+        ("target_language", "fr", "definition language"),
+    ] {
+        required.metadata.insert(field.into(), value.into());
+        assert!(install(&source, &dir, None, Some(&required), || false)
+            .unwrap_err()
+            .to_string()
+            .contains(error));
+        required.metadata.remove(field);
+        assert_eq!(Library::open(&dir, None)?.packs[0].path, old);
+    }
+    let path = replace()?;
+    assert_eq!(path, replace()?);
+    assert!(old.exists());
+    let latest = Library::open(&dir, Some(&serde_json::json!({"disabled":[id]})))?;
+    assert_eq!(latest.packs.len(), 1);
+    assert!(!latest.packs[0].enabled);
+    assert_eq!(latest.packs[0].value("title"), "New");
+    named_archive(&source, "third", "Different", "en")?;
+    import(&source, &dir, None, || false)?;
+    assert!(replace()
+        .unwrap_err()
+        .to_string()
+        .contains("another dictionary"));
     Ok(())
 }

@@ -96,6 +96,9 @@ enum Action {
     #[serde(skip)]
     Scanned(std::result::Result<scan::Selection, String>),
     Import,
+    Replace {
+        id: String,
+    },
     CancelJob,
     Remove {
         id: String,
@@ -107,7 +110,10 @@ enum Action {
         disabled: Vec<String>,
     },
     #[serde(skip)]
-    Archives(Vec<std::path::PathBuf>),
+    Archives {
+        paths: Vec<std::path::PathBuf>,
+        id: Option<String>,
+    },
     #[serde(skip)]
     JobDone(Option<String>),
     Startup {
@@ -158,7 +164,7 @@ enum Action {
 enum Message {
     #[cfg(any(windows, target_os = "macos"))]
     Live(u64, scan::live::Event),
-    PickArchives,
+    PickArchives(Option<String>),
     Result(Value),
     Pin(bool),
     Fit(Option<u32>, Option<HoverAnchor>, Option<u64>),
@@ -229,7 +235,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let _ = actions.send_event(Message::Pin(pinned));
                 }
                 Action::Import if writable => {
-                    let _ = actions.send_event(Message::PickArchives);
+                    let _ = actions.send_event(Message::PickArchives(None));
+                }
+                Action::Replace { id } if writable => {
+                    let _ = actions.send_event(Message::PickArchives(Some(id)));
                 }
                 Action::Close if bridge => {
                     let _ = actions.send_event(Message::Close);
@@ -354,14 +363,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
             }
-            Event::UserEvent(Message::PickArchives) => {
+            Event::UserEvent(Message::PickArchives(id)) => {
                 #[cfg(any(windows, target_os = "macos"))]
-                if let Some(paths) = rfd::FileDialog::new()
-                    .set_title("Import dictionaries")
-                    .add_filter("Yomitan", &["zip"])
-                    .pick_files()
                 {
-                    let _ = commands.send(Action::Archives(paths));
+                    let dialog = rfd::FileDialog::new().add_filter("Yomitan", &["zip"]);
+                    let paths = if id.is_some() {
+                        dialog
+                            .set_title("Replace dictionary")
+                            .pick_file()
+                            .map(|p| vec![p])
+                    } else {
+                        dialog.set_title("Import dictionaries").pick_files()
+                    };
+                    if let Some(paths) = paths {
+                        let _ = commands.send(Action::Archives { paths, id });
+                    }
                 }
             }
             Event::WindowEvent {

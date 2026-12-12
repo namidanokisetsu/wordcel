@@ -400,7 +400,22 @@ pub fn serve(
                 });
                 json!({"version":1,"type":"import","busy":true,"removing":true})
             }
-            Action::Archives(paths) if options.writable && job.is_none() => {
+            Action::Archives { paths, id } if options.writable && job.is_none() => {
+                let selected = match &id {
+                    Some(identity) => {
+                        let Some(pack) = app
+                            .search
+                            .library
+                            .packs
+                            .iter()
+                            .find(|pack| pack.value("resource_id") == identity)
+                        else {
+                            continue;
+                        };
+                        Some(pack.clone())
+                    }
+                    None => None,
+                };
                 let cancel = Arc::new(AtomicBool::new(false));
                 job = Some(cancel.clone());
                 let directory = options.library.clone();
@@ -408,12 +423,18 @@ pub fn serve(
                 std::thread::spawn(move || {
                     let mut error = None;
                     for path in paths {
-                        if let Err(e) = wordcel_web::import::import(&path, &directory, None, || {
-                            cancel.load(Ordering::Relaxed)
-                        }) {
+                        if let Err(e) = wordcel_web::import::install(
+                            &path,
+                            &directory,
+                            None,
+                            selected.as_ref(),
+                            || cancel.load(Ordering::Relaxed),
+                        ) {
                             eprintln!("Dictionary import: {e}");
                             error = Some(if cancel.load(Ordering::Relaxed) {
                                 "Import cancelled.".into()
+                            } else if id.is_some() {
+                                e.to_string()
                             } else {
                                 format!(
                                     "Could not import {}.",
@@ -529,7 +550,10 @@ pub fn serve(
                 let importing = !options.archives.is_empty();
                 if importing {
                     commands
-                        .send(Action::Archives(std::mem::take(&mut options.archives)))
+                        .send(Action::Archives {
+                            paths: std::mem::take(&mut options.archives),
+                            id: None,
+                        })
                         .map_err(|_| "Import queue closed")?;
                 }
                 json!({"version":1,"type":"init","startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),

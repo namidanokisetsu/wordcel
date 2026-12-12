@@ -198,7 +198,7 @@ function packControls() {
         return check.value !== packs[i].id || check.checked !== packs[i].enabled;
     });
     rows.forEach((row, i) => {
-        row.children[3].disabled = element("import").disabled;
+        row.children[3].disabled = row.children[4].disabled = element("import").disabled;
         row.children[1].disabled = i === 0;
         row.children[2].disabled = i === rows.length - 1;
     });
@@ -240,7 +240,10 @@ dictionaries.onclick = () => {
             };
             confirm.showModal();
         };
-        row.append(remove);
+        const replace = document.createElement("button");
+        replace.textContent = "Replace";
+        replace.onclick = () => send("replace", {id: pack.id});
+        row.append(replace, remove);
         packList.append(row);
     }
     packControls();
