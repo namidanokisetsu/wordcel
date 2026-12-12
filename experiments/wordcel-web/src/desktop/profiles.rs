@@ -193,10 +193,23 @@ impl Desktop {
                 "en"
             })
     }
+    fn paddle(&self, id: &str) -> bool {
+        self.language(id) == "tr"
+            && self.settings["profiles"][id]["paddle"]
+                .as_bool()
+                .unwrap_or(self.paddle_installed)
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    pub(super) fn provider(&self, id: &str) -> crate::scan::Provider {
+        crate::scan::Provider {
+            language: self.language(id).into(),
+            paddle: self.paddle(id),
+        }
+    }
     pub(super) fn descriptions(&self) -> Value {
         let mut out = json!({});
         for id in &self.profiles {
-            out[id] = json!({"display":self.display_prefs(id),"language":self.language(id),"target":self.partner(id),"name":self.settings["profiles"][id]["name"],"searchAll":self.settings["profiles"][id]["searchAll"]==true,"automaticSelection":self.settings["profiles"][id]["automaticSelection"]==true,"selection":self.settings["profiles"][id]["selection"]==true});
+            out[id] = json!({"display":self.display_prefs(id),"language":self.language(id),"target":self.partner(id),"name":self.settings["profiles"][id]["name"],"paddle":self.paddle(id),"paddleInstalled":self.paddle_installed,"searchAll":self.settings["profiles"][id]["searchAll"]==true,"automaticSelection":self.settings["profiles"][id]["automaticSelection"]==true,"selection":self.settings["profiles"][id]["selection"]==true});
         }
         out
     }
@@ -220,6 +233,7 @@ impl Desktop {
         selection: bool,
         automatic: bool,
         all: bool,
+        paddle: bool,
         display: DisplayPrefs,
     ) -> Result<()> {
         let index = self.profiles.get_index_of(id).ok_or("Unknown profile.")?;
@@ -300,7 +314,7 @@ impl Desktop {
                 } else {
                     self.settings["profiles"][id]["anki"].clone()
                 };
-                next["profiles"][&active] = json!({"anki":anki,"language":language,"name":name,"target":target,"selection":selection,"searchAll":all,"automaticSelection":automatic && op!="new","display":display});
+                next["profiles"][&active] = json!({"anki":anki,"language":language,"name":name,"target":target,"selection":selection,"paddle":paddle && language=="tr","searchAll":all,"automaticSelection":automatic && op!="new","display":display});
             }
             _ => return Err("Unknown profile action.".into()),
         }

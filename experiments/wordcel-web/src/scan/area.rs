@@ -1,4 +1,4 @@
-use super::platform::Display;
+use super::{platform::Display, Provider, Recognizer};
 use crate::Message;
 use image::{DynamicImage, GenericImageView};
 use softbuffer::{Context, Surface};
@@ -11,7 +11,6 @@ use tao::{
     window::{CursorIcon, Window, WindowBuilder, WindowId},
 };
 use wordcel_web::{
-    ocr::Recognizer,
     region::{passage, Drag},
     Result,
 };
@@ -228,7 +227,7 @@ pub struct Area {
     overlays: Vec<Overlay>,
     restore: bool,
     excluded: bool,
-    language: String,
+    provider: Provider,
     busy: bool,
     hover: bool,
     pub selected: Option<Region>,
@@ -246,7 +245,7 @@ impl Area {
     pub fn start(
         &mut self,
         window: &Window,
-        language: String,
+        provider: Provider,
         hover: bool,
         proxy: EventLoopProxy<Message>,
     ) -> Result<()> {
@@ -264,7 +263,7 @@ impl Area {
             return Err("No display available.".into());
         }
         self.restore = hover && window.is_visible();
-        self.language = language;
+        self.provider = provider;
         self.hover = hover;
         self.generation += 1;
         self.busy = true;
@@ -435,9 +434,9 @@ impl Area {
                 let crop = overlay.snapshot.image.crop_imm(x, y, w, h);
                 self.overlays.clear();
                 let generation = self.generation;
-                let language = self.language.clone();
+                let provider = self.provider.clone();
                 std::thread::spawn(move || {
-                    let text = Recognizer::new(&language)
+                    let text = Recognizer::new(&provider)
                         .and_then(|engine| engine.scan(crop))
                         .map(|blocks| passage(&blocks))
                         .map_err(|e| e.to_string());

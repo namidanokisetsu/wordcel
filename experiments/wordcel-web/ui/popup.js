@@ -479,7 +479,7 @@ function sectionPrefs() {
 }
 function changeProfile(operation) {
     ++revision; pending = null;
-    send("profile", {id:language.value, operation, name:profileName.value, source:sourceSelect.value, target:target.value, selection:element("selection-lookup").checked, automatic:element("automaticSelection").checked, all:element("search-all").checked,
+    send("profile", {id:language.value, operation, name:profileName.value, source:sourceSelect.value, target:target.value, selection:element("selection-lookup").checked, automatic:element("automaticSelection").checked, all:element("search-all").checked, paddle:element("ocr-model").value==="paddle",
         display:{...sectionPrefs(),appearance:appearance.read(), ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
 }
 function populate(data) {
@@ -520,10 +520,17 @@ element("profile").onclick = () => {
         target.add(new Option(code.toUpperCase(), code));
         sourceSelect.add(new Option(code.toUpperCase(), code));
     }
+    const model = element("ocr-model");
+    model.value = profiles[id]?.paddle ? "paddle" : "system";
+    const paddle = model.options[1];
+    paddle.disabled = !profiles[id]?.paddleInstalled;
+    paddle.text = paddle.disabled ? "PaddleOCR (not installed)" : "PaddleOCR";
+    element("ocr-choice").hidden = source !== "tr";
     sourceSelect.value = source;
     showJapanese();
     target.onchange = showJapanese;
     sourceSelect.onchange = () => {
+        element("ocr-choice").hidden = sourceSelect.value !== "tr";
         showJapanese();
         if (target.value === sourceSelect.value) target.value = sourceSelect.value === "en" ? "ja" : "en";
     };

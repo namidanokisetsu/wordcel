@@ -171,6 +171,8 @@ enum Action {
         #[serde(default)]
         all: bool,
         #[serde(default)]
+        paddle: bool,
+        #[serde(default)]
         display: desktop::DisplayPrefs,
         operation: String,
         name: String,
@@ -464,7 +466,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(any(windows, target_os = "macos"))]
     let mut area = scan::area::Area::default();
     #[cfg(any(windows, target_os = "macos"))]
-    let mut language = String::new();
+    let mut provider = scan::Provider::default();
     event_loop.run(move |event, target, control| {
         *control = ControlFlow::Wait;
         #[cfg(any(windows, target_os = "macos"))]
@@ -780,7 +782,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                         if let Err(e) = area.start(
                             &window,
-                            language.clone(),
+                            provider.clone(),
                             action != "grab",
                             activation.clone(),
                         ) {
@@ -1034,7 +1036,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     selection.generation += 1;
                     gestures = (enable_tray && data["profiles"][id]["automaticSelection"] == true)
                         .then(selection::Gestures::default);
-                    language = data["profiles"][id]["language"]
+                    provider.paddle = data["profiles"][id]["paddle"] == true;
+                    provider.language = data["profiles"][id]["language"]
                         .as_str()
                         .unwrap_or(id)
                         .to_string();

@@ -16,9 +16,35 @@ use std::{
     sync::{mpsc::Sender, Arc},
 };
 use wordcel_web::{
-    ocr::{Frame, Hit, Recognizer},
+    ocr::{self, Frame, Hit},
     Result,
 };
+
+#[derive(Clone, Default)]
+pub struct Provider {
+    pub language: String,
+    pub paddle: bool,
+}
+
+enum Recognizer {
+    System(ocr::Recognizer),
+    Paddle,
+}
+impl Recognizer {
+    fn new(provider: &Provider) -> Result<Self> {
+        if provider.paddle && provider.language == "tr" {
+            ocr::paddle::prepare()?;
+            return Ok(Self::Paddle);
+        }
+        Ok(Self::System(ocr::Recognizer::new(&provider.language)?))
+    }
+    fn scan(&self, image: DynamicImage) -> Result<Vec<ocr::Paragraph>> {
+        match self {
+            Self::System(engine) => engine.scan(image),
+            Self::Paddle => ocr::paddle::scan(image),
+        }
+    }
+}
 
 pub struct Selection {
     pub snapshot: Option<Arc<DynamicImage>>,
@@ -86,15 +112,15 @@ impl Scan {
 pub fn replay(
     path: PathBuf,
     point: [i32; 2],
-    language: String,
+    provider: Provider,
     screenshot: bool,
     commands: Sender<Action>,
 ) {
     std::thread::spawn(move || {
         let run = || -> Result<Selection> {
-            let engine = Recognizer::new(&language)?;
+            let engine = Recognizer::new(&provider)?;
             let scan = Scan::recognize(&engine, image::open(path)?, screenshot)?;
-            scan.select(point, &language)
+            scan.select(point, &provider.language)
                 .ok_or_else(|| "Point at a word.".into())
         };
         let _ = commands.send(Action::Scanned(run().map_err(|e| e.to_string())));

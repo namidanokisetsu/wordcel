@@ -179,6 +179,7 @@ pub use profiles::DisplayPrefs;
 struct Desktop {
     anki: anki::Queue,
     history: history::History,
+    paddle_installed: bool,
     translation_defaults: wordcel_web::translation::Settings,
     images: wordcel_web::media::Images,
     search: Search,
@@ -255,6 +256,10 @@ impl Desktop {
             Default::default()
         };
         Ok(Self {
+            #[cfg(any(windows, target_os = "macos"))]
+            paddle_installed: wordcel_web::ocr::paddle::installed(),
+            #[cfg(not(any(windows, target_os = "macos")))]
+            paddle_installed: false,
             translation_defaults,
             anki: Default::default(),
             history: history::History::new(&settings),
@@ -796,7 +801,7 @@ pub fn serve(
                 let _ = proxy.send_event(Message::Live(
                     0,
                     crate::scan::live::Event::Start(
-                        app.language(&language).into(),
+                        app.provider(&language),
                         keys,
                         app.anki_settings().screenshot(),
                     ),
@@ -1072,6 +1077,7 @@ pub fn serve(
                 selection,
                 automatic,
                 all,
+                paddle,
                 display,
                 operation,
                 name,
@@ -1080,7 +1086,7 @@ pub fn serve(
                 let error = app
                     .change_profile(
                         &id, &operation, &name, &target, &source, selection, automatic, all,
-                        display,
+                        paddle, display,
                     )
                     .err()
                     .map(|e| e.to_string());
@@ -1093,7 +1099,7 @@ pub fn serve(
                     crate::scan::replay(
                         path,
                         point,
-                        app.language(&app.active).into(),
+                        app.provider(&app.active),
                         app.anki_settings().screenshot(),
                         commands.clone(),
                     )
@@ -1256,6 +1262,7 @@ mod tests {
             true,
             true,
             true,
+            false,
             Default::default(),
         )?;
         let copy = app.active.clone();
@@ -1286,6 +1293,7 @@ mod tests {
             false,
             false,
             false,
+            false,
             Default::default(),
         )?;
         assert_eq!(app.dictionaries(), expected);
@@ -1304,6 +1312,7 @@ mod tests {
             false,
             false,
             false,
+            false,
             Default::default(),
         )?;
         let mut app = Desktop::open(&options)?;
@@ -1318,6 +1327,7 @@ mod tests {
             false,
             false,
             false,
+            false,
             Default::default(),
         )?;
         app.change_profile(
@@ -1326,6 +1336,7 @@ mod tests {
             "",
             "",
             "ja",
+            false,
             false,
             false,
             false,
@@ -1338,6 +1349,7 @@ mod tests {
                 "",
                 "",
                 "ja",
+                false,
                 false,
                 false,
                 false,

@@ -199,7 +199,7 @@ fn scan_bindings() {
 }
 
 pub enum Event {
-    Start(String, Keys, bool),
+    Start(super::Provider, Keys, bool),
     Capture(u64, Display, bool, Sender<(u64, Display, bool)>),
     Copied(std::result::Result<String, String>),
     Hide,
@@ -242,7 +242,7 @@ impl Session {
         }
     }
     pub fn start(
-        language: String,
+        provider: super::Provider,
         keys: Keys,
         screenshot: bool,
         region: Option<Region>,
@@ -269,10 +269,10 @@ impl Session {
         let active = Arc::new(AtomicU64::new(0));
         let token = active.clone();
         let stop = stopped.clone();
-        let code = language.clone();
+        let language = provider.language.clone();
         let errors = proxy.clone();
         std::thread::spawn(move || {
-            let engine = match Recognizer::new(&code) {
+            let engine = match Recognizer::new(&provider) {
                 Ok(engine) => engine,
                 Err(e) => {
                     let _ = errors.send_event(Message::Live(id, Event::End(Some(e.to_string()))));
