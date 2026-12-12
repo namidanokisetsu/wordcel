@@ -1,4 +1,4 @@
-name: Rust popup trial
+name: Rust Wordcel developer builds
 on:
   push:
     branches: [experiment/rust-html-parity]
@@ -18,7 +18,7 @@ jobs:
       matrix:
         os: [macos-15, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 18
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -34,3 +34,10 @@ jobs:
       - run: cargo test --locked --release --manifest-path experiments/wordcel-web/Cargo.toml
       - run: python -m unittest discover -s experiments/wordcel-web -p "test_*.py"
       - run: python experiments/wordcel-web/smoke_native.py
+      - name: Launch and check the packaged standalone app
+        run: python experiments/wordcel-web/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wordcel-rust-dev-${{ matrix.os }}
+          path: dist/rust-dev/*
+          if-no-files-found: error

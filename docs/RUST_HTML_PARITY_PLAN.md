@@ -8,7 +8,9 @@ The native library opens schema-3 packs read-only, chooses installed revisions a
 
 Launch `wordcel-web` without arguments for standalone Search. Use `--library DIRECTORY` to open existing packs read-only or `--data-dir DIRECTORY` for a disposable developer profile. The app reads and renders results on its own Rust thread. Manual Search covers dictionary direction, glosses, suggestions, Japanese prefix and inflection ranking, and romaji. The native smoke checks ordered IDs, source span and visible definition text for Turkish forms and glosses and Japanese romaji.
 
-Open work includes remaining language and morphology paths, import and storage jobs, full dictionary rendering, desktop input, OCR, profiles, integrations, and target-platform developer packages. The functional matrix below tracks the required workflows.
+After a release-mode Cargo build, `python experiments/wordcel-web/package.py` creates a portable Windows EXE or an ad-hoc-signed macOS DMG in `dist/rust-dev`. It launches the EXE or mounts the DMG and opens the app through Launch Services. CI uploads the package after the reference and native smoke checks pass. The Windows EXE prints bundled font and conversion notices with `--licenses`.
+
+Open work includes remaining language and morphology paths, import and storage jobs, full dictionary rendering, desktop input, OCR, profiles, integrations, installation lifecycle and physical platform checks. The functional matrix below tracks the required workflows.
 
 ## Run the comparison host
 

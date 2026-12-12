@@ -123,6 +123,23 @@ enum Message {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--licenses")) {
+        print!(
+            "{}",
+            concat!(
+                include_str!("../../../src/wordcel/resources/licenses/GPL-3.0.txt"),
+                "\n",
+                include_str!("../../../src/wordcel/resources/licenses/noto-sans.txt"),
+                "\n",
+                include_str!("../../../src/wordcel/resources/licenses/noto-sans-jp.txt"),
+                "\n",
+                include_str!("../../../src/wordcel/resources/licenses/noto-naskh-arabic.txt"),
+                "\n",
+                include_str!("../../../src/wordcel/resources/licenses/romkan2.txt")
+            )
+        );
+        return Ok(());
+    }
     let options = desktop::Options::parse()?;
     let event_loop = EventLoopBuilder::<Message>::with_user_event().build();
     let hover = options.hover;

@@ -1,0 +1,68 @@
+"""Build a side-by-side developer package and launch Search from the packaged copy."""
+import argparse
+from pathlib import Path
+import platform
+import plistlib
+from shutil import copy2, copytree
+import subprocess
+from tempfile import TemporaryDirectory
+
+from smoke_standalone import smoke
+
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+NAME = "Wordcel Rust Dev"
+VERSION = "0.1.0"
+
+
+def macos(output, stage, revision):
+    source = HERE / "target/release/wordcel-web"
+    arch = subprocess.check_output(["lipo", "-archs", source], text=True).strip()
+    if arch not in {"x86_64", "arm64"} or arch != platform.machine():
+        raise ValueError(f"Native runner needed for {arch}")
+    image = stage / "image"
+    app = image / (NAME + ".app")
+    contents = app / "Contents"
+    binary = contents / "MacOS/wordcel"
+    binary.parent.mkdir(parents=True)
+    copy2(source, binary)
+    copytree(ROOT / "src/wordcel/resources/licenses", contents / "Resources/licenses")
+    info = dict(CFBundleIdentifier="org.wordcel.rust-dev", CFBundleName=NAME, CFBundleDisplayName=NAME,
+                CFBundleExecutable="wordcel", CFBundlePackageType="APPL", CFBundleVersion=VERSION,
+                CFBundleShortVersionString=VERSION, NSHighResolutionCapable=True)
+    (contents / "Info.plist").write_bytes(plistlib.dumps(info))
+    subprocess.run(["codesign", "--force", "--sign", "-", app], check=True)
+    (image / "Applications").symlink_to("/Applications", target_is_directory=True)
+    path = output / f"wordcel-rust-dev-{revision}-macos-{arch}.dmg"
+    subprocess.run(["hdiutil", "create", "-ov", "-format", "UDZO", "-volname", NAME, "-srcfolder", image, path], check=True)
+    mount = stage / "mount"
+    subprocess.run(["hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mount, path], check=True)
+    try:
+        packaged = mount / app.name
+        subprocess.run(["codesign", "--verify", "--strict", packaged], check=True)
+        smoke(packaged)
+    finally:
+        subprocess.run(["hdiutil", "detach", mount], check=True)
+    return path
+
+
+def main(output):
+    output.mkdir(parents=True, exist_ok=True)
+    revision = subprocess.check_output(["git", "-C", ROOT, "rev-parse", "--short=12", "HEAD"], text=True).strip()
+    if platform.system() == "Windows":
+        path = output / f"wordcel-rust-dev-{revision}-windows-x64.exe"
+        copy2(HERE / "target/release/wordcel-web.exe", path)
+        smoke(path)
+    elif platform.system() == "Darwin":
+        with TemporaryDirectory() as temp:
+            path = macos(output, Path(temp), revision)
+    else:
+        raise ValueError("Build developer packages on Windows or macOS.")
+    print(path, flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=ROOT / "dist/rust-dev")
+    main(parser.parse_args().output.resolve())
