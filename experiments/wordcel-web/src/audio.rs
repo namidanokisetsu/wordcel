@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 pub struct Repository(Connection);
+#[derive(Clone)]
 pub struct Clip {
     pub source: String,
     pub filename: String,

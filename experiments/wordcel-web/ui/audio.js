@@ -126,7 +126,7 @@ function localAudio(element, send, page, status) {
                 const speech = () => speak(text, item.data.source, playback);
                 if (speechOnly || !recordings) return speech();
                 if (text && !source && !probe) fallback = speech;
-                send("play", {request,term,reading,source,profile:item.profile});
+                send("play", {request,term,reading,source,language:item.data.source,profile:item.profile});
             };
             button.onmousedown = e => e.preventDefault();
             button.onclick = e => { e.stopPropagation(); play(null); };
@@ -191,6 +191,7 @@ function localAudio(element, send, page, status) {
             }
             const uri = data.data.uri;
             if (!uri?.startsWith("data:audio/")) return;
+            if (data.data.source?.includes(" · ")) status.textContent = data.data.source;
             player = new Audio(uri);
             player.volume = ((entry.data.otherAudio || settings).playback?.volume ?? 80) / 100;
             if (report) {

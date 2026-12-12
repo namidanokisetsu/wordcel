@@ -69,19 +69,13 @@ impl Asset {
         advance: impl FnMut(u64),
     ) -> Result<tempfile::NamedTempFile> {
         use std::time::Duration;
-        use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
         check(cancel)?;
         let agent = ureq::Agent::config_builder()
             .https_only(true)
             .timeout_connect(Some(Duration::from_secs(15)))
             .timeout_recv_response(Some(Duration::from_secs(30)))
             .timeout_per_read(Some(Duration::from_secs(30)))
-            .tls_config(
-                TlsConfig::builder()
-                    .provider(TlsProvider::NativeTls)
-                    .root_certs(RootCerts::PlatformVerifier)
-                    .build(),
-            )
+            .tls_config(super::super::native_tls())
             .build()
             .new_agent();
         let mut response = agent

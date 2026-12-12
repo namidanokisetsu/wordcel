@@ -215,6 +215,7 @@ enum Action {
         enabled: Option<Vec<String>>,
     },
     Play {
+        language: Option<String>,
         profile: Option<String>,
         request: u64,
         term: String,

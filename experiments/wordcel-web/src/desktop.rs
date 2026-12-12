@@ -39,6 +39,14 @@ pub struct Options {
     pub vertical: bool,
 }
 
+fn native_tls() -> ureq::tls::TlsConfig {
+    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+    TlsConfig::builder()
+        .provider(TlsProvider::NativeTls)
+        .root_certs(RootCerts::PlatformVerifier)
+        .build()
+}
+
 fn model_directory() -> Result<PathBuf> {
     // A supplied dictionary or settings folder must never select an executable.
     Ok(ProjectDirs::from("org", "Wordcel", "Wordcel Rust Dev")
@@ -982,6 +990,7 @@ pub fn serve(
                 json!({"version":1,"type":"audio","audio":app.recordings(),"error":error})
             }
             Action::Play {
+                language,
                 profile,
                 request,
                 term,
@@ -992,7 +1001,9 @@ pub fn serve(
                 if !app.accepts(profile) {
                     continue;
                 }
-                app.play(profile, &mut audio, &proxy, request, term, reading, source);
+                app.play(
+                    profile, language, &mut audio, &proxy, request, term, reading, source,
+                );
                 continue;
             }
             Action::AnkiSettings { mut settings } => {

@@ -180,7 +180,7 @@ fn send(job: Job, timeout: Duration) -> Result<Outcome> {
                 .to_ascii_lowercase();
             if matches!(
                 ext.as_str(),
-                "mp3" | "ogg" | "wav" | "m4a" | "flac" | "opus"
+                "mp3" | "ogg" | "oga" | "wav" | "m4a" | "flac" | "opus"
             ) {
                 let name = client.store_media(&clip.data, &ext)?;
                 values["word_audio"] = format!("[sound:{name}]").into();
