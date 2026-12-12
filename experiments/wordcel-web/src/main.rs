@@ -1,0 +1,193 @@
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::borrow::Cow;
+use std::io::{self, BufRead, Write};
+use std::path::PathBuf;
+use tao::dpi::LogicalSize;
+use tao::event::{Event, WindowEvent};
+use tao::event_loop::{ControlFlow, EventLoopBuilder};
+use tao::window::WindowBuilder;
+use wry::{http::Response, NewWindowResponse, WebContext, WebViewBuilder};
+
+const HOME: &str = "wordcel://localhost/";
+const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'";
+
+fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
+    let (mime, data): (&str, &[u8]) = match path {
+        "/" => (
+            "text/html; charset=utf-8",
+            include_bytes!("../ui/index.html"),
+        ),
+        "/popup.js" => ("application/javascript", include_bytes!("../ui/popup.js")),
+        "/popup.css" => ("text/css", include_bytes!("../ui/popup.css")),
+        "/sans.ttf" => (
+            "font/ttf",
+            include_bytes!("../../../src/wordcel/resources/fonts/NotoSans.ttf"),
+        ),
+        "/italic.ttf" => (
+            "font/ttf",
+            include_bytes!("../../../src/wordcel/resources/fonts/NotoSans-Italic.ttf"),
+        ),
+        "/japanese.ttf" => (
+            "font/ttf",
+            include_bytes!("../../../src/wordcel/resources/fonts/NotoSansJP.ttf"),
+        ),
+        "/arabic.ttf" => (
+            "font/ttf",
+            include_bytes!("../../../src/wordcel/resources/fonts/NotoNaskhArabic.ttf"),
+        ),
+        _ => {
+            return Response::builder()
+                .status(404)
+                .body(Cow::Borrowed(&[][..]))
+                .unwrap()
+        }
+    };
+    Response::builder()
+        .header("Content-Type", mime)
+        .header("Content-Security-Policy", CSP)
+        .header("X-Content-Type-Options", "nosniff")
+        .body(Cow::Borrowed(data))
+        .unwrap()
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
+enum Action {
+    Ready,
+    Painted {
+        id: u64,
+        elapsed: f64,
+    },
+    Lookup {
+        id: u64,
+        text: String,
+        language: String,
+        preview: bool,
+        offset: usize,
+    },
+    Pin {
+        pinned: bool,
+    },
+    Fit {
+        height: Option<u32>,
+    },
+    Close,
+}
+
+enum Message {
+    Result(Value),
+    Pin(bool),
+    Fit(Option<u32>),
+    Close,
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = std::env::args_os()
+        .nth(1)
+        .ok_or("Pass a dedicated web view data directory")?;
+    let event_loop = EventLoopBuilder::<Message>::with_user_event().build();
+    let hover = std::env::args_os().nth(2).as_deref() == Some(std::ffi::OsStr::new("--hover"));
+    let window = WindowBuilder::new()
+        .with_title("Wordcel · Search")
+        .with_focused(!hover)
+        .with_inner_size(LogicalSize::new(480, 360))
+        .build(&event_loop)?;
+    let input = event_loop.create_proxy();
+    let actions = event_loop.create_proxy();
+    let mut context = WebContext::new(Some(PathBuf::from(directory)));
+    let view = WebViewBuilder::new_with_web_context(&mut context)
+        .with_focused(!hover)
+        .with_custom_protocol("wordcel".into(), |_, request| asset(request.uri().path()))
+        .with_navigation_handler(|url| matches!(url.as_str(), HOME | "http://wordcel.localhost/"))
+        .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+        .with_download_started_handler(|_, _| false)
+        .with_ipc_handler(move |request| {
+            let Ok(action) = serde_json::from_str::<Action>(request.body()) else {
+                return;
+            };
+            match action {
+                Action::Fit { height } => {
+                    let _ = actions.send_event(Message::Fit(height));
+                }
+                Action::Pin { pinned } => {
+                    let _ = actions.send_event(Message::Pin(pinned));
+                }
+                Action::Close => {
+                    let _ = actions.send_event(Message::Close);
+                }
+                _ => {
+                    if writeln!(
+                        io::stdout().lock(),
+                        "{}",
+                        serde_json::to_string(&action).unwrap()
+                    )
+                    .is_err()
+                    {
+                        let _ = actions.send_event(Message::Close);
+                    }
+                }
+            }
+        })
+        .with_url(HOME)
+        .build(&window)?;
+    std::thread::spawn(move || {
+        for line in io::stdin().lock().lines().map_while(Result::ok) {
+            match serde_json::from_str::<Value>(&line) {
+                Ok(data) if data["version"] == 1 => {
+                    if input.send_event(Message::Result(data)).is_err() {
+                        return;
+                    }
+                }
+                _ => break,
+            }
+        }
+        let _ = input.send_event(Message::Close);
+    });
+    let mut search_height = None;
+    event_loop.run(move |event, _, control| {
+        *control = ControlFlow::Wait;
+        match event {
+            Event::UserEvent(Message::Close)
+            | Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => *control = ControlFlow::Exit,
+            Event::UserEvent(Message::Pin(pinned)) => window.set_always_on_top(pinned),
+            Event::UserEvent(Message::Fit(height)) => {
+                let mut size = window.inner_size().to_logical::<f64>(window.scale_factor());
+                if let Some(target) = height {
+                    search_height.get_or_insert(size.height);
+                    size.height = f64::from(target);
+                    window.set_inner_size(size);
+                } else if let Some(previous) = search_height.take() {
+                    size.height = previous;
+                    window.set_inner_size(size);
+                }
+            }
+            Event::UserEvent(Message::Result(data)) => {
+                if let Err(error) = view.evaluate_script(&format!("window.receive({data})")) {
+                    eprintln!("Web view: {error}");
+                    *control = ControlFlow::Exit;
+                }
+            }
+            _ => {}
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_bundled_assets_and_named_commands() {
+        assert_eq!(asset("/popup.js").status(), 200);
+        assert_eq!(asset("/../Cargo.toml").status(), 404);
+        assert!(
+            serde_json::from_str::<Action>(r#"{"action":"open","url":"https://example.org"}"#)
+                .is_err()
+        );
+        assert!(serde_json::from_str::<Action>(r#"{"action":"pin","pinned":"yes"}"#).is_err());
+    }
+}

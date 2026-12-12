@@ -1,0 +1,32 @@
+@font-face { font-family: Wordcel; src: url(/sans.ttf); font-weight: 100 900 }
+@font-face { font-family: Wordcel; src: url(/italic.ttf); font-weight: 100 900; font-style: italic }
+@font-face { font-family: Japanese; src: url(/japanese.ttf); font-weight: 100 900 }
+@font-face { font-family: Arabic; src: url(/arabic.ttf); font-weight: 400 700 }
+:root { color-scheme: dark; --muted: #b3b3b3; --border: #404040 }
+* { box-sizing: border-box }
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; padding: 4px 6px;
+  border: 1px solid var(--border);
+  background: black; color: white; font: 15px Wordcel, Japanese, Arabic, sans-serif }
+form { display: flex; gap: .3em; align-items: baseline; flex-wrap: wrap }
+input, button, select { font: inherit; color: inherit; background: #101010; border: 0; padding: .2em .35em }
+input { flex: 1 1 6em; min-width: 3em; border-bottom: 1px solid var(--border) }
+button, select, summary { cursor: pointer }
+button:disabled { color: var(--muted); cursor: default }
+button:hover:enabled, button[aria-pressed=true], summary:hover { background: #242424 }
+:focus-visible { outline: 1px solid currentColor; outline-offset: -1px }
+main { flex: 1; min-height: 0; margin-top: 4px }
+article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-width: thin }
+.from-hover form { order: 2; justify-content: flex-end }
+.from-hover main { margin: 0 }
+.from-hover input, .from-hover select { display: none }
+article:lang(ja) { font-family: Japanese, Wordcel, sans-serif }
+article:lang(ar) { font-family: Wordcel, Arabic, sans-serif }
+h2 { font-size: 20px; font-weight: normal; margin: 0 }
+p, ol, ul { margin: 2px 0 }
+ol, ul { padding-inline-start: 1.6em }
+li::marker, summary, .source, .metadata, .part-of-speech { color: var(--muted) }
+li { margin-block: 1px }
+.source { margin: 4px 0 1px }
+summary { width: fit-content }
+rt { font-size: 50% }
+#status:empty { display: none }

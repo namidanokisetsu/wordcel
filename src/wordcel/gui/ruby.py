@@ -41,7 +41,9 @@ def _reading_text(encoded):
     return document.toPlainText()
 
 
-def ruby_html(base, reading, color=None, *, kanji=(), kanji_group=None):
+def ruby_html(base, reading, color=None, *, kanji=(), kanji_group=None, web=False):
+    if web:
+        return f'<ruby>{base}<rt>{reading}</rt></ruby>'
     # Distinct anchors prevent Qt from merging adjacent identical readings.
     suffix = f'/{quote("".join(kanji), safe="")}' if kanji else ""
     if suffix and kanji_group is not None:

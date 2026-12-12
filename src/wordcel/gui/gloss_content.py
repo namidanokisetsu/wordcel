@@ -95,7 +95,7 @@ class _GlossConverter(StructuredContentConverter):
     def __init__(self, expanded=False, limit=360, preview=False, generic_source=False, term="",
                  details_expanded=(), detail_prefix="", definitions=(), definition_furigana=False, preview_definitions=3,
                  grammar=True, hidden_sections=(), compact=None, language="ja", parts_of_speech=True,
-                 inline_unnamed_details=False):
+                 inline_unnamed_details=False, web=False):
         super().__init__()
         self.preview_definitions = preview_definitions
         self.definition_furigana = definition_furigana
@@ -105,6 +105,7 @@ class _GlossConverter(StructuredContentConverter):
         self.language = language
         self.hidden_sections = hidden_sections
         self.inline_unnamed_details = inline_unnamed_details
+        self.web = web
         self.colors = surface_colors(config.color_background, config.color_foreground)
         self.expanded = expanded
         self.preview = preview
@@ -206,7 +207,7 @@ class _GlossConverter(StructuredContentConverter):
             label = (self._node_to_html(summary.get("content")) if summary else "") or "More"
             inline = ((section == "examples" and not self.preview and self.language != "ja")
                       or (self.inline_unnamed_details and label.strip().casefold() == "more"))
-            body = self._node_to_html([child for child in children if child is not summary]) if opened or inline else ""
+            body = self._node_to_html([child for child in children if child is not summary]) if opened or inline or self.web else ""
         finally:
             self.expanded, self.remaining = expanded, remaining
         muted = self.colors["muted"]
@@ -214,6 +215,8 @@ class _GlossConverter(StructuredContentConverter):
             body = f'<div style="color:{muted}">{body}</div>'
         if inline:
             return body
+        if self.web:
+            return f'<details><summary><small>{label}</small></summary>{body}</details>'
         return (f'<div><a name="details-{key}"></a><a href="details:{key}" '
                 f'title="{"Collapse" if opened else "Expand"}" style="color:{muted}"><small>'
                 f'{disclosure_html(opened, muted, round(config.font_size_definitions * .6))} '
@@ -256,7 +259,7 @@ class _GlossConverter(StructuredContentConverter):
             if tag == "rt":
                 reading = self._node_to_html(child.get("content"))
                 text = "".join(base)
-                parts.append((ruby_html(text, reading) if self.definition_furigana else
+                parts.append((ruby_html(text, reading, web=self.web) if self.definition_furigana else
                               f'{text} [{reading}]') if text and reading else text)
                 base = []
             else:

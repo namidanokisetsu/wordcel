@@ -158,7 +158,7 @@ def render_result(result, expanded=(), preview=False, overlay_actions=False, sho
                   preview_frequency=True, preview_pitch=True, preview_definitions=3,
                   pinned_frequency=True, pinned_pitch=True, grammar=None, separate_headwords=False,
                   headword_actions=0, hidden_sections=None, dictionary_labels=True, compact=None, groups=None,
-                  parts_of_speech=True, compact_sources=(), inline_unnamed_details=False):
+                  parts_of_speech=True, compact_sources=(), inline_unnamed_details=False, web=False):
     """Share lexical headings while preserving the configured dictionary order."""
     preview_definitions = max(0, min(50, preview_definitions))
     compact = preview if compact is None else preview and compact
@@ -232,7 +232,7 @@ def render_result(result, expanded=(), preview=False, overlay_actions=False, sho
             pitch = ""
             if pitches:
                 from wordcel.dictionary.pitch import render_pitches
-                pitch = render_pitches(pitches, inline=True, separator=" ", font_size=reading_size)
+                pitch = render_pitches(pitches, inline=True, native=not web, separator=" ", font_size=reading_size)
             metadata = _metadata(entries, combine_frequencies,
                                  show_frequencies=preview_frequency if preview else pinned_frequency,
                                  pitch=pitch, inline=True)
@@ -252,7 +252,7 @@ def render_result(result, expanded=(), preview=False, overlay_actions=False, sho
             metadata = ""
         if result.source == "ja" and headword_furigana and reading and reading != term:
             parts.append(f'<h2><a name="scroll-headword-{group_index}"></a>'
-                         f'{ruby_html(escape(term), escape(reading), config.color_highlight_word, kanji=kanji if not compact else (), kanji_group=group_index)}{metadata}</h2>')
+                         f'{ruby_html(escape(term), escape(reading), config.color_highlight_word, kanji=kanji if not compact else (), kanji_group=group_index, web=web)}{metadata}</h2>')
         else:
             parts.append(f'<h2><a name="scroll-headword-{group_index}"></a>{display_term_html}{metadata}</h2>')
         if arabic_metadata:
@@ -285,7 +285,7 @@ def render_result(result, expanded=(), preview=False, overlay_actions=False, sho
                                         details_expanded=details_expanded, detail_prefix=f"{group_index}:{index}",
                                         definition_furigana=definition_furigana,
                                         grammar=grammar_tags, language=result.source, parts_of_speech=parts_of_speech,
-                                        inline_unnamed_details=inline_unnamed_details,
+                                        inline_unnamed_details=inline_unnamed_details, web=web,
                                         definitions=tuple(definition for definitions in normalized for definition in definitions))
             definitions, sections = [], []
             visible_entries = () if hidden else zip(entry_tags, normalized)
@@ -309,10 +309,13 @@ def render_result(result, expanded=(), preview=False, overlay_actions=False, sho
                            if source != first_source else "")
                 if dictionary_labels:
                     label = converter.first_source or _source_name(source)
-                    parts.append(f'<p class="source">{section}<a href="collapse:{group_index}:{index}" '
-                                 f'title="{"Expand" if hidden else "Collapse"}" style="color:{muted}">'
-                                 f'<small>{disclosure_html(not hidden, muted, round(config.font_size_definitions * .6))} '
-                                 f'{escape(label)}</small></a></p>')
+                    if web:
+                        parts.append(f'{section}<details open><summary class="source"><small>{escape(label)}</small></summary>')
+                    else:
+                        parts.append(f'<p class="source">{section}<a href="collapse:{group_index}:{index}" '
+                                     f'title="{"Expand" if hidden else "Collapse"}" style="color:{muted}">'
+                                     f'<small>{disclosure_html(not hidden, muted, round(config.font_size_definitions * .6))} '
+                                     f'{escape(label)}</small></a></p>')
                 else:
                     parts.append(section)
             for section_index, (heading, definitions, supplements) in enumerate(sections):
@@ -332,6 +335,8 @@ def render_result(result, expanded=(), preview=False, overlay_actions=False, sho
                     parts.append(supplement)
             if more and not full and not hidden and not preview:
                 parts.append(f'<p class="metadata"><a href="expand:{group_index}:{index}" style="text-decoration:underline">More</a></p>')
+            if web and not compact and dictionary_labels:
+                parts.append("</details>")
     if result.analyses and not result.entries:
         from wordcel.language.turkish_analyzer import grammar_labels
         lemmas = OrderedDict()
