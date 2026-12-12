@@ -1,4 +1,5 @@
 mod duplication;
+pub mod navigation;
 use image::{DynamicImage, RgbaImage};
 use serde_json::{json, Value};
 use windows::Win32::{

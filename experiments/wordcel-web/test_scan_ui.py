@@ -1,0 +1,73 @@
+"""Exercise popup controls in an isolated browser profile without sending system input."""
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
+UI = Path(__file__).parent / "ui"
+
+
+@unittest.skipUnless(EDGE.exists(), "Windows Edge")
+class ScanControls(unittest.TestCase):
+    def test_scan_controls(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+            root = Path(directory)
+            shutil.copytree(UI, root / "ui")
+            page = root / "ui/index.html"
+            html = page.read_text(encoding="utf-8").replace('src="/', 'src="').replace('href="/', 'href="')
+            script = """
+<script>
+const sent = [];
+window.ipc = {postMessage: value => sent.push(JSON.parse(value))};
+window.onload = () => {
+    const check = (condition, name) => {if (!condition) throw Error(name)};
+    try {
+        receive({version:1,type:"init",scan:true,scrollKeys:true,language:"ja",languages:["ja","en"],
+            profiles:{ja:{language:"ja",target:"en"},en:{language:"en",target:"ja"}}});
+        element("profile").click();
+        element("profile-name").value = "Game";
+        element("duplicate-profile").click();
+        check(sent.at(-1).operation === "duplicate" && sent.at(-1).target === "en", "duplicate");
+        receive({version:1,type:"profile",language:"game",languages:["game","ja"],packs:[],
+            profiles:{game:{language:"ja",name:"Game",target:"en"},ja:{language:"ja"}}});
+        element("keys").click();
+        element("game-keys").click();
+        element("scroll-keys").click();
+        element("hold-key").click();
+        keyEditor.dispatchEvent(new KeyboardEvent("keydown",{code:"F7",bubbles:true}));
+        element("save-keys").click();
+        const saved = sent.at(-1);
+        check(saved.language === "game" && saved.keys.hold === "F7" && saved.keys.pin === "F9"
+            && saved.keys.dismiss === "F10" && saved.keys.scroll, "keys");
+        receive({version:1,type:"keys",profile:"game",keys:saved.keys});
+        query.value = "original";
+        element("scan").click();
+        check(sent.at(-1).action === "scan" && sent.at(-1).language === "game", "start");
+        receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",
+            preview:"<p>Preview</p>",full:"<p>Meaning</p>".repeat(100)});
+        scrollScan(34);
+        check(current.article.scrollTop === 0, "preview");
+        pinScan();
+        scrollScan(34);
+        check(current.article.scrollTop > 0, "page down");
+        scrollScan(36);
+        check(current.article.scrollTop === 0, "home");
+        unpinScan();
+        endScan();
+        check(query.value === "original" && !pinned && !current, "restore");
+        document.body.textContent = "passed";
+    } catch (error) { document.body.textContent = error.stack; }
+};
+</script>"""
+            page.write_text(html.replace("</head>", script + "</head>"), encoding="utf-8")
+            output = subprocess.run([EDGE, "--headless", "--no-first-run", "--disable-background-networking",
+                                     f"--user-data-dir={root / 'browser'}", "--dump-dom", page.as_uri()],
+                                    capture_output=True, timeout=30, check=True).stdout.decode()
+            self.assertIn(">passed</body>", output, output[-500:])
+
+
+if __name__ == "__main__":
+    unittest.main()

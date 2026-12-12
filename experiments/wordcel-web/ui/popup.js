@@ -319,6 +319,7 @@ function keyHint() {
 function showKeys(keys, active = null) {
     draftKeys = {...keys};
     recording = active;
+    element("scroll-keys").checked = Boolean(keys.scroll);
     element("key-error").textContent = "";
     for (const name of Object.keys(standardKeys)) {
         const button = element(name + "-key");
@@ -340,6 +341,7 @@ keyEditor.onkeydown = event => {
     }
     showKeys({...draftKeys, [recording]:event.code});
 };
+element("scroll-keys").onchange = event => draftKeys.scroll = event.target.checked;
 element("default-keys").onclick = () => showKeys(standardKeys);
 element("game-keys").onclick = () => showKeys({hold:"F8", pin:"F9", dismiss:"F10"});
 element("cancel-keys").onclick = () => keyEditor.close();
@@ -369,11 +371,21 @@ window.endScan = error => {
     controls();
     query.focus();
 };
+window.scrollScan = code => {
+    if (!beforeScan || !pinned || !current || document.querySelector("dialog[open]")) return;
+    const box = current.article;
+    const css = getComputedStyle(box);
+    const line = parseFloat(css.lineHeight) || parseFloat(css.fontSize);
+    const page = Math.max(line, box.clientHeight - line);
+    if (code === 35 || code === 36) box.scrollTop = code === 35 ? box.scrollHeight : 0;
+    else box.scrollTop += ({33:-page, 34:page, 38:-line, 40:line})[code] || 0;
+};
 window.unpinScan = () => { if (pinned && beforeScan) pin.click(); };
 window.pinScan = () => { if (!pinned && current?.fromHover) pin.click(); };
 window.receive = data => {
     if (data.version !== 1) return;
     if (data.type === "init") {
+        element("scroll-option").hidden = !data.scrollKeys;
         element("scan").hidden = element("keys").hidden = !data.scan;
         scanKeys = data.scanKeys || {};
         dictionaries.hidden = !data.writable;

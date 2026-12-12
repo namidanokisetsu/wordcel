@@ -16,6 +16,8 @@ static NEXT: AtomicU64 = AtomicU64::new(1);
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 pub struct Keys {
+    #[serde(default)]
+    scroll: bool,
     hold: String,
     pin: String,
     dismiss: String,
@@ -23,6 +25,7 @@ pub struct Keys {
 impl Default for Keys {
     fn default() -> Self {
         Self {
+            scroll: false,
             hold: "Shift".into(),
             pin: "Click".into(),
             dismiss: "Escape".into(),
@@ -102,6 +105,8 @@ pub enum Event {
     Hide,
     Pin,
     Unpin,
+    #[cfg(windows)]
+    Scroll(i32),
     End(Option<String>),
 }
 
@@ -166,6 +171,8 @@ impl Session {
         });
         std::thread::spawn(move || {
             let send = |event| proxy.send_event(Message::Live(id, event)).is_ok();
+            #[cfg(windows)]
+            let mut navigation = super::windows::navigation::Navigation::default();
             let mut display = None;
             let mut frame = None;
             let mut last = None;
@@ -189,9 +196,17 @@ impl Session {
                     break;
                 }
                 if pinned.load(SeqCst) {
+                    #[cfg(windows)]
+                    if keys.scroll {
+                        navigation.poll(|key| {
+                            send(Event::Scroll(key));
+                        });
+                    }
                     mouse = is_pressed(&keys.pin);
                     continue;
                 }
+                #[cfg(windows)]
+                navigation.clear();
                 let down = is_pressed(&keys.pin);
                 let clicked = down && !mouse;
                 mouse = down;
@@ -226,6 +241,8 @@ impl Session {
                     if display.is_some() {
                         send(Event::Hide);
                     }
+                    #[cfg(windows)]
+                    navigation.remember();
                     display = Some(screen);
                     ticket = NEXT.fetch_add(1, SeqCst);
                     generation.store(ticket, SeqCst);

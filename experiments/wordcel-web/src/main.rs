@@ -340,6 +340,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         }
                     }
+                    #[cfg(windows)]
+                    Control::Scroll(key) => {
+                        if shown != 0
+                            && live
+                                .as_ref()
+                                .is_some_and(|s| s.pinned.load(std::sync::atomic::Ordering::SeqCst))
+                        {
+                            let _ = view.evaluate_script(&format!("window.scrollScan({key})"));
+                        }
+                    }
                     Control::Unpin => {
                         let _ = view.evaluate_script("window.unpinScan()");
                     }
