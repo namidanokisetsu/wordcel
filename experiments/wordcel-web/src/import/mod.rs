@@ -333,6 +333,7 @@ pub fn install(
     selected: Option<&crate::inventory::Pack>,
     cancelled: impl Fn() -> bool,
 ) -> Result<PathBuf> {
+    let started = std::time::Instant::now();
     let check = || -> Result<()> {
         if cancelled() {
             Err("Dictionary import cancelled.".into())
@@ -399,7 +400,9 @@ pub fn install(
     let db = Connection::open(tmp.path())?;
     db.execute_batch(include_str!("schema.sql"))?;
     db.execute_batch("BEGIN")?;
+    let ready = std::time::Instant::now();
     archive.banks(&db, lang, &check)?;
+    let loaded = std::time::Instant::now();
     check()?;
     db.execute_batch(include_str!("indexes.sql"))?;
     let mut meta = BTreeMap::<&str, String>::new();
@@ -515,6 +518,7 @@ pub fn install(
         return Err("Dictionary integrity check failed.".into());
     }
     drop(db);
+    let indexed = std::time::Instant::now();
     tmp.as_file().sync_all()?;
     check()?;
     let mut added = vec![];
@@ -556,6 +560,17 @@ pub fn install(
             let _ = fs::remove_dir(assets);
         }
         return Err(e);
+    }
+    if std::env::var("WORDCEL_TIMING").as_deref() == Ok("1") {
+        let end = std::time::Instant::now();
+        eprintln!(
+            "import prepare_ms={} rows_ms={} index_check_ms={} publish_ms={} elapsed_ms={}",
+            (ready - started).as_millis(),
+            (loaded - ready).as_millis(),
+            (indexed - loaded).as_millis(),
+            (end - indexed).as_millis(),
+            (end - started).as_millis()
+        );
     }
     Ok(dest)
 }
