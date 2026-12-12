@@ -76,18 +76,10 @@ impl Archive {
         } else if node.is_object() {
             if node["type"] == "image" || node["tag"] == "img" {
                 if let Some(name) = node["path"].as_str() {
-                    let ext = Path::new(name)
-                        .extension()
-                        .and_then(|e| e.to_str())
-                        .unwrap_or("")
-                        .to_ascii_lowercase();
                     if !name.starts_with('/')
                         && !name.contains(['\\', ':'])
                         && !name.split('/').any(|p| p == "..")
-                        && matches!(
-                            ext.as_str(),
-                            "png" | "jpg" | "jpeg" | "bmp" | "webp" | "gif" | "avif"
-                        )
+                        && image_path(name)
                     {
                         if !self.images.contains_key(name) {
                             let asset = self.image(name)?;
@@ -164,7 +156,24 @@ impl Archive {
     }
 }
 
-fn current(dest: &Path, lang: &str, digest: &str, replacement: Option<&str>) -> Result<bool> {
+fn image_path(name: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| {
+            ["png", "jpg", "jpeg", "bmp", "webp", "gif", "avif"]
+                .iter()
+                .any(|e| ext.eq_ignore_ascii_case(e))
+        })
+}
+
+fn current(
+    dest: &Path,
+    lang: &str,
+    digest: &str,
+    replacement: Option<&str>,
+    has_images: bool,
+) -> Result<bool> {
     if !dest.try_exists()? {
         return Ok(false);
     }
@@ -195,9 +204,13 @@ fn current(dest: &Path, lang: &str, digest: &str, replacement: Option<&str>) -> 
         || field("definition_tags_version") != "1"
         || (lang == "ar"
             && (field("form_metadata_version") != "1" || field("arabic_alias_version") != "1"))
-        || field("media_version") != "1"
-        || field("image_failures") != "0"
     {
+        return Ok(false);
+    }
+    if !has_images {
+        return Ok(true);
+    }
+    if field("media_version") != "1" || fields.get("image_failures").is_some_and(|n| n != "0") {
         return Ok(false);
     }
     let Ok(files) = serde_json::from_str::<Vec<String>>(field("image_files")) else {
@@ -319,7 +332,8 @@ pub fn install(
     }
     archive.stem = format!("{lang}-{digest}");
     let dest = directory.join(format!("{}.sqlite3", archive.stem));
-    if current(&dest, lang, &digest, replacement)? {
+    let has_images = archive.zip.file_names().any(image_path);
+    if current(&dest, lang, &digest, replacement, has_images)? {
         return Ok(dest);
     }
     let assets = dest.with_extension("assets");
@@ -430,7 +444,7 @@ pub fn install(
         .write(true)
         .open(directory.join(".import.lock"))?;
     lock.lock()?;
-    if current(&dest, lang, &digest, replacement)? {
+    if current(&dest, lang, &digest, replacement, has_images)? {
         return Ok(dest);
     }
     check()?;

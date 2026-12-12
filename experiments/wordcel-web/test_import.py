@@ -46,12 +46,14 @@ class ImportTests(unittest.TestCase):
             root = Path(tmp)
             dest = root / "rust"
 
-            def compare(path, directory):
-                name = subprocess.check_output([
+            def compare(path, directory, *, check_repair=False):
+                oracle = [
                     sys.executable, "-c",
                     "from pathlib import Path; import sys; from wordcel.dictionary.library import import_yomitan; "
                     "print(import_yomitan(*map(Path,sys.argv[1:])).name)",
-                    path, directory], env=dict(os.environ, PYTHONPATH=str(REFERENCE_DIR / "src")), text=True)
+                    path, directory]
+                env = dict(os.environ, PYTHONPATH=str(REFERENCE_DIR / "src"))
+                name = subprocess.check_output(oracle, env=env, text=True)
                 expected = directory / name.strip()
                 actual = dest / expected.name
                 command = [READER, "--import", dest, path]
@@ -71,6 +73,18 @@ class ImportTests(unittest.TestCase):
                     subprocess.check_output(command)
                     self.assertEqual(snapshot(expected), snapshot(actual))
 
+                    if check_repair:
+                        for key, rebuild in (("media_version", False), ("definition_tags_version", True)):
+                            for db_path in (expected, actual):
+                                with closing(sqlite3.connect(db_path)) as db:
+                                    db.execute("DELETE FROM metadata WHERE key=?", (key,))
+                                    db.commit()
+                            subprocess.check_output(oracle, env=env)
+                            subprocess.check_output(command)
+                            reference = snapshot(expected)
+                            self.assertEqual(key in reference["metadata"], rebuild)
+                            self.assertEqual(reference, snapshot(actual))
+
             create_library(root / "reference", compare)
             archive = root / "test.zip"
             with ZipFile(archive, "w") as z:
@@ -81,7 +95,7 @@ class ImportTests(unittest.TestCase):
                 z.writestr("term_bank_1.json", json.dumps([row]))
                 z.writestr("term_meta_bank_1.json", json.dumps([["猫", "freq", 12]]))
                 z.writestr("kanji_bank_1.json", json.dumps([["猫", "ビョウ", "ねこ", "", ["cat"], {}]]))
-            compare(archive, root / "reference")
+            compare(archive, root / "reference", check_repair=True)
             for version in (1, 2):
                 with ZipFile(archive, "w", compression=ZIP_DEFLATED) as z:
                     z.writestr("index.json", json.dumps(dict(title="Legacy", version=version)))
