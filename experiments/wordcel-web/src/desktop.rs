@@ -225,9 +225,11 @@ impl Desktop {
                 .map(str::to_owned)
         };
         let mut profiles: IndexSet<String> = saved("profileOrder").collect();
-        profiles.extend(library.packs.iter().map(|p| p.value("language").to_owned()));
-        profiles.extend(["ja".to_owned(), "tr".into(), "en".into()]);
-        profiles.extend(saved("custom"));
+        if profiles.is_empty() {
+            profiles.extend(library.packs.iter().map(|p| p.value("language").to_owned()));
+            profiles.extend(["ja".to_owned(), "tr".into(), "en".into()]);
+            profiles.extend(saved("custom"));
+        }
         profiles.retain(|id| settings["deleted"][id] != true);
         let active = preferred.to_owned();
         profiles.insert(active.clone());
@@ -292,8 +294,10 @@ impl Desktop {
             save(&self.settings_path, &next)?;
             self.settings = next;
         }
-        self.profiles
-            .extend(library.packs.iter().map(|p| p.value("language").to_owned()));
+        if !self.settings["profileOrder"].is_array() {
+            self.profiles
+                .extend(library.packs.iter().map(|p| p.value("language").to_owned()));
+        }
         self.profiles
             .retain(|id| self.settings["deleted"][id] != true || *id == self.active);
         self.search.library = library;
@@ -1093,6 +1097,14 @@ mod tests {
             db.execute("CREATE TABLE metadata(key TEXT,value TEXT)", [])?;
             db.execute("INSERT INTO metadata VALUES ('title',?1),('resource_id',?1),('language','ja'),('schema_version','3')",[name])?;
         }
+        save(
+            &root.path().join("settings.json"),
+            &json!({"active":"game","profileOrder":["game"],"profiles":{"game":{"language":"ja"}}}),
+        )?;
+        let mut named = Desktop::open(&options)?;
+        named.reload(&options.library, None)?;
+        assert_eq!(named.profiles.iter().collect::<Vec<_>>(), ["game"]);
+        drop(named);
         save(
             &root.path().join("settings.json"),
             &json!({"profileOrder":["tr","ja","tr","en"]}),
