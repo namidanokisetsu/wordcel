@@ -74,7 +74,8 @@ def check_settings(command, root, library, env):
                 "profiles/game/anki/duplicate_decks":json.dumps(["Test A","Test B"]),
                 "profiles/game/anki/check_all_models":True,
                 "profiles/game/shown_grammar_dictionaries":["A"],"profiles/game/hidden_examples_dictionaries":["B"],
-                "profiles/game/snap_scrolling":False,
+                "profiles/game/snap_scrolling":False, "profiles/game/pinned_grammar":True,
+                "profiles/game/preview_parts_of_speech":False, "profiles/game/buttons/copy":True,
                 "profiles/game/scale":120, "profiles/game/theme_name":"Tokyo Night",
                 "profiles/game/popup/back_shortcut":"Ctrl+Alt+J",
                 "profiles/game/hotkey":"<ctrl>+<shift>+d","profiles/game/copy_hotkey":"<ctrl>+<shift>+x",
@@ -110,6 +111,8 @@ def check_settings(command, root, library, env):
         model=a.model, fields=a.fields, tags=list(a.tags), allow=a.duplicate_action=="allow",
         duplicates=dict(scope=a.duplicate_scope, decks=list(a.duplicate_decks), all_models=a.check_all_models))
     display = game["display"]
+    assert display["pinnedGrammar"] and not display["previewGrammar"] and display["copyButton"]
+    assert not display["previewPartsOfSpeech"] and display["pinnedPartsOfSpeech"]
     assert display["shownGrammar"] == ["A"] and display["hiddenExamples"] == ["B"] and not display["snapScrolling"]
     style = display["appearance"]
     assert (style["theme"], style["font"], style["headingSize"],style["scale"]) == ("Tokyo Night","Noto Sans JP",24,120)
@@ -135,7 +138,7 @@ def smoke(app):
         create_library(packs, prepare)
         preset = dict(html='<div><slot name="dictionaries"></slot></div><slot name="headword"></slot>', css="")
         layouts = {"tr": dict(selected="Reading", presets={"Reading": preset})}
-        (root / "settings.json").write_text(json.dumps(dict(layouts=layouts)))
+        (root / "settings.json").write_text(json.dumps(dict(layouts=layouts, profiles={"tr":{"display":{"pinnedGrammar":True}}})))
         report = root / "paint.json"
         cases = [
                 ("tr", "kitaplar", ["kitap", "plural", "TDK", "book", "Masada bir kitap var."]),
