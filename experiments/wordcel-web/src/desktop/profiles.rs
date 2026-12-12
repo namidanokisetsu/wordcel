@@ -237,9 +237,6 @@ impl Desktop {
                 if next["startup"] == id {
                     next["startup"] = json!(active);
                 }
-                if let Some(custom) = next["custom"].as_array_mut() {
-                    custom.retain(|v| v != id)
-                }
                 if !id.starts_with("profile-") {
                     next["deleted"][id] = true.into()
                 }
@@ -281,13 +278,6 @@ impl Desktop {
                     if !order.insert(active.clone()) {
                         return Err("Duplicate profile ID.".into());
                     }
-                    if next["custom"].is_null() {
-                        next["custom"] = json!([]);
-                    }
-                    next["custom"]
-                        .as_array_mut()
-                        .ok_or("Invalid profiles.")?
-                        .push(json!(active));
                     if op == "duplicate" {
                         for scope in scoped {
                             if let Some(value) = self.settings[scope].get(id) {
@@ -305,6 +295,10 @@ impl Desktop {
             }
             _ => return Err("Unknown profile action.".into()),
         }
+        next.as_object_mut()
+            .ok_or("Invalid settings.")?
+            .remove("custom");
+        next["profileOrder"] = json!(order.iter().collect::<Vec<_>>());
         next["active"] = json!(active);
         let prefs = next["dictionaries"].get(&active);
         let replacement = if prefs != self.settings["dictionaries"].get(&self.active) {

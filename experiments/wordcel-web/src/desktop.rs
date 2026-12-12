@@ -201,20 +201,18 @@ impl Desktop {
             wordcel_web::inventory::recover_library(&options.library)?;
         }
         let library = Library::open(&options.library, settings["dictionaries"].get(preferred))?;
-        let mut profiles: IndexSet<_> = library
-            .packs
-            .iter()
-            .map(|p| p.value("language").to_owned())
-            .collect();
-        profiles.extend(["ja".to_owned(), "tr".into(), "en".into()]);
-        profiles.extend(
-            settings["custom"]
+        let saved = |key: &str| {
+            settings[key]
                 .as_array()
                 .into_iter()
                 .flatten()
                 .filter_map(Value::as_str)
-                .map(str::to_owned),
-        );
+                .map(str::to_owned)
+        };
+        let mut profiles: IndexSet<String> = saved("profileOrder").collect();
+        profiles.extend(library.packs.iter().map(|p| p.value("language").to_owned()));
+        profiles.extend(["ja".to_owned(), "tr".into(), "en".into()]);
+        profiles.extend(saved("custom"));
         profiles.retain(|id| settings["deleted"][id] != true);
         let active = preferred.to_owned();
         profiles.insert(active.clone());
@@ -1047,7 +1045,12 @@ mod tests {
             db.execute("CREATE TABLE metadata(key TEXT,value TEXT)", [])?;
             db.execute("INSERT INTO metadata VALUES ('title',?1),('resource_id',?1),('language','ja'),('schema_version','3')",[name])?;
         }
+        save(
+            &root.path().join("settings.json"),
+            &json!({"profileOrder":["tr","ja","tr","en"]}),
+        )?;
         let mut app = Desktop::open(&options)?;
+        assert_eq!(app.profiles.iter().collect::<Vec<_>>(), ["tr", "ja", "en"]);
         let prefs = json!({"order":["B","A"],"disabled":["B"]});
         app.reload(&options.library, Some(prefs))?;
         let expected = app.dictionaries();
@@ -1079,6 +1082,10 @@ mod tests {
         )?;
         let mut app = Desktop::open(&options)?;
         assert_eq!(app.active, copy);
+        assert_eq!(
+            app.profiles.iter().collect::<Vec<_>>(),
+            ["tr", "ja", "en", copy.as_str()]
+        );
         assert_eq!(app.descriptions()[&copy]["selection"], true);
         assert_eq!(app.descriptions()["ja"]["selection"], false);
         assert!(app.search.library.active("ja", None).len() == 2);
