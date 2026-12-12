@@ -5,7 +5,7 @@ function ankiCards(element, send, status, recordings) {
         encountered_form:"Encountered form", dictionary_term:"Dictionary form", sentence:"Sentence", sentence_furigana:"Sentence furigana", sentence_translation:"Translation",
         "popup-selection-text":"Selection", source:"Dictionary", language:"Language", frequency:"Frequency",
         "kanji-details":"Kanji details", pitch:"Pitch accent", pitch_positions:"Pitch positions", pitch_categories:"Pitch categories"};
-    let settings, request = 0;
+    let settings, request = 0, checking;
     const pending = new Map();
     const address = element("anki-endpoint"), key = element("anki-key"), clear = element("anki-clear-key");
     const refresh = element("anki-refresh"), deck = element("anki-deck"), model = element("anki-model");
@@ -156,11 +156,40 @@ function ankiCards(element, send, status, recordings) {
                 header.append(button);
             });
         },
+        check(page) {
+            const token = page?.data.ankiToken;
+            if (!token || page.preview || checking === token) return;
+            const buttons = page.article.querySelectorAll(".save-note");
+            if (!buttons.length) return;
+            checking = token;
+            for (const button of buttons) {
+                if (button.noteIds || button.disabled) continue;
+                button.replaceChildren(element("anki-checking").content.cloneNode(true));
+                button.title = "Checking Anki…";
+            }
+            send("ankicheck", {token});
+        },
+        checked(page, {token,groups,allow}) {
+            if (page?.data.ankiToken !== token || checking !== token) return;
+            page.article.querySelectorAll(".save-note").forEach((button,index) => {
+                if (button.disabled || button.noteIds) return;
+                const ids = groups?.[index];
+                if (ids?.length && !allow) {
+                    button.noteIds = ids;
+                    button.textContent = "✓";
+                    button.title = "Open in Anki";
+                } else {
+                    button.replaceChildren(element("anki-mark").content.cloneNode(true));
+                    button.title = !ids ? "Add to Anki (status unavailable)" : ids.length ? "Add another note" : "Save to Anki";
+                }
+            });
+        },
         saved({request,error,ids,existing}) {
             const button = pending.get(request);
             if (!button) return;
             pending.delete(request);
             button.disabled = false;
+            if (!button.noteIds) button.replaceChildren(element("anki-mark").content.cloneNode(true));
             if (ids) {
                 button.noteIds = ids;
                 button.textContent = existing ? "↗" : "✓";

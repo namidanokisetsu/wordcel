@@ -217,6 +217,8 @@ pub struct Queue {
     seq: u64,
     saves: Worker,
     discovery: Worker,
+    checks: Worker,
+    latest: Arc<std::sync::atomic::AtomicU64>,
 }
 
 #[derive(Default)]
@@ -311,6 +313,42 @@ impl Queue {
                 Ok(Outcome::Opened) => {}
             }
             reply
+        })
+    }
+
+    pub(super) fn check(
+        &mut self,
+        proxy: &EventLoopProxy<Message>,
+        token: u64,
+        settings: Settings,
+    ) -> Result<()> {
+        let page = self
+            .pages
+            .iter()
+            .find(|(id, _)| *id == token)
+            .ok_or("Entry unavailable.")?
+            .1
+            .clone();
+        let latest = self.latest.clone();
+        latest.store(token, Ordering::Release);
+        let proxy = proxy.clone();
+        self.checks.submit(move || {
+            if latest.load(Ordering::Acquire) != token {
+                return;
+            }
+            let words = render::anki::expressions(&page.entries);
+            let result = Client::new(&settings.endpoint, settings.key, Duration::from_secs(2))
+                .and_then(|client| {
+                    client.statuses(
+                        &settings.deck,
+                        &settings.model,
+                        &settings.duplicates,
+                        &words,
+                    )
+                });
+            let reply = json!({"version":1,"type":"ankiStatus","token":token,
+                               "allow":settings.allow,"groups":result.ok()});
+            let _ = proxy.send_event(Message::Result(reply));
         })
     }
 
@@ -430,6 +468,8 @@ mod tests {
         let url = format!("http://{}/", listener.local_addr()?);
         let server = std::thread::spawn(move || {
             for response in [
+                json!({"result":[{"result":{"Basic":1}},{"result":{"Original":2}}],"error":null}),
+                json!({"result":[{"result":[42,42]},{"result":[]}],"error":null}),
                 json!({"result":[{"result":["Front","Back"]},{"result":{"Basic":1}},{"result":{"Original":2}}],"error":null}),
                 json!({"result":[{"result":[]}],"error":null}),
                 json!({"result":null,"error":"duplicate"}),
@@ -477,6 +517,16 @@ mod tests {
             }
         });
         let timeout = Duration::from_secs(2);
+        let client = Client::new(&url, Some("fixture".into()), timeout)?;
+        assert_eq!(
+            client.statuses(
+                "Original",
+                "Basic",
+                &Default::default(),
+                &["猫".into(), "犬".into()]
+            )?,
+            vec![vec![42], vec![]]
+        );
         let mut worker = Worker::default();
         let (tx, rx) = std::sync::mpsc::channel();
         for _ in 0..3 {

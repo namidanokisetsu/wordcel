@@ -217,6 +217,9 @@ enum Action {
         key: Option<String>,
         model: Option<String>,
     },
+    AnkiCheck {
+        token: u64,
+    },
     AnkiSave {
         open: Option<Vec<u64>>,
         clip: Option<u64>,

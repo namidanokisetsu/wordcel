@@ -153,7 +153,7 @@ window.onload = () => {
         disclosure.open = true;
         const add = current.article.querySelector(".save-note");
         check(!current.sentence.offsetHeight, "hide sentence in preview");
-        check(!add.offsetHeight, "compact Anki");
+        check(!add.offsetHeight && !sent.some(s => s.action === "ankicheck"), "compact Anki");
         check(!example.offsetHeight, "compact example");
         const text = current.article.querySelector("p").firstChild;
         getSelection().setBaseAndExtent(text, 0, text, 4);
@@ -162,6 +162,11 @@ window.onload = () => {
         check(!sent.some(s => s.action === "record"), "hover disabled");
         pinScan();
         check(sent.filter(s => s.action === "record").length === 1, "record pin");
+        check(add.title === "Checking Anki…" && sent.some(s => s.action === "ankicheck" && s.token === 9), "check on pin");
+        receive({version:1,type:"ankiStatus",token:8,groups:[[111]]});
+        check(!add.noteIds, "stale duplicate");
+        receive({version:1,type:"ankiStatus",token:9,groups:[[22]],allow:true});
+        check(add.title === "Add another note" && !add.noteIds, "allow duplicates");
         const play = current.article.querySelector(".play-clip");
         play.click();
         const clip = sent.at(-1);

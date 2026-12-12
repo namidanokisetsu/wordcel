@@ -37,13 +37,15 @@
             if (!i) {
                 for (const id of ["anki-options", "anki-refresh", "anki-close"]) element(id).click();
             }
+            if (count === 1 && !current.preview)
+                await until(() => button()?.title === "Save to Anki", "Anki status");
             samples.push(await click("✓"));
         }
         await click("✓");
         if (count > 1) {
             await search("run");
-            await click("↗");
-            await click("↗");
+            await until(() => button()?.noteIds?.join() === "31,42", "Existing Anki note");
+            await click("✓");
             const before = replies.length;
             for (const word of ["kitap", "run", "resim"]) {
                 await search(word);

@@ -223,13 +223,67 @@ impl Client {
                 existing: vec![],
             });
         }
-        let models = ids(&meta[1])?;
+        let query = Self::queries(
+            deck,
+            model,
+            duplicates,
+            &meta[1..],
+            &[expression.to_owned()],
+        )?
+        .remove(0);
+        let existing = self.existing(&query)?;
+        Ok(Check {
+            options,
+            recheck: (!collection).then_some(query),
+            existing,
+        })
+    }
+
+    pub fn existing(&self, query: &str) -> Result<Vec<u64>> {
+        let results = self.batch(vec![self.action("findNotes", json!({"query":query}))])?;
+        Self::note_ids(&results[0])
+    }
+
+    pub fn statuses(
+        &self,
+        deck: &str,
+        model: &str,
+        duplicates: &Duplicates,
+        words: &[String],
+    ) -> Result<Vec<Vec<u64>>> {
+        if words.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut actions = vec![self.action("modelNamesAndIds", json!({}))];
+        if duplicates.scope != Scope::Collection {
+            actions.push(self.action("deckNamesAndIds", json!({})));
+        }
+        let meta = self.batch(actions)?;
+        let queries = Self::queries(deck, model, duplicates, &meta, words)?;
+        let actions = queries
+            .into_iter()
+            .map(|query| self.action("findNotes", json!({"query":query})))
+            .collect();
+        self.batch(actions)?.iter().map(Self::note_ids).collect()
+    }
+
+    fn queries(
+        deck: &str,
+        model: &str,
+        duplicates: &Duplicates,
+        meta: &[Value],
+        words: &[String],
+    ) -> Result<Vec<String>> {
+        let collection = duplicates.scope == Scope::Collection;
+        let tree = duplicates.scope == Scope::DeckRoot;
+        let root = deck.split("::").next().unwrap();
+        let models = ids(&meta[0])?;
         if !models.contains_key(model) {
             return Err("Check the Anki note type.".into());
         }
         let mut query = String::new();
         if !collection {
-            let decks = ids(&meta[2])?;
+            let decks = ids(&meta[1])?;
             let selected = duplicates.scope == Scope::Decks;
             if !decks.contains_key(deck)
                 || (selected && duplicates.decks.iter().any(|d| !decks.contains_key(d)))
@@ -247,25 +301,25 @@ impl Client {
                 .collect::<Vec<_>>();
             query = format!("did:{} ", matches.join(","));
         }
-        // The rendered expression already has Anki's HTML escaping.
-        let text = expression.replace('\\', "\\\\").replace('"', "\\\"");
-        let terms = models
+        Ok(words
             .iter()
-            .filter(|(name, _)| duplicates.all_models || *name == model)
-            .map(|(_, id)| format!("\"dupe:{id},{text}\""))
-            .collect::<Vec<_>>();
-        query.push_str(&format!("({})", terms.join(" or ")));
-        let existing = self.existing(&query)?;
-        Ok(Check {
-            options,
-            recheck: (!collection).then_some(query),
-            existing,
-        })
+            .map(|expression| {
+                let mut query = query.clone();
+                // The rendered expression already has Anki's HTML escaping.
+                let text = expression.replace('\\', "\\\\").replace('"', "\\\"");
+                let terms = models
+                    .iter()
+                    .filter(|(name, _)| duplicates.all_models || *name == model)
+                    .map(|(_, id)| format!("\"dupe:{id},{text}\""))
+                    .collect::<Vec<_>>();
+                query.push_str(&format!("({})", terms.join(" or ")));
+                query
+            })
+            .collect())
     }
 
-    pub fn existing(&self, query: &str) -> Result<Vec<u64>> {
-        let results = self.batch(vec![self.action("findNotes", json!({"query":query}))])?;
-        let found = results[0]
+    fn note_ids(value: &Value) -> Result<Vec<u64>> {
+        let found = value
             .as_array()
             .filter(|items| items.iter().all(positive))
             .ok_or("Invalid Anki note IDs.")?;

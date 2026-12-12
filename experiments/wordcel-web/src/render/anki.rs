@@ -2,6 +2,13 @@ use super::*;
 use indexmap::IndexSet;
 use serde_json::json;
 
+pub fn expressions(entries: &[Entry]) -> Vec<String> {
+    groups(entries)
+        .keys()
+        .map(|(word, _)| field(word))
+        .collect()
+}
+
 pub fn picture(filename: &str) -> String {
     format!(r#"<img src="{}">"#, field(filename))
 }

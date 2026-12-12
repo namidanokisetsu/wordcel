@@ -136,7 +136,8 @@ def exercise(executable, delay, media=False, screenshot=False):
             saves = [action for action in calls[1:] if action not in ("version","deckNames","modelNames")]
             if screenshot or media:
                 assert len(timings) == len(notes) == 1 and opened == ["nid:1"]
-                assert saves == ["multi","multi","storeMediaFile","multi","addNote","guiBrowse"], calls
+                expected = ["multi","multi","storeMediaFile","multi","addNote","guiBrowse"]
+                assert saves == (expected if screenshot else ["multi","multi"] + expected), calls
                 if media:
                     assert notes[0]["fields"]["Sound"] == "[sound:stored.wav]"
                 if screenshot:

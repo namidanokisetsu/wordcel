@@ -144,6 +144,7 @@ function matchTabs() {
 }
 function controls() {
     matchTabs();
+    if (!probe) cards.check(current);
     recordings.display();
     translations.display();
     if (current?.sentence) current.sentence.hidden = !pinned || !current.fromHover;
@@ -797,6 +798,7 @@ window.receive = data => {
     } else if (data.type === "audio" || data.type === "clip") recordings.receive(data);
     else if (data.type.startsWith("translation")) translations.receive(data);
     else if (data.type === "ankiBrowse") cards.discovered(data);
+    else if (data.type === "ankiStatus") cards.checked(current, data);
     else if (data.type === "ankiSaved") cards.saved(data);
     else if (data.type === "ankiSettings") {
         if (data.error) element("anki-error").textContent = data.error;

@@ -958,6 +958,23 @@ pub fn serve(
                     }
                 }
             }
+            Action::AnkiCheck { token } => {
+                if let Some(owner) = app
+                    .anki
+                    .owner(token, &app.active)
+                    .filter(|p| app.accepts(p))
+                {
+                    let settings = app.anki_for(owner);
+                    if (options.report.is_none() || fixture.is_some())
+                        && settings.enabled
+                        && settings.valid()
+                        && app.anki.check(&proxy, token, settings).is_ok()
+                    {
+                        continue;
+                    }
+                }
+                json!({"version":1,"type":"ankiStatus","token":token})
+            }
             Action::AnkiSave {
                 open,
                 clip,
