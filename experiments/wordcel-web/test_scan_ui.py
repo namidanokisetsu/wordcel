@@ -27,6 +27,7 @@ window.onload = () => {
     try {
         receive({version:1,type:"init",scan:true,scrollKeys:true,language:"ja",languages:["ja","en"],
             profiles:{ja:{language:"ja",target:"en"},en:{language:"en",target:"ja"}}});
+        visits.preferences({enabled:true,manual:true,pinned:true,hover:false,delay:0.5,retention:0});
         element("profile").click();
         element("profile-name").value = "Game";
         element("selection-lookup").click();
@@ -47,7 +48,7 @@ window.onload = () => {
         query.value = "original";
         element("scan").click();
         check(sent.at(-1).action === "scan" && sent.at(-1).language === "game", "start");
-        receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",
+        receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",token:1,
             kanji:[{character:"猫", meanings:["cat"],source:"A"}, {character:"猫", meanings:["feline"],source:"B"}],
             sharedMarkup:true, full:'<header class="headword"><h2>猫犬</h2></header><p>Preview</p><div class="example">Example</div><details><summary>More</summary></details>' + "<p>Meaning</p>".repeat(100)});
         const example = current.article.querySelector(".example");
@@ -58,7 +59,9 @@ window.onload = () => {
         getSelection().setBaseAndExtent(text, 0, text, 4);
         scrollScan(34);
         check(current.article.scrollTop === 0, "preview");
+        check(!sent.some(s => s.action === "record"), "hover disabled");
         pinScan();
+        check(sent.filter(s => s.action === "record").length === 1, "record pin");
         check(example.offsetHeight && disclosure.isConnected && disclosure.open, "inline example");
         check(getSelection().toString() === "Prev", "selection");
         scrollScan(34);
@@ -83,6 +86,12 @@ window.onload = () => {
         check(current.article.scrollTop === 0, "home");
         unpinScan();
         endScan();
+        check(sent.filter(s => s.action === "record").length === 1, "no backfill");
+        element("visits").click();
+        receive({version:1,type:"history",revision:sent.at(-1).revision,result:{languages:["ja"],total:1,
+            rows:[{form:"猫",context:"あ猫い",start:1,end:2,timestamp:100,id:1,words:[["ja","猫","ねこ"]]}]}});
+        check(element("history-list").querySelector("mark").textContent === "猫", "history span");
+        element("history-close").click();
         check(query.value === "original" && !pinned && !current, "restore");
         document.body.textContent = "passed";
     } catch (error) { document.body.textContent = error.stack; }

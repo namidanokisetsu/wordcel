@@ -2,6 +2,8 @@
 import argparse
 import json
 import os
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from itertools import chain
 import subprocess
@@ -70,7 +72,7 @@ def smoke(app):
             profile = language
             if hover or image:
                 profile = "profile-1"
-                settings = {"startup": profile, "active": "ar", "custom": [profile], "serial": 1,
+                settings = {"history": {"enabled": True}, "startup": profile, "active": "ar", "custom": [profile], "serial": 1,
                             "profiles": {profile: {"language": language, "name": "Game", "target": "ja" if language == "en" else "en"}}}
                 (root / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
             else:
@@ -86,6 +88,12 @@ def smoke(app):
             command = ["open", "-n", "-W", app, "--args"] if app.suffix == ".app" else [app]
             subprocess.run([*command, *args, *imports], check=True, timeout=45, stdin=subprocess.DEVNULL)
             imports.clear()
+            history = root / "history.sqlite3"
+            if text == "race" or image:
+                with closing(sqlite3.connect(history)) as db:
+                    assert db.execute("SELECT form, context, start, end FROM encounters").fetchall() == [("race", "race", 0, 4)]
+            else:
+                assert not history.exists(), "Unexpected history recording"
             page = json.loads(report.read_bytes())
             assert "error" not in page, page
             assert page["query"] == text[slice(*span)] and page["language"] == profile, page

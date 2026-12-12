@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Wordcel</title><link rel="stylesheet" href="/popup.css"><script defer src="/layouts.js"></script><script defer src="/popup.js"></script></head>
+<title>Wordcel</title><link rel="stylesheet" href="/popup.css"><script defer src="/layouts.js"></script><script defer src="/history.js"></script><script defer src="/popup.js"></script></head>
 <body>
 <form id="search"><button id="back" type="button" aria-label="Back" title="Back" hidden>←</button>
 <input id="query" aria-label="Search" placeholder="Search" autocomplete="off" disabled>
@@ -11,11 +11,30 @@
 <button id="scan" type="button" title="Hold Shift to scan · Click to pin · Esc to return" hidden>Scan</button>
 <button id="keys" type="button" title="Scan keys" hidden>Keys</button>
 <button id="dictionaries" type="button" hidden>Dictionaries</button>
+<button id="visits" type="button" hidden>History</button>
 <button id="layouts" type="button" title="Popup layouts">Layout</button>
 <button id="dismiss" type="button" aria-label="Close" title="Close">×</button></form>
 <main id="pages" aria-label="Definitions"></main>
 <output id="import-status" hidden></output>
 <p id="status" role="status"></p>
+<dialog id="history-panel" aria-label="History">
+<div class="buttons"><input id="history-query" type="search" maxlength="2000" aria-label="Search history" placeholder="Search history">
+<select id="history-language" aria-label="Language"></select><button id="history-close">Close</button></div>
+<details><summary>Recording</summary>
+<label><input id="record-enabled" type="checkbox"> Save history</label>
+<label><input id="record-manual" type="checkbox"> Search</label>
+<label><input id="record-pinned" type="checkbox"> Pinned</label>
+<label><input id="record-hover" type="checkbox"> Hover
+<input id="record-delay" aria-label="Hover seconds" type="number" min="0.1" max="60" step="0.1"> s</label>
+<label>Keep <select id="record-retention"><option value="0">Forever</option><option value="30">30 days</option>
+<option value="90">90 days</option><option value="365">1 year</option></select></label>
+<button id="history-clear">Clear history</button>
+</details>
+<p id="history-count" role="status"></p><div id="history-list"></div>
+<div class="buttons"><button id="history-more">More</button></div>
+</dialog>
+<dialog id="confirm-clear"><p>Delete all encounters?</p>
+<div class="buttons"><button id="keep-history" autofocus>Cancel</button><button id="delete-history">Delete</button></div></dialog>
 <dialog id="profile-editor" aria-label="Profiles">
 <label>On launch <select id="startup"></select></label>
 <label>Name <input id="profile-name" autocomplete="off"></label>

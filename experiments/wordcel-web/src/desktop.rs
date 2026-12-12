@@ -129,8 +129,10 @@ fn save(path: &Path, data: &Value) -> Result<()> {
     Ok(())
 }
 
+pub mod history;
 mod profiles;
 struct Desktop {
+    history: history::History,
     images: wordcel_web::media::Images,
     search: Search,
     profiles: IndexSet<String>,
@@ -177,6 +179,7 @@ impl Desktop {
             search.prepare_turkish()?;
         }
         Ok(Self {
+            history: history::History::new(&settings),
             images: Default::default(),
             search,
             profiles,
@@ -322,12 +325,22 @@ impl Desktop {
         } else {
             result.text.clone()
         };
+        let token = self.history.prepare(|| {
+            wordcel_web::history::Visit::new(
+                &result.source,
+                &shown,
+                text,
+                start,
+                end,
+                &result.entries,
+            )
+        });
         let mut uris = Default::default();
         let full = render::render(&result, &mut uris);
         let images = self.images.resolve(&self.search.library, uris);
         Ok(
             json!({"version":1,"type":"result","id":id,"text":shown,"source":result.source,"target":result.target,
-            "context":text,"span":[start,end],"entries":result.entries,"kanji":result.kanji,"full":full,"sharedMarkup":true,"images":images,
+            "token":token,"context":text,"span":[start,end],"entries":result.entries,"kanji":result.kanji,"full":full,"sharedMarkup":true,"images":images,
             "selectionLookup":self.settings["profiles"][&self.active]["selection"]==true, "backShortcut":["left",false,false,true,false]}),
         )
     }
@@ -340,6 +353,8 @@ pub fn serve(
     proxy: EventLoopProxy<Message>,
 ) -> Result<()> {
     let mut app = Desktop::open(&options)?;
+    app.history
+        .start(options.root.join("history.sqlite3"), proxy.clone());
     let mut job: Option<Arc<AtomicBool>> = None;
     let mut closing = false;
     for action in inbox {
@@ -349,6 +364,7 @@ pub fn serve(
                 if let Some(cancel) = &job {
                     cancel.store(true, Ordering::Relaxed);
                 } else if closing {
+                    drop(app.history);
                     let _ = proxy.send_event(Message::Close);
                     break;
                 }
@@ -450,6 +466,7 @@ pub fn serve(
             Action::JobDone(mut error) => {
                 job = None;
                 if closing {
+                    drop(app.history);
                     let _ = proxy.send_event(Message::Close);
                     break;
                 }
@@ -518,6 +535,84 @@ pub fn serve(
                 ));
                 continue;
             }
+            Action::HistorySettings { settings } => {
+                let mut next = app.settings.clone();
+                next["history"] = json!(settings);
+                if save(&app.settings_path, &next).is_ok() {
+                    app.settings = next;
+                    app.history.update(settings);
+                    json!({"version":1,"type":"historySettings","settings":app.history.settings})
+                } else {
+                    json!({"version":1,"type":"history","error":"Could not save history settings."})
+                }
+            }
+            Action::Record { token, mode } => {
+                app.history.claim(token, &mode);
+                continue;
+            }
+            Action::ClearHistory => {
+                app.history.send(history::Job::Delete(None));
+                continue;
+            }
+            Action::Forget { id } => {
+                app.history.send(history::Job::Delete(Some(id)));
+                continue;
+            }
+            Action::Browse {
+                revision,
+                text,
+                language,
+                offset,
+            } => {
+                let q = text.trim();
+                let mut bases = vec![];
+                if !q.is_empty() && q.chars().count() <= 2000 && !q.chars().any(char::is_whitespace)
+                {
+                    let source = if language.is_empty() {
+                        app.language(&app.active)
+                    } else {
+                        &language
+                    };
+                    if let Ok(result) = app.search.query(
+                        q,
+                        source,
+                        app.partner(&app.active),
+                        wordcel_web::search::Query {
+                            source: Some(source),
+                            exact_only: false,
+                            romaji: true,
+                            max_length: 25,
+                            morphology: source == "tr",
+                            context: None,
+                        },
+                    ) {
+                        if result.matched_length == q.chars().count() {
+                            let max = result
+                                .entries
+                                .iter()
+                                .map(|e| e.lookup_length)
+                                .max()
+                                .unwrap_or_default();
+                            bases = result
+                                .entries
+                                .into_iter()
+                                .filter(|e| e.lookup_length == 0 || e.lookup_length == max)
+                                .map(|e| e.term)
+                                .collect::<IndexSet<_>>()
+                                .into_iter()
+                                .collect();
+                        }
+                    }
+                }
+                app.history.send(history::Job::Query {
+                    revision,
+                    text,
+                    language,
+                    offset,
+                    bases,
+                });
+                continue;
+            }
             Action::Startup { id } => {
                 let error = app.startup(&id).err().map(|e| e.to_string());
                 json!({"version":1,"type":"startup","startup":app.settings["startup"],"error":error})
@@ -564,7 +659,7 @@ pub fn serve(
                         })
                         .map_err(|_| "Import queue closed")?;
                 }
-                json!({"version":1,"type":"init","scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
+                json!({"version":1,"type":"init","history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"],"layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "vertical":options.vertical,"probe":options.report.is_some(),
                 "timing":options.report.is_some() || std::env::var("WORDCEL_TIMING").as_deref()==Ok("1")})
@@ -593,6 +688,7 @@ pub fn serve(
             Action::Painted { id, probe, .. } => {
                 if id > 0 {
                     if let Some(path) = &options.report {
+                        drop(app.history);
                         save(path, &probe.ok_or("Missing rendered page report")?)?;
                         let _ = proxy.send_event(Message::Close);
                         return Ok(());

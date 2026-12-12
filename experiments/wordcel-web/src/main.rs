@@ -25,6 +25,7 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
             "text/html; charset=utf-8",
             include_bytes!("../ui/index.html"),
         ),
+        "/history.js" => ("application/javascript", include_bytes!("../ui/history.js")),
         "/popup.js" => ("application/javascript", include_bytes!("../ui/popup.js")),
         "/layouts.js" => ("application/javascript", include_bytes!("../ui/layouts.js")),
         "/popup.css" => ("text/css", include_bytes!("../ui/popup.css")),
@@ -126,6 +127,23 @@ enum Action {
         operation: String,
         name: String,
         target: String,
+    },
+    HistorySettings {
+        settings: desktop::history::Settings,
+    },
+    Record {
+        token: u64,
+        mode: String,
+    },
+    Browse {
+        revision: u64,
+        text: String,
+        language: String,
+        offset: usize,
+    },
+    ClearHistory,
+    Forget {
+        id: i64,
     },
     Ready,
     Painted {
@@ -343,6 +361,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                     Control::Hide => {
+                        let _ = view.evaluate_script("visits.reset()");
                         shown = 0;
                         scan::live::visible(&window, false);
                     }

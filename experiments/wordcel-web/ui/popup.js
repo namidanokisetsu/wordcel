@@ -12,6 +12,18 @@ const history = [];
 const editor = layoutEditor(() => current, () => language.value, (language, name, layout) =>
     send("preset", {language, name, layout}));
 
+const visits = historyBrowser(element, send, item => {
+    const profile = Object.keys(profiles).find(id => profiles[id].language === item.language);
+    const id = profiles[language.value]?.language === item.language ? language.value : profile;
+    if (!id) { statusText.textContent = "Profile unavailable."; return; }
+    if (id !== language.value) {
+        language.value = id;
+        restoredVisit = item;
+        changeProfile("select");
+    } else lookup(item.form, false, 0, id, true, false, null, item);
+});
+let restoredVisit = null;
+
 function painted(id, start) {
     const layout = current?.layout || "";
     if (!timing) return;
@@ -184,11 +196,11 @@ function display(article, html) {
     article.replaceChildren(body);
 }
 
-function lookup(text, preview = false, offset = 0, profile = language.value, nested = false, vertical = false, source = null) {
+function lookup(text, preview = false, offset = 0, profile = language.value, nested = false, vertical = false, source = null, restored = null) {
     if (preview && pinned) return;
     if (pending && pending.text === text && pending.preview === preview && pending.offset === offset
         && pending.profile === profile && pending.nested === nested && pending.vertical === vertical && pending.source === source) return;
-    pending = {id: ++revision, text, preview, offset, profile, nested, vertical, source, start: performance.now()};
+    pending = {id: ++revision, text, preview, offset, profile, nested, vertical, source, restored, start: performance.now()};
     statusText.textContent = "";
     dispatch();
 }
@@ -213,7 +225,7 @@ function remember() {
 
 function show(data) {
     if (!pending || data.id !== revision || pinned && pending.preview) return;
-    const {preview, profile, start, nested} = pending;
+    const {preview, profile, start, nested, restored} = pending;
     pending = null;
     if (data.error) { statusText.textContent = data.error; return; }
     if (nested) {
@@ -230,6 +242,10 @@ function show(data) {
     const article = document.createElement("article");
     article.lang = data.source;
     article.tabIndex = 0;
+    if (restored) {
+        data.context = restored.context;
+        data.span = [restored.start, restored.end];
+    }
     current = {article, data, preview, profile, fromHover:preview || Boolean(nested && beforeScan)};
     article.classList.toggle("shared", Boolean(data.sharedMarkup));
     display(article, preview && !data.sharedMarkup ? data.preview : data.full);
@@ -240,6 +256,7 @@ function show(data) {
     language.value = profile;
     controls();
     if (!nested) fit(preview);
+    visits.display(current, preview ? "hover" : "manual", Boolean(restored));
     painted(data.id, start);
 }
 
@@ -432,6 +449,7 @@ element("scan").onclick = () => {
 };
 window.endScan = error => {
     if (!beforeScan) return;
+    visits.reset();
     ++revision; pending = null;
     pinned = false;
     current = beforeScan.current;
@@ -462,6 +480,7 @@ window.pinScan = () => { if (!pinned && current?.fromHover) pin.click(); };
 window.receive = data => {
     if (data.version !== 1) return;
     if (data.type === "init") {
+        visits.preferences(data.history);
         element("scroll-option").hidden = !data.scrollKeys;
         element("scan").hidden = element("keys").hidden = !data.scan;
         scanKeys = data.scanKeys || {};
@@ -482,12 +501,15 @@ window.receive = data => {
         painted(0, performance.now());
         if (data.importing) query.value = data.initial;
         else if (data.initial) lookup(data.initial, data.hover, data.offset, language.value, false, data.vertical);
+    } else if (data.type.startsWith("history")) {
+        visits.receive(data);
     } else if (data.type === "startup") {
         element("startup").value = data.startup || "";
         element("profile-error").textContent = data.error || "";
     } else if (data.type === "profile") {
         if (data.error) {
             (profileEditor.open ? element("profile-error") : statusText).textContent = data.error;
+            restoredVisit = null;
             language.value = activeProfile;
             return;
         }
@@ -496,7 +518,11 @@ window.receive = data => {
         editor.init(data.layouts);
         packs = data.packs;
         populate(data);
-        edited();
+        if (restoredVisit) {
+            const item = restoredVisit;
+            restoredVisit = null;
+            lookup(item.form, false, 0, language.value, false, false, null, item);
+        } else edited();
     } else if (data.type === "keys") {
         if (data.error) element("key-error").textContent = data.error;
         else {
@@ -546,6 +572,7 @@ element("search").onsubmit = event => {
 };
 function edited() {
     ++revision; pending = null; statusText.textContent = "";
+    visits.reset();
     if (composing) return;
     if (query.value.trim()) lookup(query.value);
     else {
@@ -580,6 +607,7 @@ pin.onclick = () => {
             editor.render(current);
         }
     }
+    if (pinned) visits.display(current, "pinned");
     send("pin", {pinned});
     controls();
     if (top !== null && anchor.isConnected && anchor.getClientRects().length)
@@ -614,6 +642,7 @@ back.onclick = () => {
     language.value = current.profile;
     statusText.textContent = "";
     controls();
+    visits.display(current, "manual", true);
     if (current.selection) getSelection().setBaseAndExtent(...current.selection);
 };
 function lookupSelection() {
@@ -631,7 +660,7 @@ pages.onkeydown = event => {
 };
 element("dismiss").onclick = () => beforeScan && pinned ? pin.click() : send("close");
 document.onkeydown = event => {
-    if (event.isComposing || profileEditor.open || keyEditor.open || packDialog.open || element("editor").open) return;
+    if (event.isComposing || element("history-panel").open || profileEditor.open || keyEditor.open || packDialog.open || element("editor").open) return;
     if (event.key === "Escape") send("close");
     const binding = current?.data.backShortcut;
     if ((!history.length && !current?.kanjiPanel) || !binding) return;
