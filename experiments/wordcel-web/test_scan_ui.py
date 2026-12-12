@@ -360,6 +360,37 @@ window.onload = () => {
         back.click();
         scrollScan(36);
         check(current.article.scrollTop === 0, "home");
+        function checkSnap(scan) {
+            const box = current.article;
+            const body = box.firstElementChild;
+            const saved = [...body.childNodes];
+            const group = '<section class="word-group"><header class="headword">word</header>' +
+                '<div class="dictionaries"><section class="dictionary">one</section>' +
+                '<section class="dictionary">two</section></div></section>';
+            body.innerHTML = group + group;
+            const [first, second] = body.children;
+            const pageKey = key => scan ? scrollScan(key === "PageDown" ? 34 : 33) :
+                box.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true}));
+            const wheel = dy => box.dispatchEvent(new WheelEvent("wheel",{deltaY:dy,bubbles:true,cancelable:true}));
+            pageKey("PageDown");
+            const topOf = node => node.getBoundingClientRect().top;
+            check(Math.abs(topOf(first.querySelector(".dictionary + .dictionary")) -
+                first.firstElementChild.getBoundingClientRect().bottom) < 1, "dictionary below sticky header");
+            pageKey("PageUp");
+            check(!box.scrollTop, "previous dictionary");
+            check(!wheel(40) && Math.abs(topOf(second) - topOf(box)) < 1, "next headword");
+            wheel(-40);
+            check(!box.scrollTop, "previous headword");
+            first.querySelector(".dictionary").style.height = (box.clientHeight * 3) + "px";
+            pageKey("PageDown");
+            check(box.scrollTop > 0 && box.scrollTop < box.clientHeight, "long definition overlap");
+            box.classList.remove("snap");
+            check(wheel(40), "native wheel when disabled");
+            box.classList.add("snap");
+            body.replaceChildren(...saved);
+            box.scrollTop = 0;
+        }
+        checkSnap(true);
         unpinScan();
         window.switchProfile("ja");
         check(sent.at(-1).operation === "select" && sent.at(-1).id === "ja", "tray profile");
@@ -382,6 +413,7 @@ window.onload = () => {
         if (previous !== null) receive({version:1,type:"result",id:previous,source:"en",text:"original",full:"Old"});
         check(JSON.stringify(sent.at(-1).restored) === JSON.stringify(["あ猫い",1,2]), "restore context");
         receive({version:1,type:"result",id:inFlight,source:"ja",target:"en",text:"猫",full:"cat"});
+        checkSnap(false);
         translations.configure({enabled:true});
         window.activateSearch("猫だ", true);
         receive({version:1,type:"result",id:inFlight,source:"ja",target:"en",text:"猫だ",full:"cat"});

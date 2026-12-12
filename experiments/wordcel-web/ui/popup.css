@@ -173,9 +173,13 @@ article::-webkit-scrollbar-button { display:none }
 article::-webkit-scrollbar-track { background:transparent }
 article::-webkit-scrollbar-thumb { background:color-mix(in srgb,var(--foreground,white) 45%,var(--background,black)); border-inline:3px solid transparent; background-clip:padding-box }
 article::-webkit-scrollbar-thumb:hover { background-color:var(--muted) }
-body:not(.from-hover) article.snap:has(.word-group + .word-group) { container-type:size; scroll-snap-type:y proximity }
-body:not(.from-hover) article.snap .word-group:has(+ .word-group) { min-height:100cqh }
-body:not(.from-hover) article.snap .word-group { scroll-snap-align:start }
+body:not(.preview) article.snap:has(.word-group + .word-group) { container-type:size }
+body:not(.preview) article.snap .word-group:has(+ .word-group),
+body:not(.preview) article.snap .word-group + .word-group { min-height:100cqh }
+body:not(.preview) article.snap .word-group > .headword:first-child {
+  position:sticky; top:0; z-index:1; background:var(--background,black)
+}
+
 #sections td:not(:first-child) { text-align:center }
 article :is(.part-of-speech, .grammar-label) { display:block }
 article :is(.part-of-speech, .grammar-label, .grammar, .source) { font-size:.8em; line-height:1.45; color:var(--muted) }

@@ -1009,14 +1009,83 @@ window.endScan = error => {
     controls();
     query.focus();
 };
-window.scrollScan = code => {
-    if (!beforeScan || !pinned || !current || document.querySelector("dialog[open]")) return;
-    const box = current.article;
+function snapping(box) {
+    return box?.classList.contains("snap") && !current.preview && !current.kanjiPanel;
+}
+
+function scrollEntry(box, code, pixels) {
     const css = getComputedStyle(box);
     const line = parseFloat(css.lineHeight) || parseFloat(css.fontSize);
-    const page = Math.max(line, box.clientHeight - line);
-    if (code === 35 || code === 36) box.scrollTop = code === 35 ? box.scrollHeight : 0;
-    else box.scrollTop += ({33:-page, 34:page, 38:-line, 40:line})[code] || 0;
+    const height = box.clientHeight;
+    const page = Math.max(line, height - line);
+    const delta = pixels ?? ({33:-page, 34:page, 38:-line, 40:line})[code];
+    if (code === 35 || code === 36) {
+        box.scrollTop = code === 35 ? box.scrollHeight : 0;
+        return;
+    }
+    if (!delta) return;
+    if (!snapping(box)) {
+        box.scrollTop += delta;
+        return;
+    }
+    const y = box.scrollTop, origin = box.getBoundingClientRect().top;
+    const top = node => Math.round(node.getBoundingClientRect().top - origin + y);
+    const groups = [...box.querySelectorAll(".word-group")].filter(node => node.offsetHeight);
+    const max = box.scrollHeight - height;
+    const starts = groups.map((group,i) => i ? Math.min(max, top(group)) : 0);
+    if (code === 33 || code === 34) {
+        const stops = new Set([0,max]);
+        groups.forEach((group,i) => {
+            const header = group.querySelector(":scope > .headword:first-child")?.offsetHeight || 0;
+            const usable = Math.max(line, height - header);
+            const step = usable - Math.min(usable / 3, 2 * line);
+            const sources = [...group.querySelectorAll(".dictionary")].filter(node => node.offsetHeight);
+            const positions = [starts[i], ...sources.slice(1).map(node => top(node) - header)];
+            positions.forEach((start,j) => {
+                const end = positions[j+1] ?? starts[i+1] ?? max + usable;
+                stops.add(start);
+                if (end - start <= usable) return;
+                for (let pos = start + step; pos < end - usable; pos += step) stops.add(Math.round(pos));
+                stops.add(Math.round(end - usable));
+            });
+        });
+        const sorted = [...stops].sort((a,b) => a - b);
+        box.scrollTop = !groups.length ? y + delta : delta > 0
+            ? sorted.find(pos => pos > y + .5) ?? max
+            : sorted.reverse().find(pos => pos < y - .5) ?? 0;
+        return;
+    }
+    // Wheel and arrows finish the visible entry before crossing to the next headword.
+    const next = starts.find(pos => pos > y + .5);
+    const prev = starts.reverse().find(pos => pos < y - .5) ?? 0;
+    let target = y + delta;
+    if (delta > 0 && next !== undefined) {
+        target = next - height <= y + .5 ? next : Math.min(target, next - height);
+    } else if (delta < 0) {
+        target = Math.max(prev, starts.some(pos => Math.abs(pos - y) <= .5) ? y - height : target);
+    }
+    box.scrollTop = target;
+    return target !== y && (starts.includes(target) || target === next - height);
+}
+
+const wheelBoundaries = new WeakMap();
+pages.addEventListener("wheel", event => {
+    const box = event.target.closest("article");
+    if (!snapping(box) || !event.deltaY || chordModifiers(event).length || !box.querySelector(".word-group + .word-group")) return;
+    event.preventDefault();
+    const direction = Math.sign(event.deltaY);
+    const wheelBoundary = wheelBoundaries.get(box);
+    const held = wheelBoundary?.direction === direction &&
+        event.timeStamp - wheelBoundary.time < 180;
+    const unit = event.deltaMode === 2 ? box.clientHeight : event.deltaMode === 1 ? parseFloat(getComputedStyle(box).fontSize) : 1;
+    if (held || scrollEntry(box, 0, event.deltaY * unit))
+        wheelBoundaries.set(box, {direction, time:event.timeStamp});
+    else wheelBoundaries.delete(box);
+}, {passive:false});
+
+window.scrollScan = code => {
+    if (!beforeScan || !pinned || !current || document.querySelector("dialog[open]")) return;
+    scrollEntry(current.article, code);
 };
 window.unpinScan = () => { if (pinned && beforeScan) togglePin(); };
 window.pinScan = () => { if (!pinned && current?.fromHover) togglePin(); };
@@ -1322,6 +1391,12 @@ pages.onmouseup = event => {
         lookupSelection();
 };
 pages.onkeydown = event => {
+    const code = {PageUp:33, PageDown:34, ArrowUp:38, ArrowDown:40}[event.key];
+    const box = event.target.closest("article");
+    if (code && snapping(box) && !chordModifiers(event).length && !event.target.closest("input,textarea,select,[contenteditable]")) {
+        event.preventDefault();
+        scrollEntry(box, code);
+    }
     if (event.key === "Enter" && event.target.tagName === "ARTICLE") lookupSelection();
 };
 window.addEventListener("blur", () => {
@@ -1337,6 +1412,11 @@ function chordModifiers(event) {
 document.onkeydown = event => {
     if (event.isComposing || document.querySelector("dialog[open]")) return;
     if (event.key === "Escape") send("close");
+    if (event.target === query && snapping(current?.article) && !chordModifiers(event).length &&
+        (event.key === "PageDown" || event.key === "PageUp")) {
+        event.preventDefault();
+        scrollEntry(current.article, event.key === "PageDown" ? 34 : 33);
+    }
     if (!event.code || event.repeat || event.defaultPrevented) return;
     const chord = [...chordModifiers(event),event.code].join("+");
     let button;
