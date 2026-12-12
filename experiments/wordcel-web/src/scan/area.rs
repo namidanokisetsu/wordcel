@@ -80,15 +80,19 @@ impl Region {
             return Err("Select the area again.".into());
         }
         #[cfg(windows)]
-        if screen.fullscreen.is_none() {
-            return screen.capture_region(self.crop);
+        {
+            // Continuous OCR needs only the selected pixels, even over a borderless window.
+            screen.capture_region(self.crop)
         }
-        let image = screen.capture()?;
-        if image.dimensions() != self.pixels.into() {
-            return Err("Display scale changed.".into());
+        #[cfg(target_os = "macos")]
+        {
+            let image = screen.capture()?;
+            if image.dimensions() != self.pixels.into() {
+                return Err("Display scale changed.".into());
+            }
+            let [x, y, w, h] = self.crop;
+            Ok(image.crop_imm(x, y, w, h))
         }
-        let [x, y, w, h] = self.crop;
-        Ok(image.crop_imm(x, y, w, h))
     }
 }
 

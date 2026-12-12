@@ -177,12 +177,15 @@ def main():
             print("Grab text cancellation, reverse drag, OCR and clipboard passed", flush=True)
             drag(grab(0x74))
             assert wait(lambda: visible() and focused()), "Hover area did not preview"
+            saved = json.loads((root / "settings.json").read_bytes())["hoverRegion"]
+            assert saved["crop"] == [x - rect.left - 160, y - rect.top - 90, 320, 180], saved
             fixture.setText("ran")
             fixture.repaint()
             sequence = user.GetClipboardSequenceNumber()
             key(0x73, True)
             key(0x73, False)
-            assert wait(lambda: sequence != user.GetClipboardSequenceNumber()), "Copy hover area failed"
+            assert wait(lambda: sequence != user.GetClipboardSequenceNumber()), (
+                "Copy hover area failed", proc.poll(), focused(), visible(), 0x73 in received)
             assert app.clipboard().text().strip().lower() == "ran"
             assert wait(lambda: visible() and focused()), "Updated hover preview missing"
             user.SetCursorPos(x + 240, y)

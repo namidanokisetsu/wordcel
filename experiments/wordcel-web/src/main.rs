@@ -560,6 +560,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let _ = view.evaluate_script("window.unpinScan()");
                     }
                     Control::End(error) => {
+                        if let Some(reason) = &error {
+                            eprintln!("Scan stopped: {reason}");
+                        }
                         live = None;
                         shown = 0;
                         popup.end_scan(&window);
