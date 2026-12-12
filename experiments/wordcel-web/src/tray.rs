@@ -8,6 +8,9 @@ use wordcel_web::Result;
 
 pub struct Tray {
     icon: TrayIcon,
+    #[cfg(windows)]
+    badges: std::collections::HashMap<String, Icon>,
+    language: String,
     profiles: Submenu,
     hover: CheckMenuItem,
     area: MenuItem,
@@ -22,7 +25,7 @@ impl Tray {
         self.copy.set_enabled(active);
         self.area.set_enabled(active);
     }
-    pub fn update(&self, data: &serde_json::Value) -> Result<()> {
+    pub fn update(&mut self, data: &serde_json::Value) -> Result<()> {
         let Some(active) = data["language"].as_str() else {
             return Ok(());
         };
@@ -36,8 +39,31 @@ impl Tray {
                 .unwrap_or_else(|| id.to_uppercase())
         };
         let title = label(active);
+        let language = data["profiles"][active]["language"]
+            .as_str()
+            .unwrap_or(active);
+        let code = language
+            .split('-')
+            .next()
+            .unwrap_or_default()
+            .to_uppercase();
+        if self.language != code {
+            #[cfg(windows)]
+            {
+                if !self.badges.contains_key(&code) {
+                    self.badges.insert(
+                        code.clone(),
+                        Icon::from_rgba(badge(&code)?.into_raw(), 64, 64)?,
+                    );
+                }
+                self.icon.set_icon(Some(self.badges[&code].clone()))?;
+            }
+            #[cfg(target_os = "macos")]
+            self.icon.set_title(Some(&code));
+            self.language = code;
+        }
         self.icon
-            .set_tooltip(Some(format!("Wordcel Rust Dev · {title}")))?;
+            .set_tooltip(Some(format!("Wordcel: {title} ({language})")))?;
         self.profiles.set_text(title.replace('&', "&&"));
         for item in self.profiles.items() {
             if let tray_icon::menu::MenuItemKind::Check(check) = item {
@@ -56,6 +82,65 @@ impl Tray {
         Ok(())
     }
 }
+#[cfg(windows)]
+fn badge(code: &str) -> Result<image::RgbaImage> {
+    use ab_glyph::{point, Font, FontRef, ScaleFont, VariableFont};
+    let mut image = image::load_from_memory_with_format(
+        include_bytes!("../resources/icon.ico"),
+        image::ImageFormat::Ico,
+    )?
+    .resize_exact(64, 64, image::imageops::FilterType::Lanczos3)
+    .into_rgba8();
+    // Same 38 by 25 badge on the 64-pixel mark as TrayLanguageIcons.
+    for y in 39u32..64 {
+        for x in 26u32..64 {
+            let dx = x.abs_diff(x.clamp(31, 58));
+            let dy = y.abs_diff(y.clamp(44, 58));
+            if dx * dx + dy * dy <= 25 {
+                image.put_pixel(x, y, image::Rgba([40, 62, 82, 255]));
+            }
+        }
+    }
+    let mut font = FontRef::try_from_slice(include_bytes!("../resources/fonts/NotoSans.ttf"))?;
+    font.set_variation(b"wght", 700.);
+    let (mut width, mut top, mut bottom) = (0f32, 0f32, 0f32);
+    for id in code.chars().map(|c| font.glyph_id(c)) {
+        width += font.h_advance_unscaled(id);
+        if let Some(outline) = font.outline(id) {
+            top = top.max(outline.bounds.min.y);
+            bottom = bottom.min(outline.bounds.max.y);
+        }
+    }
+    let factor = (34. / width)
+        .min(21. / (top - bottom))
+        .min(24. / font.units_per_em().unwrap_or(1000.));
+    let scale = font.height_unscaled() * factor;
+    let scaled = font.as_scaled(scale);
+    let mut x = 45. - width * factor / 2.;
+    let baseline = 51.5 + (top + bottom) * factor / 2.;
+    for c in code.chars() {
+        let glyph = font
+            .glyph_id(c)
+            .with_scale_and_position(scale, point(x, baseline));
+        x += scaled.h_advance(glyph.id);
+        if let Some(outline) = font.outline_glyph(glyph) {
+            let origin = outline.px_bounds().min;
+            outline.draw(|x, y, coverage| {
+                if let Some(p) = image.get_pixel_mut_checked(
+                    (origin.x as i32 + x as i32) as u32,
+                    (origin.y as i32 + y as i32) as u32,
+                ) {
+                    for channel in &mut p.0[..3] {
+                        *channel =
+                            (*channel as f32 + (255. - *channel as f32) * coverage).round() as u8;
+                    }
+                }
+            });
+        }
+    }
+    Ok(image)
+}
+
 pub fn build(proxy: EventLoopProxy<Message>) -> Result<Tray> {
     let image = image::load_from_memory_with_format(
         include_bytes!("../resources/icon.ico"),
@@ -118,9 +203,27 @@ pub fn build(proxy: EventLoopProxy<Message>) -> Result<Tray> {
     }));
     Ok(Tray {
         icon: tray,
+        #[cfg(windows)]
+        badges: Default::default(),
+        language: String::new(),
         hover,
         area,
         copy,
         profiles,
     })
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn language_badges_fit_the_mark() -> Result<()> {
+    for label in ["TR", "JA", "ENG"] {
+        let icon = badge(label)?;
+        let ink: Vec<_> = icon
+            .enumerate_pixels()
+            .filter(|(x, y, p)| (31..=58).contains(x) && *y >= 39 && p[0] > 180)
+            .collect();
+        assert!(ink.len() > 40);
+        assert!(ink.iter().all(|(_, y, _)| (40..63).contains(y)));
+    }
+    Ok(())
 }

@@ -903,7 +903,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 #[cfg(any(windows, target_os = "macos"))]
-                if let Some(icon) = &tray {
+                if let Some(icon) = &mut tray {
                     if let Err(e) = icon.update(&data) {
                         eprintln!("Tray profiles: {e}");
                     }
