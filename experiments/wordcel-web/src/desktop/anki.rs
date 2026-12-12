@@ -18,6 +18,7 @@ pub struct Settings {
     fields: BTreeMap<String, String>,
     tags: Vec<String>,
     allow: bool,
+    duplicates: wordcel_web::anki::Duplicates,
 }
 
 use wordcel_web::anki::{endpoint, Client};
@@ -71,16 +72,6 @@ struct Job {
 fn send(job: Job, timeout: Duration) -> Result<()> {
     let s = job.settings;
     let client = Client::new(&s.endpoint, s.key, timeout)?;
-    let names = client.names("modelFieldNames", json!({"modelName":s.model}))?;
-    if names
-        .first()
-        .and_then(|f| s.fields.get(f))
-        .map(String::as_str)
-        != Some("expression")
-        || !s.fields.keys().all(|f| names.contains(f))
-    {
-        return Err("Check Anki fields. Map the first field to Word.".into());
-    }
     let page = job.page;
     let values = render::anki::values(
         &page.entries,
@@ -91,12 +82,20 @@ fn send(job: Job, timeout: Duration) -> Result<()> {
         &job.translation,
     )
     .ok_or("Entry unavailable.")?;
+    let options = client.check(
+        &s.deck,
+        &s.model,
+        &s.fields,
+        values["expression"].as_str().unwrap_or_default(),
+        s.allow,
+        &s.duplicates,
+    )?;
     let mut fields = json!({});
     for (target, source) in s.fields {
         fields[target] = values.get(&source).ok_or("Unknown Anki field.")?.clone();
     }
     let note = json!({"deckName":s.deck,"modelName":s.model,"fields":fields,"tags":s.tags,
- "options":{"allowDuplicate":s.allow,"duplicateScope":"deck","duplicateScopeOptions":{"deckName":s.deck,"checkChildren":false,"checkAllModels":false}}});
+ "options":options});
     if client
         .call("addNote", json!({"note":note}))?
         .as_u64()
@@ -275,9 +274,11 @@ mod tests {
         let url = format!("http://{}/", listener.local_addr()?);
         let server = std::thread::spawn(move || {
             for response in [
-                json!({"result":["Front","Back"],"error":null}),
+                json!({"result":[{"result":["Front","Back"]},{"result":{"Basic":1}},{"result":{"Original":2}}],"error":null}),
+                json!({"result":[{"result":[]}],"error":null}),
                 json!({"result":null,"error":"duplicate"}),
-                json!({"result":["Front","Back"],"error":null}),
+                json!({"result":[{"result":["Front","Back"]},{"result":{"Basic":1}},{"result":{"Original":2}}],"error":null}),
+                json!({"result":[{"result":[]}],"error":null}),
                 json!({"result":123,"error":null}),
             ] {
                 let (mut socket, _) = listener.accept().unwrap();
@@ -299,7 +300,10 @@ mod tests {
                 assert_eq!(req["version"], 6);
                 assert_eq!(req["key"], "fixture");
                 if response["result"].is_array() {
-                    assert_eq!(req["action"], "modelFieldNames");
+                    assert_eq!(req["action"], "multi");
+                    for action in req["params"]["actions"].as_array().unwrap() {
+                        assert_eq!(action["key"], "fixture");
+                    }
                 } else {
                     assert_eq!(req["action"], "addNote");
                     let note = &req["params"]["note"];

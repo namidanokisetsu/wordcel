@@ -25,6 +25,15 @@ with closing(SearchEngine(sys.argv[1])) as engine:
                 for path, meta, _ in db.packs])
         elif kind == "preferences":
             result = db.set_preferences(request["preferences"])
+        elif kind == "anki_check":
+            from wordcel.anki import AnkiClient, AnkiSettings
+            duplicates = request["duplicates"]
+            client = AnkiClient(AnkiSettings(enabled=True, endpoint=request["endpoint"], api_key=request["key"],
+                deck=request["deck"], model=request["model"], fields=request["fields"],
+                duplicate_action="allow" if request["allow"] else "prevent", duplicate_scope=duplicates["scope"],
+                duplicate_decks=duplicates["decks"], check_all_models=duplicates["all_models"]))
+            client.check(request["expression"])
+            result = client._duplicate_options()
         elif kind == "anki_catalog":
             from wordcel.anki import AnkiClient, AnkiSettings
             client = AnkiClient(AnkiSettings(endpoint=request["endpoint"], api_key=request["key"]))

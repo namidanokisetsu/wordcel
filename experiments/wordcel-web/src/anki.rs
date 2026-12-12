@@ -34,11 +34,16 @@ impl Client {
             key,
         })
     }
-    pub fn call(&self, action: &str, params: Value) -> Result<Value> {
+    fn action(&self, action: &str, params: Value) -> Value {
         let mut body = json!({"action":action,"version":6,"params":params});
         if let Some(key) = &self.key {
             body["key"] = key.as_str().into();
         }
+        body
+    }
+
+    pub fn call(&self, action: &str, params: Value) -> Result<Value> {
+        let body = self.action(action, params);
         let mut response = self
             .agent
             .post(&self.url)
@@ -80,5 +85,145 @@ impl Client {
         let decks = self.names("deckNames", json!({}))?;
         let models = self.names("modelNames", json!({}))?;
         Ok(json!({"decks":decks, "models":models}))
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Scope {
+    #[default]
+    Deck,
+    DeckRoot,
+    Decks,
+    Collection,
+}
+
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Duplicates {
+    scope: Scope,
+    decks: Vec<String>,
+    all_models: bool,
+}
+
+fn positive(v: &Value) -> bool {
+    v.as_u64().is_some_and(|id| id > 0)
+}
+fn ids(value: &Value) -> Result<&serde_json::Map<String, Value>> {
+    value
+        .as_object()
+        .filter(|m| m.values().all(positive))
+        .ok_or_else(|| "Invalid Anki catalog.".into())
+}
+
+impl Client {
+    fn batch(&self, actions: Vec<Value>) -> Result<Vec<Value>> {
+        let count = actions.len();
+        let data = self.call("multi", json!({"actions":actions}))?;
+        let Value::Array(items) = data else {
+            return Err("Invalid Anki batch.".into());
+        };
+        if items.len() != count {
+            return Err("Invalid Anki batch size.".into());
+        }
+        items
+            .into_iter()
+            .map(|mut item| {
+                if !item["error"].is_null() || item.get("result").is_none() {
+                    return Err("Anki check failed.".into());
+                }
+                Ok(item["result"].take())
+            })
+            .collect()
+    }
+
+    pub fn check(
+        &self,
+        deck: &str,
+        model: &str,
+        fields: &std::collections::BTreeMap<String, String>,
+        expression: &str,
+        allow: bool,
+        duplicates: &Duplicates,
+    ) -> Result<Value> {
+        let root = deck.split("::").next().unwrap();
+        let tree = duplicates.scope == Scope::DeckRoot;
+        let collection = duplicates.scope == Scope::Collection;
+        let mut options = json!({"allowDuplicate":allow,"duplicateScope":if collection{"collection"}else{"deck"},
+            "duplicateScopeOptions":{"checkAllModels":duplicates.all_models}});
+        if !collection {
+            options["duplicateScopeOptions"]["deckName"] = if tree { root } else { deck }.into();
+            options["duplicateScopeOptions"]["checkChildren"] = tree.into();
+        }
+        let params = json!({"modelName":model});
+        let mut meta = if allow {
+            vec![self.call("modelFieldNames", params)?]
+        } else {
+            let mut actions = vec![
+                self.action("modelFieldNames", params),
+                self.action("modelNamesAndIds", json!({})),
+            ];
+            if !collection {
+                actions.push(self.action("deckNamesAndIds", json!({})))
+            }
+            self.batch(actions)?
+        };
+        let names: Vec<String> = serde_json::from_value(meta[0].take())?;
+        if names
+            .first()
+            .and_then(|f| fields.get(f))
+            .map(String::as_str)
+            != Some("expression")
+            || !fields.keys().all(|f| names.contains(f))
+        {
+            return Err("Check Anki fields. Map the first field to Word.".into());
+        }
+        if expression.is_empty() {
+            return Err("Choose a word to add.".into());
+        }
+        if allow {
+            return Ok(options);
+        }
+        let models = ids(&meta[1])?;
+        if !models.contains_key(model) {
+            return Err("Check the Anki note type.".into());
+        }
+        let mut query = String::new();
+        if !collection {
+            let decks = ids(&meta[2])?;
+            let selected = duplicates.scope == Scope::Decks;
+            if !decks.contains_key(deck)
+                || (selected && duplicates.decks.iter().any(|d| !decks.contains_key(d)))
+            {
+                return Err("Refresh Anki decks.".into());
+            }
+            let matches = decks
+                .iter()
+                .filter(|(name, _)| {
+                    *name == deck
+                        || (selected && duplicates.decks.contains(name))
+                        || (tree && name.split("::").next() == Some(root))
+                })
+                .map(|(_, id)| id.to_string())
+                .collect::<Vec<_>>();
+            query = format!("did:{} ", matches.join(","));
+        }
+        // The rendered expression already has Anki's HTML escaping.
+        let text = expression.replace('\\', "\\\\").replace('"', "\\\"");
+        let terms = models
+            .iter()
+            .filter(|(name, _)| duplicates.all_models || *name == model)
+            .map(|(_, id)| format!("\"dupe:{id},{text}\""))
+            .collect::<Vec<_>>();
+        query.push_str(&format!("({})", terms.join(" or ")));
+        let results = self.batch(vec![self.action("findNotes", json!({"query":query}))])?;
+        let found = results[0]
+            .as_array()
+            .filter(|items| items.iter().all(positive))
+            .ok_or("Invalid Anki note IDs.")?;
+        if !found.is_empty() {
+            return Err("Note already exists.".into());
+        }
+        Ok(options)
     }
 }

@@ -72,17 +72,27 @@ class StandaloneLibraryTests(unittest.TestCase):
         received = []
         values = dict(version=6, deckNames=["Default", "日本語::単語"], modelNames=["Basic", "Vocabulary"],
                       modelFieldNames=["Expression", "Reading", "Meaning"])
+        values.update(modelNamesAndIds={"Basic":42,"Vocabulary":19},
+                      deckNamesAndIds={"A":1,"A::B":2,"A::C":3,"AB":4,"Another":5}, findNotes=[])
+
+        def respond(body):
+            if body["action"] == "multi":
+                return [dict(result=respond(action), error=None) for action in body["params"]["actions"]]
+            received.append(body)
+            return values[body["action"]]
+
         class Server(BaseHTTPRequestHandler):
             def log_message(self, *_):
                 pass
 
             def do_POST(self):
+                assert self.path == "/"
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                received.append((self.path, body))
+                result = respond(body)
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                self.wfile.write(json.dumps(dict(result=values[body["action"]], error=None)).encode())
+                self.wfile.write(json.dumps(dict(result=result, error=None)).encode())
 
         with TemporaryDirectory() as temp, ThreadingHTTPServer(("127.0.0.1", 0), Server) as server:
             Thread(target=server.serve_forever, daemon=True).start()
@@ -94,6 +104,17 @@ class StandaloneLibraryTests(unittest.TestCase):
                     self.assertEqual(expected, actual, request)
                 self.assertEqual(len(received), 16)
                 self.assertEqual(received[:8], received[8:])
+                received.clear()
+                requests = [dict(kind="anki_check", endpoint=endpoint, key="fixture",
+                                 expression=r"猫 &amp; dog\&quot;&#x27;", deck="A::B", model="Basic",
+                                 fields={"Expression":"expression"}, allow=allow,
+                                 duplicates=dict(scope=scope, decks=["Another"], all_models=all_models))
+                            for scope in ("deck", "deckroot", "decks", "collection")
+                            for allow in (True, False) for all_models in (True, False)]
+                for request, expected, actual in compare(Path(temp), requests):
+                    self.assertEqual(expected, actual, request)
+                self.assertEqual(len(received), 76)
+                self.assertEqual(received[:38], received[38:])
             finally:
                 server.shutdown()
 

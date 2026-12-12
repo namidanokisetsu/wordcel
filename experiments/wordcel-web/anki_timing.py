@@ -29,8 +29,12 @@ def exercise(executable, delay):
                 finished.set()
             if action == "addNote":
                 notes.append(request["params"]["note"])
-            result = dict(version=6, deckNames=["Test"], modelNames=["Basic"],
-                          modelFieldNames=["Front","Back"], addNote=len(notes))[action]
+            values = dict(version=6, deckNames=["Test"], modelNames=["Basic"], modelFieldNames=["Front","Back"],
+                          deckNamesAndIds={"Test":1}, modelNamesAndIds={"Basic":2}, findNotes=[], addNote=len(notes))
+            if action == "multi":
+                result = [dict(result=values[item["action"]], error=None) for item in request["params"]["actions"]]
+            else:
+                result = values[action]
             time.sleep(delay)
             body = json.dumps(dict(result=result, error=None)).encode()
             self.send_response(200)

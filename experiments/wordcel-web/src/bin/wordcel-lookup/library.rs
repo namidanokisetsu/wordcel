@@ -20,6 +20,16 @@ enum Request {
         points: Vec<[f64; 2]>,
         language: String,
     },
+    AnkiCheck {
+        endpoint: String,
+        key: Option<String>,
+        expression: String,
+        deck: String,
+        model: String,
+        fields: std::collections::BTreeMap<String, String>,
+        allow: bool,
+        duplicates: wordcel_web::anki::Duplicates,
+    },
     AnkiCatalog {
         endpoint: String,
         key: Option<String>,
@@ -224,6 +234,17 @@ pub fn serve(path: &Path) -> Result<()> {
                 engine.library = Library::open(path, Some(&preferences))?;
                 Value::Null
             }
+            Request::AnkiCheck {
+                endpoint,
+                key,
+                expression,
+                deck,
+                model,
+                fields,
+                allow,
+                duplicates,
+            } => wordcel_web::anki::Client::new(&endpoint, key, std::time::Duration::from_secs(5))?
+                .check(&deck, &model, &fields, &expression, allow, &duplicates)?,
             Request::AnkiCatalog {
                 endpoint,
                 key,
