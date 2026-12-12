@@ -40,6 +40,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           key: wordcel-deps-${{ matrix.os }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('experiments/wordcel-web/Cargo.lock') }}
+          restore-keys: |
+            wordcel-deps-${{ matrix.os }}-${{ steps.compiler.outputs.version }}-
           path: |
             ~/.cargo/registry/cache
             ~/.cargo/registry/index
