@@ -76,7 +76,8 @@ impl Navigation {
     // WM_HOTKEY preserves taps shorter than the keyboard polling interval.
     pub fn edge(&self, code: Option<u16>, polled: bool) -> bool {
         match code {
-            Some(key) if self.reserved.contains(&key) => self.presses.contains(&key),
+            // RegisterHotKey without modifiers misses Shift+F9 during a Shift hold.
+            Some(key) if self.reserved.contains(&key) => polled || self.presses.contains(&key),
             _ => polled,
         }
     }

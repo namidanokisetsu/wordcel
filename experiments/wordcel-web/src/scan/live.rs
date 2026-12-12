@@ -225,6 +225,7 @@ pub enum Event {
     Hide,
     Pin,
     Unpin,
+    Released,
     #[cfg(windows)]
     Scroll(i32),
     End(Option<String>),
@@ -423,7 +424,7 @@ impl Session {
                 let hold = keys.down();
                 if automatic && !hold {
                     generation.store(0, SeqCst);
-                    send(Event::End(None));
+                    send(Event::Released);
                     break;
                 }
                 let pointer = if hold || region.is_some() {

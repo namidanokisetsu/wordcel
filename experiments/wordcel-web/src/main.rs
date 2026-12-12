@@ -654,7 +654,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             &event,
             Event::UserEvent(
                 Message::Tray(_)
-                    | Message::Live(_, scan::live::Event::Start(..) | scan::live::Event::End(..))
+                    | Message::Live(
+                        _,
+                        scan::live::Event::Start(..)
+                            | scan::live::Event::End(..)
+                            | scan::live::Event::Released
+                    )
                     | Message::Fit(None, ..)
             )
         );
@@ -708,6 +713,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 use scan::live::Event as Control;
                 if id != 0 && live.as_ref().is_none_or(|s| s.id != id) {
                     return;
+                }
+                // The worker can see Shift released and pressed again between tray polls.
+                if matches!(action, Control::Released) {
+                    held = false;
                 }
                 match action {
                     Control::Start(language, keys, screenshot, automatic) if live.is_none() => {
@@ -805,7 +814,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Control::Unpin => {
                         let _ = view.evaluate_script("window.unpinScan()");
                     }
-                    Control::End(error) => {
+                    end @ (Control::End(_) | Control::Released) => {
+                        let error = if let Control::End(error) = end {
+                            error
+                        } else {
+                            None
+                        };
                         if let Some(reason) = &error {
                             eprintln!("Scan stopped: {reason}");
                         }
