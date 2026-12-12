@@ -5,7 +5,7 @@ function settingsNavigation(tools, element, send) {
     const links = [...tools.querySelectorAll("nav button[data-page]")];
     let section, panel;
     const searchTerms = {
-        startup:"preload ocr start with profile", lookup:"selection ocr language scan freeze search all profiles", switching:"target add name duplicate delete rename",
+        startup:"login windows preload ocr start with profile", lookup:"selection ocr language scan freeze search all profiles", switching:"target add name duplicate delete rename",
         shortcuts:"keys hotkeys pin dismiss hover grab text", popup:"appearance font theme wiktionary pitch frequency furigana",
         dictionaries:"import zip remove order", anki:"anki connect deck note fields"
     };

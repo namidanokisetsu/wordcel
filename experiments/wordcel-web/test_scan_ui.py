@@ -25,7 +25,7 @@ window.ipc = {postMessage: value => sent.push(JSON.parse(value))};
 window.onload = () => {
     const check = (condition, name) => {if (!condition) throw Error(name)};
     try {
-        receive({version:1,type:"init",scan:true,shortcutPreset:{anki:"Shift+KeyA",back:"Alt+ArrowLeft",next:"Control+PageDown"},scrollKeys:true,language:"ja",languages:["ja","en"],
+        receive({version:1,type:"init",scan:true,login:false,shortcutPreset:{anki:"Shift+KeyA",back:"Alt+ArrowLeft",next:"Control+PageDown"},scrollKeys:true,language:"ja",languages:["ja","en"],
             profiles:{ja:{language:"ja",target:"en"},en:{language:"en",target:"ja"}}});
         visits.preferences({enabled:true,manual:true,pinned:true,hover:false,delay:0.5,retention:0});
         cards.configure({hasKey:true,endpoint:"http://127.0.0.1:8765/",fields:{},tags:[],enabled:true,deck:"Japanese",model:"Basic"});
@@ -72,6 +72,11 @@ window.onload = () => {
         check(sent.at(-1).operation === "lookup" && sent.at(-1).lookup.refresh, "save lookup immediately");
         element("reset-lookup").click();
         check(!sent.at(-1).lookup.refresh, "reset lookup");
+        tools.querySelector('[data-page="startup"]').click();
+        element("login").click();
+        check(sent.at(-1).action === "login" && sent.at(-1).enabled, "start at login");
+        element("preload").click();
+        check(sent.at(-1).action === "startup" && !sent.at(-1).preload, "preload preference");
         element("manage-profile").click();
         check(tools.dataset.page === "switching", "profile manager");
         const filter = element("settings-filter");

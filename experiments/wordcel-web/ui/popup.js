@@ -496,6 +496,13 @@ function populate(data) {
     profiles = data.profiles;
     activeProfile = data.language;
     appearance.apply(profiles?.[activeProfile]?.display?.appearance);
+    const login = element("login");
+    if (typeof data.login === "boolean") {
+        login.parentElement.hidden = false;
+        login.checked = data.login;
+        if (data.scrollKeys) element("login-label").textContent = "Start with Windows";
+        login.onchange = () => send("login", {enabled:login.checked});
+    }
     const startup = element("startup");
     startup.replaceChildren(new Option("Last used", ""));
     for (const id of data.languages) startup.add(new Option(profiles?.[id]?.name || id.toUpperCase(), id));
@@ -800,6 +807,9 @@ window.receive = data => {
         }
     } else if (data.type.startsWith("history")) {
         visits.receive(data);
+    } else if (data.type === "login") {
+        element("login").checked = data.login;
+        element("profile-error").textContent = data.error || "";
     } else if (data.type === "startup") {
         element("preload").checked = data.preload !== false;
         element("startup").value = data.startup || "";

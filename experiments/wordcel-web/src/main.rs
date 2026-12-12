@@ -161,6 +161,9 @@ enum Action {
     },
     #[serde(skip)]
     JobDone(Option<String>),
+    Login {
+        enabled: bool,
+    },
     Startup {
         id: String,
         preload: bool,

@@ -39,3 +39,15 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: 
 
 [Run]
 Filename: "{app}\wordcel.exe"; Description: "Open Wordcel Rust Dev"; Flags: nowait postinstall skipifsilent
+
+[Code]
+procedure InitializeWizard;
+begin
+  if FileExists(ExpandConstant('{localappdata}\Programs\Wordcel Rust Dev\wordcel.exe')) then
+  begin
+    if RegValueExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Wordcel Rust Dev') then
+      WizardSelectTasks('startup')
+    else
+      WizardSelectTasks('!startup');
+  end;
+end;
