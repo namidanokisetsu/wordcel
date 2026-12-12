@@ -1,5 +1,6 @@
 pub mod deconjugator;
 pub mod forms;
+pub mod import;
 pub mod inventory;
 pub mod japanese;
 pub mod language;

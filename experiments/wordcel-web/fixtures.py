@@ -48,7 +48,7 @@ PACKS = [
 ]
 
 
-def create_library(directory):
+def create_library(directory, importer=import_yomitan):
     with TemporaryDirectory() as tmp:
         for title, source, target, entries in PACKS:
             path = Path(tmp) / "pack.zip"
@@ -68,4 +68,4 @@ def create_library(directory):
                     with BytesIO() as data:
                         image.save(data, format="PNG")
                         archive.writestr(ZipInfo("images/picture.png"), data.getvalue())
-            import_yomitan(path, directory)
+            importer(path, directory)

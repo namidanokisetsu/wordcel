@@ -29,7 +29,7 @@ pub struct Library {
     pub(crate) databases: Vec<Connection>,
 }
 
-fn legacy_identity(language: &str, title: &str, index: &str) -> String {
+pub(crate) fn legacy_identity(language: &str, title: &str, index: &str) -> String {
     let lang = if language == "cmn" { "zh" } else { language };
     let wiktionary = format!("https://huggingface.co/datasets/daxida/wty-release/resolve/main/latest/dict/{lang}/en/wty-{lang}-en.zip?download=true");
     let wiktionary_title = format!("wty-{lang}-en");

@@ -1,0 +1,373 @@
+mod metadata;
+mod terms;
+use crate::{inventory::legacy_identity, Result};
+use regex::Regex;
+use rusqlite::{Connection, OpenFlags};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs::{self, File},
+    io::{Read, Seek},
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+use zip::ZipArchive;
+
+struct Archive {
+    zip: ZipArchive<File>,
+    warnings: BTreeSet<String>,
+    images: BTreeMap<String, Option<(String, u32, u32)>>,
+    stage: tempfile::TempDir,
+    stem: String,
+}
+
+impl Archive {
+    fn read(&mut self, name: &str, max: u64) -> Result<Vec<u8>> {
+        let mut file = self.zip.by_name(name)?;
+        let size = file.size();
+        if size > max {
+            return Err("Dictionary asset is too large".into());
+        }
+        let mut bytes = Vec::new();
+        if let Err(e) = (&mut file)
+            .take(size.saturating_add(1))
+            .read_to_end(&mut bytes)
+        {
+            if e.kind() != std::io::ErrorKind::InvalidData || e.to_string() != "Invalid checksum" {
+                return Err(e.into());
+            }
+            self.warnings.insert(name.into());
+        }
+        if bytes.len() as u64 != size {
+            return Err("Truncated dictionary member".into());
+        }
+        Ok(bytes)
+    }
+
+    fn image(&mut self, name: &str) -> Result<Option<(String, u32, u32)>> {
+        let Ok(raw) = self.read(name, 20 * 1024 * 1024) else {
+            return Ok(None);
+        };
+        let reader = image::ImageReader::new(std::io::Cursor::new(&raw)).with_guessed_format()?;
+        let Ok((w, h)) = reader.into_dimensions() else {
+            return Ok(None);
+        };
+        if u64::from(w) * u64::from(h) > 40_000_000 {
+            return Ok(None);
+        }
+        let Ok(mut img) = image::load_from_memory(&raw) else {
+            return Ok(None);
+        };
+        if w > 1280 || h > 4096 {
+            img = img.thumbnail(1280, 4096)
+        }
+        let file = format!("{:x}.png", Sha256::digest(name.as_bytes()));
+        img.to_rgba8().save(self.stage.path().join(&file))?;
+        Ok(Some((file, img.width(), img.height())))
+    }
+
+    fn prepare(&mut self, node: &mut Value) -> Result<()> {
+        if let Some(children) = node.as_array_mut() {
+            for child in children {
+                self.prepare(child)?;
+            }
+        } else if node.is_object() {
+            if node["type"] == "image" || node["tag"] == "img" {
+                if let Some(name) = node["path"].as_str() {
+                    let ext = Path::new(name)
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .unwrap_or("")
+                        .to_ascii_lowercase();
+                    if !name.starts_with('/')
+                        && !name.contains(['\\', ':'])
+                        && !name.split('/').any(|p| p == "..")
+                        && matches!(
+                            ext.as_str(),
+                            "png" | "jpg" | "jpeg" | "bmp" | "webp" | "gif" | "avif"
+                        )
+                    {
+                        if !self.images.contains_key(name) {
+                            let asset = self.image(name)?;
+                            self.images.insert(name.into(), asset);
+                        }
+                        if let Some((file, w, h)) = &self.images[name] {
+                            node["path"] = format!("wordcel-image:/{}/{file}", self.stem).into();
+                            node["width"] = (*w).into();
+                            node["height"] = (*h).into();
+                        }
+                    }
+                }
+            }
+            if let Some(child) = node.get_mut("content") {
+                self.prepare(child)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn banks(
+        &mut self,
+        db: &Connection,
+        lang: &str,
+        check: &impl Fn() -> Result<()>,
+    ) -> Result<()> {
+        let mut tags = terms::Tags::new();
+        for prefix in ["tag_bank_", "term_bank_", "term_meta_bank_", "kanji_bank_"] {
+            let mut banks: Vec<_> = self
+                .zip
+                .file_names()
+                .filter_map(|s| {
+                    let n = s
+                        .strip_prefix(prefix)?
+                        .strip_suffix(".json")?
+                        .parse::<u64>()
+                        .ok()?;
+                    Some((n, s.to_owned()))
+                })
+                .collect();
+            banks.sort_by_key(|b| b.0);
+            for (_, name) in banks {
+                check()?;
+                let rows: Vec<Vec<Value>> = serde_json::from_slice(&self.read(&name, u64::MAX)?)?;
+                for (i, mut row) in rows.into_iter().enumerate() {
+                    if i % 1000 == 0 {
+                        check()?;
+                    }
+                    match prefix {
+                        "tag_bank_" => {
+                            if let [Value::String(tag), category, _, Value::String(label), ..] =
+                                row.as_slice()
+                            {
+                                let description = if label.is_empty() { tag } else { label };
+                                tags.insert(
+                                    tag.clone(),
+                                    (description.clone(), category.as_str().unwrap_or("").into()),
+                                );
+                            }
+                        }
+                        "term_bank_" => {
+                            if let Some(defs) = row.get_mut(5) {
+                                self.prepare(defs)?;
+                            }
+                            terms::insert(db, &row, lang, &tags)?;
+                        }
+                        "term_meta_bank_" => metadata::term_meta(db, &row, lang)?,
+                        _ => metadata::kanji(db, &row)?,
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn timestamp(directory: &Path) -> Result<u128> {
+    let mut stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+    for file in fs::read_dir(directory)? {
+        let path = file?.path();
+        if !path.extension().is_some_and(|s| s == "sqlite3") {
+            continue;
+        }
+        let Ok(db) = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY) else {
+            continue;
+        };
+        if let Ok(value) = db.query_row(
+            "SELECT value FROM metadata WHERE key='imported_at_ns'",
+            [],
+            |row| row.get::<_, String>(0),
+        ) {
+            if let Ok(n) = value.parse::<u128>() {
+                stamp = stamp.max(n.saturating_add(1))
+            }
+        }
+    }
+    Ok(stamp)
+}
+
+pub fn import(
+    path: &Path,
+    directory: &Path,
+    language: Option<&str>,
+    cancelled: impl Fn() -> bool,
+) -> Result<PathBuf> {
+    let check = || -> Result<()> {
+        if cancelled() {
+            Err("Dictionary import cancelled.".into())
+        } else {
+            Ok(())
+        }
+    };
+    let mut source = File::open(path)?;
+    let mut hash = Sha256::new();
+    let mut buf = vec![0u8; 1024 * 1024];
+    loop {
+        check()?;
+        let n = source.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buf[..n]);
+    }
+    let digest = format!("{:x}", hash.finalize());
+    source.rewind()?;
+    fs::create_dir_all(directory)?;
+    let mut archive = Archive {
+        zip: ZipArchive::new(source)?,
+        warnings: BTreeSet::new(),
+        images: BTreeMap::new(),
+        stage: tempfile::tempdir_in(directory)?,
+        stem: String::new(),
+    };
+    let index: Value = serde_json::from_slice(&archive.read("index.json", u64::MAX)?)?;
+    let field = |k: &str| index[k].as_str().unwrap_or("");
+    let title = field("title");
+    if title.trim().is_empty() {
+        return Err("Dictionary index has no title.".into());
+    }
+    if !matches!(
+        index.get("format").unwrap_or(&index["version"]).as_u64(),
+        Some(1..=3)
+    ) {
+        return Err("Unsupported Yomitan dictionary version.".into());
+    }
+    let language = language
+        .or_else(|| index["sourceLanguage"].as_str().filter(|s| !s.is_empty()))
+        .unwrap_or("ja")
+        .trim()
+        .to_ascii_lowercase();
+    let lang = language.as_str();
+    if !Regex::new(r"^[a-z]{2,3}(-[a-z0-9]{2,8})*$")?.is_match(lang) {
+        return Err("Invalid dictionary language.".into());
+    }
+    archive.stem = format!("{lang}-{digest}");
+    let dest = directory.join(format!("{}.sqlite3", archive.stem));
+    let assets = dest.with_extension("assets");
+    let tmp = tempfile::NamedTempFile::new_in(directory)?;
+    let db = Connection::open(tmp.path())?;
+    db.execute_batch(include_str!("schema.sql"))?;
+    db.execute_batch("BEGIN")?;
+    archive.banks(&db, lang, &check)?;
+    check()?;
+    db.execute_batch(include_str!("indexes.sql"))?;
+    let mut meta = BTreeMap::<&str, String>::new();
+    if lang == "ar" {
+        use rusqlite::functions::FunctionFlags;
+        use unicode_normalization::UnicodeNormalization;
+        db.create_scalar_function(
+            "arabic_key",
+            1,
+            FunctionFlags::SQLITE_DETERMINISTIC | FunctionFlags::SQLITE_UTF8,
+            |ctx| {
+                Ok(ctx
+                    .get::<String>(0)?
+                    .nfkc()
+                    .filter(|c| !matches!(c, '\u{640}' | '\u{64b}'..='\u{652}' | '\u{670}'))
+                    .map(|c| match c {
+                        '\u{6a9}' => '\u{643}',
+                        '\u{6cc}' => '\u{64a}',
+                        _ => c,
+                    })
+                    .collect::<String>())
+            },
+        )?;
+        db.execute_batch(include_str!("arabic.sql"))?;
+        meta.insert("arabic_alias_version", "1".into());
+    }
+    let mut count = 0;
+    for table in ["terms", "forms", "frequencies", "kanji", "pitches"] {
+        let n = db.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| {
+            r.get::<_, i64>(0)
+        })?;
+        count += n;
+        meta.insert(
+            if table == "terms" { "entries" } else { table },
+            n.to_string(),
+        );
+    }
+    if count == 0 {
+        return Err("Dictionary contains no usable entries.".into());
+    }
+    let mut files: Vec<_> = archive
+        .images
+        .values()
+        .flatten()
+        .map(|(f, _, _)| f)
+        .collect();
+    files.sort();
+    for (name, value) in [
+        ("schema_version", "3"),
+        ("title", title),
+        ("language", lang),
+        ("target_language", field("targetLanguage")),
+        (
+            "frequency_mode",
+            index["frequencyMode"].as_str().unwrap_or("rank-based"),
+        ),
+        ("revision", field("revision")),
+        ("sha256", &digest),
+        ("form_metadata_version", "1"),
+        ("definition_tags_version", "1"),
+        ("media_version", "1"),
+        ("origin", "imported"),
+        ("index_url", field("indexUrl")),
+        ("download_url", field("downloadUrl")),
+        ("source", field("url")),
+        ("publisher", field("author")),
+    ] {
+        meta.insert(name, value.into());
+    }
+    meta.insert(
+        "resource_id",
+        legacy_identity(lang, title, field("indexUrl")),
+    );
+    meta.insert("image_files", serde_json::to_string(&files)?);
+    meta.insert("images", files.len().to_string());
+    meta.insert(
+        "image_failures",
+        (archive.images.len() - files.len()).to_string(),
+    );
+    meta.insert(
+        "checksum_warnings",
+        serde_json::to_string(&archive.warnings)?,
+    );
+    let lock = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(directory.join(".import.lock"))?;
+    lock.lock()?;
+    check()?;
+    meta.insert("imported_at_ns", timestamp(directory)?.to_string());
+    for (k, v) in meta {
+        db.execute("INSERT INTO metadata VALUES(?,?)", [k, &v])?;
+    }
+    db.execute_batch("COMMIT")?;
+    if db.query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0))? != "ok" {
+        return Err("Dictionary integrity check failed.".into());
+    }
+    drop(db);
+    tmp.as_file().sync_all()?;
+    check()?;
+    if !files.is_empty() {
+        if !assets.try_exists()? {
+            fs::rename(archive.stage.path(), &assets)?;
+        } else {
+            if assets.canonicalize()? != directory.canonicalize()?.join(assets.file_name().unwrap())
+            {
+                return Err("Invalid dictionary assets directory.".into());
+            }
+            for file in files {
+                let target = assets.join(file);
+                if !target.try_exists()? {
+                    fs::rename(archive.stage.path().join(file), target)?;
+                }
+            }
+        }
+    }
+    if !dest.try_exists()? {
+        tmp.persist_noclobber(&dest)?;
+    }
+    Ok(dest)
+}

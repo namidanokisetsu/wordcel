@@ -34,6 +34,13 @@ struct Request {
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
     if let Some(flag) = args.next() {
+        if flag == "--import" {
+            let directory = std::path::PathBuf::from(args.next().ok_or("Missing directory")?);
+            let archive = std::path::PathBuf::from(args.next().ok_or("Missing archive")?);
+            let path = wordcel_web::import::import(&archive, &directory, None, || false)?;
+            println!("{}", path.display());
+            return Ok(());
+        }
         if flag != "--library" {
             return Err("Expected --library DIRECTORY".into());
         }
