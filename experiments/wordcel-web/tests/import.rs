@@ -151,7 +151,7 @@ fn interrupted_publication_preserves_previous_pack() -> Result<()> {
 
 #[test]
 fn interrupted_removal_restores_media_and_database() -> Result<()> {
-    use wordcel_web::inventory::{recover_removals, remove};
+    use wordcel_web::inventory::{recover_library, remove};
     const CHILD: &str = "WORDCEL_TEST_INTERRUPTED_REMOVAL";
     if let Some(path) = std::env::var_os(CHILD) {
         let path = Path::new(&path);
@@ -191,11 +191,11 @@ fn interrupted_removal_restores_media_and_database() -> Result<()> {
     assert!(Library::open(&dir, None)?.packs.is_empty());
     assert!(!original.exists());
     fs::write(&original, b"other writer")?;
-    assert!(recover_removals(&dir).is_err());
+    assert!(recover_library(&dir).is_err());
     assert_eq!(fs::read(&original)?, b"other writer");
     fs::remove_file(&original)?;
-    recover_removals(&dir)?;
-    recover_removals(&dir)?;
+    recover_library(&dir)?;
+    recover_library(&dir)?;
     assert!(unrelated.exists());
     assert_eq!(Library::open(&dir, None)?.packs[0].path, original);
     assert_eq!(fs::read(original)?, bytes);
@@ -253,7 +253,7 @@ fn media_requires_a_declared_local_png_in_an_enabled_pack() -> Result<()> {
 
 #[test]
 fn committed_removal_cleans_only_marked_members() -> Result<()> {
-    use wordcel_web::inventory::recover_removals;
+    use wordcel_web::inventory::recover_library;
     let root = tempfile::tempdir()?;
     let dir = root.path().join("packs");
     let source = root.path().join("test.zip");
@@ -271,8 +271,8 @@ fn committed_removal_cleans_only_marked_members() -> Result<()> {
     fs::write(&marker, stage)?;
     fs::write(committed.join("unrelated"), b"keep")?;
     fs::write(&original, b"new file")?;
-    recover_removals(&dir)?;
-    recover_removals(&dir)?;
+    recover_library(&dir)?;
+    recover_library(&dir)?;
     assert!(!old.exists() && !marker.exists() && !assets.exists());
     assert_eq!(fs::read(committed.join("unrelated"))?, b"keep");
     assert_eq!(fs::read(original)?, b"new file");
@@ -342,5 +342,55 @@ fn interrupted_image_repair_can_retry_with_a_live_reader() -> Result<()> {
         .collect();
     widths.sort();
     assert_eq!(widths, [1, 2]);
+    Ok(())
+}
+
+#[test]
+fn interrupted_sqlite_backup_reopens_previous_revision() -> Result<()> {
+    use rusqlite::Connection;
+    const CHILD: &str = "WORDCEL_TEST_INTERRUPTED_BACKUP";
+    if let Some(path) = std::env::var_os(CHILD) {
+        let path = Path::new(&path);
+        let dir = path.parent().unwrap();
+        let journal = path.with_extension("sqlite3-journal");
+        import(&dir.join("test.zip"), dir, None, || {
+            if journal.metadata().is_ok_and(|s| s.len() > 2 * 1024 * 1024) {
+                std::process::exit(42);
+            }
+            false
+        })?;
+        panic!("Backup checkpoint missed");
+    }
+    let root = tempfile::tempdir()?;
+    let dir = root.path();
+    let source = dir.join("test.zip");
+    archive(&source, &" ".repeat(4 * 1024 * 1024))?;
+    let path = import(&source, dir, None, || false)?;
+    Connection::open(&path)?.execute_batch(
+        "DELETE FROM metadata WHERE key='definition_tags_version';
+         UPDATE metadata SET value='previous' WHERE key='revision';",
+    )?;
+    let status = std::process::Command::new(std::env::current_exe()?)
+        .args([
+            "--exact",
+            "interrupted_sqlite_backup_reopens_previous_revision",
+        ])
+        .env(CHILD, &path)
+        .status()?;
+    assert_eq!(status.code(), Some(42));
+    let journal = path.with_extension("sqlite3-journal");
+    let before = fs::read(&journal)?;
+    drop(Library::open(dir, None)?);
+    assert_eq!(fs::read(&journal)?, before);
+    wordcel_web::inventory::recover_library(dir)?;
+    assert!(!journal.exists());
+    let opened = Library::open(dir, None)?;
+    assert!(opened.errors.is_empty(), "{:?}", opened.errors);
+    assert_eq!(opened.packs[0].value("revision"), "previous");
+    import(&source, dir, None, || false)?;
+    assert_eq!(
+        Library::open(dir, None)?.packs[0].value("definition_tags_version"),
+        "1"
+    );
     Ok(())
 }

@@ -273,7 +273,7 @@ pub fn remove(
 
 const REMOVAL: &str = ".wordcel-remove-";
 
-pub fn recover_removals(directory: &Path) -> Result<()> {
+pub fn recover_library(directory: &Path) -> Result<()> {
     if !directory.join(".import.lock").try_exists()? {
         return Ok(());
     }
@@ -282,7 +282,40 @@ pub fn recover_removals(directory: &Path) -> Result<()> {
         .write(true)
         .open(root.join(".import.lock"))?;
     lock.lock()?;
-    restore_markers(&root)
+    restore_markers(&root)?;
+    // A hot SQLite journal needs a writable connection before normal read-only lookup.
+    for entry in fs::read_dir(&root)? {
+        let entry = entry?;
+        let journal = entry.path();
+        if journal.extension().is_none_or(|e| e != "sqlite3-journal")
+            || !entry.file_type()?.is_file()
+        {
+            continue;
+        }
+        let Some((_, hash)) = journal
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .and_then(|s| s.rsplit_once('-'))
+        else {
+            continue;
+        };
+        if hash.len() != 64 || !hash.bytes().all(|c| c.is_ascii_hexdigit()) {
+            continue;
+        }
+        let pack = journal.with_extension("sqlite3");
+        if !pack.is_file() || pack.canonicalize()? != pack {
+            continue;
+        }
+        let recovered = Connection::open_with_flags(
+            pack,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )
+        .and_then(|db| db.query_row("SELECT count(*) FROM sqlite_schema", [], |_| Ok(())));
+        if let Err(error) = recovered {
+            eprintln!("Dictionary recovery: {error}");
+        }
+    }
+    Ok(())
 }
 
 fn restore_markers(root: &Path) -> Result<()> {
