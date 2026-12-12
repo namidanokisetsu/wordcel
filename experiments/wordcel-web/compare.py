@@ -305,7 +305,8 @@ def run_web(env, library, output, index, rounds, standalone):
     directory.mkdir(exist_ok=True)
     if not index:
         (directory / "settings.json").write_text(json.dumps({
-            "profiles":{"ja":{"display":{"headwordFurigana": True}}}
+            "profiles":{"ja":{"display":{"headwordFurigana": True}}},
+            "audio":{"ja":{"playback":{"autoplay":"off"}}}
         }))
     command = [standalone, "--library", library, "--profile", "tr", "--data-dir", directory, "--exit-on-close"]
     start = time.time()

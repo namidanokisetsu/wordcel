@@ -116,7 +116,7 @@ window.onload = () => {
         check(css.getPropertyValue("--body-size") === "26px" && css.getPropertyValue("--heading-size") === "30px", "profile zoom");
         appearance.apply({bodySize:15,scale:150});
         check(css.getPropertyValue("--body-size") === "22px" && !css.getPropertyValue("--font"), "restore defaults");
-        receive({version:1,type:"profile",language:"game",shortcuts:{},translation:{enabled:true},audio:{file:"android.db",playback:{speech:"auto",volume:80},names:["B","A"],enabled:["B"]},languages:["game","ja"],packs:[],
+        receive({version:1,type:"profile",language:"game",shortcuts:{},translation:{enabled:true},audio:{file:"android.db",playback:{speech:"auto",volume:80,autoplay:"pin"},names:["B","A"],enabled:["B"]},languages:["game","ja"],packs:[],
             profiles:{game:{language:"ja",name:"Game",target:"en"},ja:{language:"ja"}}});
         element("keys").click();
         element("shortcut-options").open = true;
@@ -166,7 +166,13 @@ window.onload = () => {
         scrollScan(34);
         check(current.article.scrollTop === 0, "preview");
         check(!sent.some(s => s.action === "record"), "hover disabled");
+        check(!sent.some(s => s.action === "play"), "no sound before pin");
         pinScan();
+        check(sent.filter(s => s.action === "play").length === 1, "play on pin");
+        const playedKeys = new Set();
+        recordings.autoplay(current,"pin",playedKeys);
+        recordings.autoplay(current,"pin",playedKeys);
+        check(sent.filter(s => s.action === "play").length === 2, "one automatic playback per hold");
         check(sent.filter(s => s.action === "record").length === 1, "record pin");
         check(add.title === "Checking Anki…" && sent.some(s => s.action === "ankicheck" && s.token === 9), "check on pin");
         const ring = add.querySelector("circle"), viewport = ring.ownerSVGElement.viewBox.baseVal;

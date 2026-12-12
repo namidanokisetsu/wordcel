@@ -15,6 +15,7 @@ struct Settings {
 #[derive(Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Playback {
+    autoplay: String,
     volume: u8,
     speech: String,
     voice: String,
@@ -22,6 +23,7 @@ pub struct Playback {
 impl Default for Playback {
     fn default() -> Self {
         Self {
+            autoplay: "pin".into(),
             volume: 80,
             speech: "auto".into(),
             voice: String::new(),
@@ -78,6 +80,7 @@ impl Desktop {
         }
         if let Some(value) = playback {
             if value.volume > 100
+                || !matches!(value.autoplay.as_str(), "lookup" | "pin" | "off")
                 || !matches!(value.speech.as_str(), "off" | "auto" | "term" | "reading")
             {
                 return Err("Invalid playback settings.".into());

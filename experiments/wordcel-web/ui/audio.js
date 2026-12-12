@@ -54,6 +54,7 @@ function localAudio(element, send, page, status) {
     function render() {
         element("audio-name").textContent = settings.file || "";
         element("audio-remove").disabled = !settings.file;
+        element("autoplay").value = settings.playback?.autoplay ?? "pin";
         volume.value = settings.playback?.volume ?? 80;
         mode.value = settings.playback?.speech || "auto";
         showVoices(settings.playback?.voice);
@@ -86,7 +87,7 @@ function localAudio(element, send, page, status) {
     element("audio-apply").onclick = () => {
         if (!volume.reportValidity() || !volume.value) return;
         send("audiosources", {
-            playback:{volume:Number(volume.value), speech:mode.value, voice:voice.value},
+            playback:{autoplay:element("autoplay").value, volume:Number(volume.value), speech:mode.value, voice:voice.value},
             enabled:[...list.querySelectorAll("input:checked")].map(v => v.value)
         });
     };
@@ -146,6 +147,16 @@ function localAudio(element, send, page, status) {
     }
     return {
         stop, attach,
+        autoplay(item, event, played) {
+            const source = item.data.otherAudio || settings;
+            const pair = item.data.recordings?.[0];
+            if (source?.playback?.autoplay !== event || !pair) return;
+            const button = item.article.querySelector("[data-group] .play-clip");
+            const key = JSON.stringify([item.data.source, ...pair]);
+            if (!button || played?.has(key)) return;
+            played?.add(key);
+            button.click();
+        },
         clip() { return player && entry === page() ? request : undefined; },
         exercise(button) {
             return new Promise(resolve => {

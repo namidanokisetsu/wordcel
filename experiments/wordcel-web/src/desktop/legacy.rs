@@ -193,6 +193,11 @@ fn convert(ini: &Ini) -> Result<Value> {
             return Err("Invalid profile identifier.".into());
         }
         let mut profile = json!({"language":language,"selection":enabled("selection_lookup"),"automaticSelection":enabled("selected_text")});
+        if let Some(mode) =
+            get("audio_autoplay_mode").filter(|v| matches!(v.as_str(), "off" | "lookup" | "pin"))
+        {
+            out["audio"][&id]["playback"]["autoplay"] = json!(mode);
+        }
         if let Some(volume) = get("audio_volume")
             .and_then(|v| v.parse::<u8>().ok())
             .filter(|v| *v <= 100)

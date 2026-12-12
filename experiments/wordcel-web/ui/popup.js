@@ -320,7 +320,7 @@ function remember() {
 
 function show(data) {
     if (!pending || data.id !== revision || pinned && pending.preview) return;
-    const {preview, profile, start, nested, restored, translate} = pending;
+    const {preview, profile, start, nested, restored, translate, selection} = pending;
     pending = null;
     if (data.error) { statusText.textContent = data.error; return; }
     if (nested) {
@@ -351,6 +351,7 @@ function show(data) {
     controls();
     if (!nested) fit(preview);
     visits.display(current, preview ? "hover" : "manual", Boolean(restored));
+    if (!probe && (current.fromHover || selection)) recordings.autoplay(current, "lookup", beforeScan?.played);
     if (translate) window.translateCurrent();
     painted(data.id, start);
 }
@@ -726,7 +727,7 @@ function startScan(automatic) {
     navigation.close();
     if (pinned || composing || beforeScan) return;
     ++revision; pending = null;
-    beforeScan = {current, history: history.slice(), text: query.value, scroll: current?.article.scrollTop};
+    beforeScan = {current, played:automatic ? new Set() : null, history: history.slice(), text: query.value, scroll: current?.article.scrollTop};
     send("scan", {language: language.value, automatic});
 }
 window.endScan = error => {
@@ -913,6 +914,7 @@ window.activateSearch = (text, translate = false, passive = false) => {
     if (current?.fromHover) openSearch();
     query.value = text;
     edited();
+    if (pending && text) pending.selection = true;
     if (pending && translate) pending.translate = true;
     if (passive) return;
     query.focus();
@@ -957,7 +959,10 @@ function togglePin() {
     if (current.fromHover && (!beforeScan || !history.length)) {
         current.preview = !pinned;
     }
-    if (pinned) visits.display(current, "pinned");
+    if (pinned) {
+        visits.display(current, "pinned");
+        if (current.fromHover && !probe) recordings.autoplay(current, "pin", beforeScan?.played);
+    }
     send("pin", {pinned});
     controls();
     if (top !== null && anchor.isConnected && anchor.getClientRects().length)

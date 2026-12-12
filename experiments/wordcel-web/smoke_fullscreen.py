@@ -67,6 +67,7 @@ def main():
         root = Path(temp)
         create_library(root / "dictionaries")
         settings = {"profiles":{"en":{"automaticSelection":True}},
+                    "audio":{"en":{"playback":{"volume":0}}},
                     "scanKeys": {"en": {"hold":"F8", "pin":"F9", "dismiss":"F10", "reserve":True}},
                     "shortcuts": {"en": {"search":"F7", "grab":"F6", "hover":"F5", "copyHover":"F4"}},
                     "history": {"enabled":True, "pinned":True, "hover":True, "delay":0.6}}
