@@ -1,6 +1,31 @@
 use super::*;
 
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DisplayPrefs {
+    pub headword_furigana: bool,
+    pub definition_furigana: bool,
+    pub preview_pitch: bool,
+    pub pinned_pitch: bool,
+    pub preview_frequency: bool,
+    pub pinned_frequency: bool,
+}
+impl Default for DisplayPrefs {
+    fn default() -> Self {
+        Self {
+            headword_furigana: false,
+            definition_furigana: true,
+            preview_pitch: true,
+            pinned_pitch: true,
+            preview_frequency: true,
+            pinned_frequency: true,
+        }
+    }
+}
 impl Desktop {
+    pub(super) fn display_prefs(&self, id: &str) -> DisplayPrefs {
+        serde_json::from_value(self.settings["profiles"][id]["display"].clone()).unwrap_or_default()
+    }
     pub(super) fn language<'a>(&'a self, id: &'a str) -> &'a str {
         self.settings["profiles"][id]["language"]
             .as_str()
@@ -18,7 +43,7 @@ impl Desktop {
     pub(super) fn descriptions(&self) -> Value {
         let mut out = json!({});
         for id in &self.profiles {
-            out[id] = json!({"language":self.language(id),"target":self.partner(id),"name":self.settings["profiles"][id]["name"],"selection":self.settings["profiles"][id]["selection"]==true});
+            out[id] = json!({"display":self.display_prefs(id),"language":self.language(id),"target":self.partner(id),"name":self.settings["profiles"][id]["name"],"selection":self.settings["profiles"][id]["selection"]==true});
         }
         out
     }
@@ -41,6 +66,7 @@ impl Desktop {
         target: &str,
         source: &str,
         selection: bool,
+        display: DisplayPrefs,
     ) -> Result<()> {
         let index = self.profiles.get_index_of(id).ok_or("Unknown profile.")?;
         let mut order = self.profiles.clone();
@@ -117,8 +143,7 @@ impl Desktop {
                         }
                     }
                 }
-                next["profiles"][&active] =
-                    json!({"language":language,"name":name,"target":target,"selection":selection});
+                next["profiles"][&active] = json!({"language":language,"name":name,"target":target,"selection":selection,"display":display});
             }
             _ => return Err("Unknown profile action.".into()),
         }

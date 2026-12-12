@@ -124,6 +124,8 @@ enum Action {
         id: String,
         source: String,
         selection: bool,
+        #[serde(default)]
+        display: desktop::DisplayPrefs,
         operation: String,
         name: String,
         target: String,

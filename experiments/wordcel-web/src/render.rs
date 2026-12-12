@@ -95,7 +95,11 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
     }
 }
 
-pub fn render(result: &SearchResult, images: &mut HashSet<String>) -> String {
+pub fn render(
+    result: &SearchResult,
+    images: &mut HashSet<String>,
+    headword_furigana: bool,
+) -> String {
     let mut html = String::new();
     let mut groups = IndexMap::<_, IndexMap<_, Vec<&Entry>>>::new();
     for e in &result.entries {
@@ -113,7 +117,19 @@ pub fn render(result: &SearchResult, images: &mut HashSet<String>) -> String {
     }
     for ((word, reading), sources) in groups {
         write!(html, "<section class=\"word-group\" data-group><header class=\"headword\" data-slot=\"headword\"><h2 dir=\"{}\">", direction(word)).unwrap();
-        html.push_str(&escape(word));
+        let ruby =
+            result.source == "ja" && headword_furigana && !reading.is_empty() && reading != word;
+        if ruby {
+            write!(
+                html,
+                "<ruby><span>{}</span><rt>{}</rt></ruby>",
+                escape(word),
+                escape(reading)
+            )
+            .unwrap();
+        } else {
+            html.push_str(&escape(word));
+        }
         html.push_str("</h2>");
         let pitches: Vec<_> = sources
             .values()
@@ -122,12 +138,17 @@ pub fn render(result: &SearchResult, images: &mut HashSet<String>) -> String {
             .flat_map(|e| &e.pitches)
             .collect();
         let mut metadata = indexmap::IndexSet::new();
-        if !reading.is_empty()
-            && reading != word
-            && !pitches.iter().any(|p| p["reading"] == reading)
-        {
+        if !reading.is_empty() && reading != word && !ruby {
             metadata.insert(if result.source == "ja" {
-                format!("[{}]", escape(reading))
+                let class = if pitches
+                    .iter()
+                    .any(|p| p["reading"] == reading && pitch::notation(p).is_some())
+                {
+                    "pitch-reading"
+                } else {
+                    "reading"
+                };
+                format!(r#"<span class="{class}">[{}]</span>"#, escape(reading))
             } else {
                 escape(reading)
             });

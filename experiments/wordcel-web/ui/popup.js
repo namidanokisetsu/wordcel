@@ -34,6 +34,7 @@ function painted(id, start) {
     requestAnimationFrame(() => Promise.all(ready).then(() => requestAnimationFrame(() => {
         const page = probe && id && current ? {text: current.article.innerText,
             pitch: [...current.article.querySelectorAll(".mora")].map(m => [m.textContent, m.className]),
+            ruby: [...current.article.querySelectorAll("h2 rt")].map(rt => rt.textContent),
             kanji: [...current.article.querySelectorAll("button.kanji")].map(b => b.textContent),
             headings: [...current.article.querySelectorAll("h2")].map(h => [h.textContent, h.dir]),
             senses: [...current.article.querySelectorAll("li")].map(li => getComputedStyle(li).direction),
@@ -102,6 +103,12 @@ function controls() {
     element("open").hidden = !current?.fromHover;
     document.body.classList.toggle("from-hover", Boolean(current?.fromHover));
     document.body.classList.toggle("compact", Boolean(current?.preview));
+    if (current?.data.display) {
+        const mode = current.preview ? "preview" : "pinned";
+        for (const key of ["Pitch", "Frequency"])
+            current.article.classList.toggle("hide" + key, !current.data.display[mode + key]);
+        current.article.classList.toggle("hideRuby", !current.data.display.definitionFurigana);
+    }
 }
 
 new ResizeObserver(([entry]) => {
@@ -183,7 +190,8 @@ function display(article, html) {
             headings = [heading];
         }
         for (const heading of headings) {
-            heading.replaceChildren(...Array.from(heading.textContent, char => {
+            const base = heading.querySelector("ruby > span") || heading;
+            base.replaceChildren(...Array.from(base.textContent, char => {
                 if (!characters.has(char)) return char;
                 const button = document.createElement("button");
                 button.className = "kanji";
@@ -352,9 +360,11 @@ element("import").onclick = () => send("import");
 const profileEditor = element("profile-editor"), target = element("profile-target"), profileName = element("profile-name");
 const sourceSelect = element("profile-source");
 let profiles, activeProfile;
+const displayOptions = [...element("display-options").querySelectorAll("input")];
 function changeProfile(operation) {
     ++revision; pending = null;
-    send("profile", {id:language.value, operation, name:profileName.value, source:sourceSelect.value, target:target.value, selection:element("selection-lookup").checked});
+    send("profile", {id:language.value, operation, name:profileName.value, source:sourceSelect.value, target:target.value, selection:element("selection-lookup").checked,
+        display:Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))});
 }
 function populate(data) {
     profiles = data.profiles;
@@ -376,6 +386,11 @@ element("profile").onclick = () => {
     const source = profiles[id]?.language || id;
     const partner = profiles[id]?.target || (source === "en" ? "ja" : "en");
     profileName.value = language.selectedOptions[0].text;
+    for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? (field.id !== "headwordFurigana");
+    const showJapanese = () => {
+        for (const node of profileEditor.querySelectorAll("[data-japanese]"))
+            node.hidden = ![sourceSelect.value, target.value].includes("ja");
+    };
     element("selection-lookup").checked = Boolean(profiles[id]?.selection);
     target.replaceChildren();
     const codes = new Set([partner, "en", "ja", "tr", ...packs.map(pack => pack.language), ...Object.values(profiles).map(p => p.language)]);
@@ -385,7 +400,10 @@ element("profile").onclick = () => {
         sourceSelect.add(new Option(code.toUpperCase(), code));
     }
     sourceSelect.value = source;
+    showJapanese();
+    target.onchange = showJapanese;
     sourceSelect.onchange = () => {
+        showJapanese();
         if (target.value === sourceSelect.value) target.value = sourceSelect.value === "en" ? "ja" : "en";
     };
     element("profile-error").textContent = "";

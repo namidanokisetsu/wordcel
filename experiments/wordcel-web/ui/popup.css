@@ -48,6 +48,10 @@ li { margin-block: 1px; margin-inline-start: 1.6em }
 .source { margin: 4px 0 1px }
 summary { width: fit-content }
 rt { font-size: 50% }
+article.hideRuby .dictionary rt, article.hidePitch .pitch, article:not(.hidePitch) .pitch-reading,
+article.hideFrequency .frequency { display: none }
+#display-options td { text-align: center }
+#display-options th { font-weight: normal }
 #status:empty { display: none }
 #pages { contain: paint }
 #pages img, #sample img { max-width: 100%; height: auto }

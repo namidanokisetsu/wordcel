@@ -131,6 +131,7 @@ fn save(path: &Path, data: &Value) -> Result<()> {
 
 pub mod history;
 mod profiles;
+pub use profiles::DisplayPrefs;
 struct Desktop {
     history: history::History,
     images: wordcel_web::media::Images,
@@ -336,11 +337,12 @@ impl Desktop {
             )
         });
         let mut uris = Default::default();
-        let full = render::render(&result, &mut uris);
+        let display = self.display_prefs(&self.active);
+        let full = render::render(&result, &mut uris, display.headword_furigana);
         let images = self.images.resolve(&self.search.library, uris);
         Ok(
             json!({"version":1,"type":"result","id":id,"text":shown,"source":result.source,"target":result.target,
-            "token":token,"context":text,"span":[start,end],"entries":result.entries,"kanji":result.kanji,"full":full,"sharedMarkup":true,"images":images,
+            "display":display,"token":token,"context":text,"span":[start,end],"entries":result.entries,"kanji":result.kanji,"full":full,"sharedMarkup":true,"images":images,
             "selectionLookup":self.settings["profiles"][&self.active]["selection"]==true, "backShortcut":["left",false,false,true,false]}),
         )
     }
@@ -621,6 +623,7 @@ pub fn serve(
                 id,
                 source,
                 selection,
+                display,
                 operation,
                 name,
                 target,
@@ -634,6 +637,7 @@ pub fn serve(
                         &target,
                         &source,
                         selection,
+                        display,
                     )
                     .err()
                     .map(|e| e.to_string());
@@ -753,6 +757,7 @@ mod tests {
             "tr",
             "ja",
             true,
+            Default::default(),
         )?;
         let copy = app.active.clone();
         assert_eq!(app.settings["profiles"][&copy]["name"], "Game");
@@ -768,7 +773,16 @@ mod tests {
         assert_eq!(app.descriptions()[&copy]["selection"], true);
         assert_eq!(app.descriptions()["ja"]["selection"], false);
         assert!(app.search.library.active("ja", None).len() == 2);
-        app.change_profile(&options.library, "ja", "select", "", "", "ja", false)?;
+        app.change_profile(
+            &options.library,
+            "ja",
+            "select",
+            "",
+            "",
+            "ja",
+            false,
+            Default::default(),
+        )?;
         assert_eq!(app.dictionaries(), expected);
         assert_eq!(app.partner("ja"), "en");
         app.startup(&copy)?;
@@ -776,14 +790,50 @@ mod tests {
         app.startup("")?;
         assert_eq!(Desktop::open(&options)?.active, "ja");
         app.startup(&copy)?;
-        app.change_profile(&options.library, &copy, "delete", "", "", "ja", false)?;
+        app.change_profile(
+            &options.library,
+            &copy,
+            "delete",
+            "",
+            "",
+            "ja",
+            false,
+            Default::default(),
+        )?;
         let mut app = Desktop::open(&options)?;
         assert!(!app.profiles.contains(&copy));
         assert_eq!(app.dictionaries().len(), 2);
-        app.change_profile(&options.library, "ja", "delete", "", "", "ja", false)?;
-        app.change_profile(&options.library, "tr", "delete", "", "", "ja", false)?;
+        app.change_profile(
+            &options.library,
+            "ja",
+            "delete",
+            "",
+            "",
+            "ja",
+            false,
+            Default::default(),
+        )?;
+        app.change_profile(
+            &options.library,
+            "tr",
+            "delete",
+            "",
+            "",
+            "ja",
+            false,
+            Default::default(),
+        )?;
         assert!(app
-            .change_profile(&options.library, "en", "delete", "", "", "ja", false)
+            .change_profile(
+                &options.library,
+                "en",
+                "delete",
+                "",
+                "",
+                "ja",
+                false,
+                Default::default()
+            )
             .is_err());
         assert_eq!(Desktop::open(&options)?.active, "en");
         Ok(())

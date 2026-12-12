@@ -73,7 +73,7 @@ def smoke(app):
             if hover or image:
                 profile = "profile-1"
                 settings = {"history": {"enabled": True}, "startup": profile, "active": "ar", "custom": [profile], "serial": 1,
-                            "profiles": {profile: {"language": language, "name": "Game", "target": "ja" if language == "en" else "en"}}}
+                            "profiles": {profile: {"language": language, "name": "Game", "display":{"headwordFurigana": True}, "target": "ja" if language == "en" else "en"}}}
                 (root / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
             else:
                 args.extend(["--profile", language])
@@ -99,6 +99,7 @@ def smoke(app):
             assert page["query"] == text[slice(*span)] and page["language"] == profile, page
             assert page["ids"] == [e["id"] for e in expected["entries"]], page
             if language == "ja":
+                assert page["ruby"] == (["にほん"] if hover or image else []), page
                 assert page["kanji"] == ["日", "本"], page
                 assert page["pitch"] == [["に", "mora"], ["ほ", "mora high drop"], ["ん", "mora"]], page
                 assert "#1,234" in page["text"] and "にほん [2]" in page["text"], page
