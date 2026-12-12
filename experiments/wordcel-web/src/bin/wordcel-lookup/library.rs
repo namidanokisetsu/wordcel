@@ -41,6 +41,12 @@ enum Request {
         endpoint: String,
         stream: bool,
     },
+    Audio {
+        text: String,
+        reading: String,
+        sources: Vec<String>,
+        strict: bool,
+    },
     Turkish {
         text: String,
     },
@@ -251,6 +257,16 @@ pub fn serve(path: &Path) -> Result<()> {
                     ..Default::default()
                 };
                 json!(translate(&agent(), settings, &text, "ja", "en", |_| {})?)
+            }
+            Request::Audio {
+                text,
+                reading,
+                sources,
+                strict,
+            } => {
+                let db = wordcel_web::audio::Repository::open(&path.join("android.db"))?;
+                let clip = db.load(&text, &reading, &sources, strict)?;
+                json!([db.sources()?, clip.map(|c| (c.source, c.filename, c.data))])
             }
             Request::Lookup {
                 text,

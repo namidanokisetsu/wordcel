@@ -105,6 +105,27 @@ class StandaloneLibraryTests(unittest.TestCase):
             finally:
                 server.shutdown()
 
+    def test_local_recordings(self):
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "android.db"
+            with closing(sqlite3.connect(path)) as db:
+                db.executescript("""
+                    CREATE TABLE entries(id INTEGER PRIMARY KEY, expression, reading, source, file);
+                    CREATE TABLE android(id INTEGER PRIMARY KEY, file, source, data);
+                    INSERT INTO entries VALUES (1,'食べる','たべる','B','lost.mp3'),
+                     (2,'食べる','たべる','B','b.mp3'),(3,'食べる','たべる','A','a.mp3'),
+                     (4,'かな',NULL,'C','c.wav'),(5,'かな','','B','b.mp3'),(6,'かな','かな','A','a.mp3');
+                    INSERT INTO android VALUES (1,'a.mp3','A',X'00FF'),(2,'b.mp3','B',X'0102'),
+                     (3,'c.wav','C',X'ABCD'),(4,'b.mp3','B',X'FF');
+                """)
+            previous = path.read_bytes()
+            requests = [dict(kind="audio", text=word, reading=reading, sources=sources, strict=strict)
+                        for word, reading in [("食べる","たべる"), ("食べる",""), ("かな",""), ("かな","かな")]
+                        for sources in [["A"], ["B","A"], ["C"], ["missing"], []] for strict in (True,False)]
+            for request, expected, actual in compare(Path(temp), requests):
+                self.assertEqual(expected, actual, request)
+            self.assertEqual(path.read_bytes(), previous)
+
     def test_romaji_table_and_long_vowels(self):
         from romkan2 import ROMKAN_H
         words = ["Tōkyō", "ŌSAKA", "gakkō", "shin'you", "konnichiha", "んna", "新 kan sen", "run!", "１２"]

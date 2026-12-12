@@ -1,4 +1,5 @@
 mod arabic;
+pub mod audio;
 pub mod deconjugator;
 pub mod forms;
 pub mod history;

@@ -54,6 +54,13 @@ with closing(SearchEngine(sys.argv[1])) as engine:
             translator.settings_override = TranslationSettings(provider="custom", endpoint=request["endpoint"],
                                                                stream=request["stream"], model="test").validated()
             result = translator.translate(request["text"], "ja", "en", on_text=lambda _: None)
+        elif kind == "audio":
+            from wordcel.audio.repository import AudioRepository
+            with closing(AudioRepository()) as audio:
+                audio.open(str(Path(sys.argv[1]) / "android.db"))
+                clip = audio.load(1, request["text"], request["reading"], request["sources"],
+                                  strict_sources=request["strict"])
+                result = [audio.sources(), [clip.source, clip.filename, list(clip.data)] if clip else None]
         elif kind == "lookup":
             request["target_language"] = request.pop("target", None)
             result = [asdict(e) for e in db.lookup(**request)]
