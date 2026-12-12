@@ -4,6 +4,7 @@ use windows::Win32::UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*};
 pub struct Navigation {
     owner: isize,
     keys: Vec<i32>,
+    reserved: Vec<u16>,
 }
 
 fn foreground() -> isize {
@@ -11,6 +12,32 @@ fn foreground() -> isize {
 }
 
 impl Navigation {
+    pub fn reserve(&mut self, keys: &[u16]) -> bool {
+        if keys.is_empty() {
+            return true;
+        }
+        if super::fullscreen_owner().is_none() {
+            self.release();
+        } else if self.reserved.is_empty() {
+            for &key in keys {
+                if unsafe { RegisterHotKey(None, key.into(), MOD_NOREPEAT, key.into()) }.is_err() {
+                    self.release();
+                    return false;
+                }
+                self.reserved.push(key);
+            }
+        }
+        true
+    }
+
+    fn release(&mut self) {
+        for key in self.reserved.drain(..) {
+            unsafe {
+                let _ = UnregisterHotKey(None, key.into());
+            }
+        }
+    }
+
     pub fn remember(&mut self) {
         self.clear();
         self.owner = foreground();
@@ -24,7 +51,25 @@ impl Navigation {
         }
     }
 
-    pub fn poll(&mut self, mut scroll: impl FnMut(i32)) {
+    pub fn poll(&mut self, enabled: bool, mut scroll: impl FnMut(i32)) {
+        if enabled {
+            self.register();
+        } else {
+            self.clear();
+        }
+        if self.keys.is_empty() && self.reserved.is_empty() {
+            return;
+        }
+        let mut msg = MSG::default();
+        while unsafe { PeekMessageW(&mut msg, None, WM_HOTKEY, WM_HOTKEY, PM_REMOVE) }.as_bool() {
+            let code = msg.wParam.0 as i32;
+            if self.keys.contains(&code) && self.owner == foreground() {
+                scroll(code)
+            }
+        }
+    }
+
+    fn register(&mut self) {
         if self.owner == 0 || self.owner != foreground() {
             self.clear();
             self.owner = 0;
@@ -41,17 +86,11 @@ impl Navigation {
                 self.owner = 0;
             }
         }
-        let mut msg = MSG::default();
-        while unsafe { PeekMessageW(&mut msg, None, WM_HOTKEY, WM_HOTKEY, PM_REMOVE) }.as_bool() {
-            let code = msg.wParam.0 as i32;
-            if self.keys.contains(&code) && self.owner == foreground() {
-                scroll(code)
-            }
-        }
     }
 }
 impl Drop for Navigation {
     fn drop(&mut self) {
+        self.release();
         self.clear()
     }
 }

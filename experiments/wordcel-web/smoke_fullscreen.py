@@ -24,6 +24,8 @@ def main():
     app = QApplication([])
     screen = app.primaryScreen()
     fixture = QLabel("run", flags=Qt.WindowType.FramelessWindowHint)
+    received = set()
+    fixture.keyPressEvent = lambda event: received.add(event.nativeVirtualKey())
     fixture.setStyleSheet("background: white; color: black; font: 64px Arial")
     fixture.setAlignment(Qt.AlignmentFlag.AlignCenter)
     fixture.showFullScreen()
@@ -64,7 +66,7 @@ def main():
     with TemporaryDirectory(ignore_cleanup_errors=True) as temp:
         root = Path(temp)
         create_library(root / "dictionaries")
-        settings = {"scanKeys": {"en": {"hold":"F8", "pin":"F9", "dismiss":"F10"}},
+        settings = {"scanKeys": {"en": {"hold":"F8", "pin":"F9", "dismiss":"F10", "reserve":True}},
                     "history": {"enabled":True, "pinned":True, "hover":False}}
         (root / "settings.json").write_text(json.dumps(settings))
         proc = subprocess.Popen([exe.resolve(), "--data-dir", root, "--profile", "en", "--scan", "--exit-on-close"], cwd=root)
@@ -90,6 +92,12 @@ def main():
             hwnd = wait(ready)[0]
             visible = lambda: user.IsWindowVisible(hwnd)
             assert not visible() and focused()
+            def reserved():
+                if user.RegisterHotKey(None, 1, 0, 0x77):
+                    user.UnregisterHotKey(None, 1)
+                    return False
+                return True
+            assert wait(reserved), "Fullscreen function key not reserved"
             key(0x77, True)
             try:
                 assert wait(visible), "Missing preview"
@@ -116,6 +124,8 @@ def main():
                 assert wait(lambda: not visible()) and focused(), "Dismissal failed"
             finally:
                 key(0x79, False)
+            app.processEvents()
+            assert not received.intersection({0x77, 0x78, 0x79}), "Reserved key reached fixture"
             print("Borderless capture, pointed run, preview, pin, dismissal and focus passed", flush=True)
         finally:
             user.SetCursorPos(cursor.x, cursor.y)

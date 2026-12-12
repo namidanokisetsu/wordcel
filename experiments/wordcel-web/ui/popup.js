@@ -434,6 +434,7 @@ function showKeys(keys, active = null) {
     draftKeys = {...keys};
     recording = active;
     modifiers = []; alternative = false;
+    element("reserve-keys").checked = Boolean(keys.reserve);
     element("scroll-keys").checked = Boolean(keys.scroll);
     element("key-error").textContent = "";
     for (const name of Object.keys(standardKeys)) {
@@ -480,6 +481,7 @@ keyEditor.onkeydown = event => {
     }
     captureKey([...modifiers, event.code].join("+"));
 };
+element("reserve-keys").onchange = event => draftKeys.reserve = event.target.checked;
 element("scroll-keys").onchange = event => draftKeys.scroll = event.target.checked;
 element("default-keys").onclick = () => showKeys(standardKeys);
 element("middle-key").onclick = () => showKeys({...draftKeys, hold:"Middle"});
@@ -540,7 +542,7 @@ window.receive = data => {
     if (data.version !== 1) return;
     if (data.type === "init") {
         visits.preferences(data.history);
-        element("scroll-option").hidden = !data.scrollKeys;
+        element("reserve-option").hidden = element("scroll-option").hidden = !data.scrollKeys;
         element("scan").hidden = element("keys").hidden = !data.scan;
         scanKeys = data.scanKeys || {};
         dictionaries.hidden = !data.writable;

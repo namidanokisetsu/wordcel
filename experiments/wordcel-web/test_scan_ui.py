@@ -45,12 +45,13 @@ window.onload = () => {
         check(draftKeys.hold === "Control+Shift,Middle", "alternative binding");
         element("game-keys").click();
         element("scroll-keys").click();
+        element("reserve-keys").click();
         element("hold-key").click();
         keyEditor.dispatchEvent(new KeyboardEvent("keydown",{code:"F7",bubbles:true}));
         element("save-keys").click();
         const saved = sent.at(-1);
         check(saved.language === "game" && saved.keys.hold === "F7" && saved.keys.pin === "F9"
-            && saved.keys.dismiss === "F10" && saved.keys.scroll, "keys");
+            && saved.keys.dismiss === "F10" && saved.keys.scroll && saved.keys.reserve, "keys");
         receive({version:1,type:"keys",profile:"game",keys:saved.keys});
         query.value = "original";
         element("scan").click();

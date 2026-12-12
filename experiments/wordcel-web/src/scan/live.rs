@@ -18,6 +18,8 @@ static NEXT: AtomicU64 = AtomicU64::new(1);
 pub struct Keys {
     #[serde(default)]
     scroll: bool,
+    #[serde(default)]
+    reserve: bool,
     hold: String,
     pin: String,
     dismiss: String,
@@ -26,6 +28,7 @@ impl Default for Keys {
     fn default() -> Self {
         Self {
             scroll: false,
+            reserve: false,
             hold: "Shift".into(),
             pin: "Click".into(),
             dismiss: "Escape".into(),
@@ -88,6 +91,20 @@ fn held(binding: &str, mut down: impl FnMut(&str) -> bool) -> bool {
 }
 
 impl Keys {
+    #[cfg(windows)]
+    fn reserved(&self) -> Vec<u16> {
+        if !self.reserve {
+            return vec![];
+        }
+        self.hold
+            .split(',')
+            .chain([self.pin.as_str(), self.dismiss.as_str()])
+            .filter(|key| key.starts_with('F'))
+            .filter_map(|key| codes(key).map(|pair| pair.0))
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect()
+    }
     pub fn valid(&self) -> bool {
         if self.pin == self.dismiss
             || codes(&self.dismiss).is_none()
@@ -148,6 +165,20 @@ fn overlapping_scan_bindings() {
         keys.hold = value.into();
         assert!(!keys.valid());
     }
+}
+
+#[cfg(windows)]
+#[test]
+fn reserve_only_standalone_function_keys() {
+    let mut keys = Keys {
+        hold: "Control+F4,F8,Middle".into(),
+        pin: "F9".into(),
+        dismiss: "F10".into(),
+        ..Default::default()
+    };
+    assert!(keys.reserved().is_empty());
+    keys.reserve = true;
+    assert_eq!(keys.reserved(), [119, 120, 121]);
 }
 
 #[test]
@@ -241,6 +272,8 @@ impl Session {
             let send = |event| proxy.send_event(Message::Live(id, event)).is_ok();
             #[cfg(windows)]
             let mut navigation = super::windows::navigation::Navigation::default();
+            #[cfg(windows)]
+            let reserved = keys.reserved();
             let mut display = None;
             let mut frame = None;
             let mut last = None;
@@ -250,6 +283,16 @@ impl Session {
             let mut escape = is_pressed(&keys.dismiss);
             while !stopped.load(SeqCst) {
                 std::thread::sleep(Duration::from_millis(16));
+                #[cfg(windows)]
+                {
+                    if !navigation.reserve(&reserved) {
+                        send(Event::End(Some("Fullscreen key already in use.".into())));
+                        break;
+                    }
+                    navigation.poll(keys.scroll && pinned.load(SeqCst), |key| {
+                        send(Event::Scroll(key));
+                    });
+                }
                 let esc = is_pressed(&keys.dismiss);
                 let dismiss = esc && !escape;
                 escape = esc;
@@ -264,17 +307,9 @@ impl Session {
                     break;
                 }
                 if pinned.load(SeqCst) {
-                    #[cfg(windows)]
-                    if keys.scroll {
-                        navigation.poll(|key| {
-                            send(Event::Scroll(key));
-                        });
-                    }
                     mouse = is_pressed(&keys.pin);
                     continue;
                 }
-                #[cfg(windows)]
-                navigation.clear();
                 let down = is_pressed(&keys.pin);
                 let clicked = down && !mouse;
                 mouse = down;

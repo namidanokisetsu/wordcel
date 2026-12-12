@@ -20,6 +20,31 @@ pub struct Display {
     pub scale: f64,
 }
 
+pub fn fullscreen_owner() -> Option<isize> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetDesktopWindow, GetForegroundWindow, GetShellWindow, GetWindowRect,
+    };
+    unsafe {
+        let window = GetForegroundWindow();
+        let monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONULL);
+        let mut info = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        GetMonitorInfoW(monitor, &mut info).ok().ok()?;
+        let mut rect = windows::Win32::Foundation::RECT::default();
+        GetWindowRect(window, &mut rect).ok()?;
+        let coords = |r: windows::Win32::Foundation::RECT| [r.left, r.top, r.right, r.bottom];
+        fullscreen(
+            window.0 as isize,
+            GetDesktopWindow().0 as isize,
+            GetShellWindow().0 as isize,
+            Some(coords(rect)),
+            coords(info.rcMonitor),
+        )
+    }
+}
+
 fn fullscreen(
     foreground: isize,
     desktop: isize,
