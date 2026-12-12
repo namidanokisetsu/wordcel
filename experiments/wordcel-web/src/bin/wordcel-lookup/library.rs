@@ -260,11 +260,14 @@ pub fn serve(path: &Path) -> Result<()> {
                 translation,
             } => {
                 let entries = library.lookup(&text, &language, None, None, false)?;
-                wordcel_web::render::anki::Note::new(&entries, 0)
-                    .map(|note| {
-                        note.values(&sentence, &encountered, &selection, &translation, |_| true)
-                    })
-                    .unwrap_or_default()
+                let note =
+                    wordcel_web::render::anki::Note::new(&entries, 0).ok_or("Missing entry")?;
+                let mut values =
+                    note.values(&sentence, &encountered, &selection, &translation, |_| true);
+                values["sentence_furigana"] = note
+                    .sentence_readings(&sentence, (language == "ja").then_some(library))?
+                    .into();
+                values
             }
             Request::Translation {
                 text,

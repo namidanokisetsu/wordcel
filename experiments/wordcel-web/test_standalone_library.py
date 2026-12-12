@@ -29,13 +29,13 @@ def compare(directory, requests):
 class StandaloneLibraryTests(unittest.TestCase):
     def test_anki_fields(self):
         packs = [("A & B", "ja", "en", [term("猫", ["cat <pet>", "kitten & cat"], "ねこ")]),
-                 ("Other", "ja", "en", [term("猫", ["feline"], "ねこ")]),
+                 ("Other", "ja", "en", [term("猫", ["feline"], "ねこ"), term("猫舌", ["sensitive"], "ねこじた"), term("本", ["book"], "ほん")]),
                  ("Arabic", "ar", "en", [term("كتب", ["write"], "كَتَبَ", "v")])]
         with TemporaryDirectory() as temp:
             directory = Path(temp)
             with patch("fixtures.PACKS", packs):
                 create_library(directory)
-            requests = [dict(kind="anki", text=text, language=language, sentence="a & b\n<test>",
+            requests = [dict(kind="anki", text=text, language=language, sentence="猫と猫舌の本 & b\n<test>未知",
                              encountered=form, selection="it's\nhere", translation='"<x>"')
                         for text, language, form in [("猫", "ja", "猫たち"), ("كتب", "ar", "")]]
             for request, expected, actual in compare(directory, requests):

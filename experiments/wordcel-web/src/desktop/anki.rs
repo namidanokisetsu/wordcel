@@ -62,6 +62,8 @@ pub struct Page {
 }
 
 struct Job {
+    library: PathBuf,
+    preferences: Option<Value>,
     page: Arc<Page>,
     group: usize,
     selection: String,
@@ -82,13 +84,20 @@ fn send(job: Job, timeout: Duration) -> Result<()> {
         s.allow,
         &s.duplicates,
     )?;
-    let values = note.values(
+    let mapped = |name: &str| s.fields.values().any(|v| v == name);
+    let mut values = note.values(
         &page.sentence,
         &page.form,
         &job.selection,
         &job.translation,
-        |name| s.fields.values().any(|v| v == name),
+        mapped,
     );
+    if mapped("sentence_furigana") {
+        let db = (!page.sentence.is_empty() && page.entries[0].language == "ja")
+            .then(|| Library::open(&job.library, job.preferences.as_ref()))
+            .transpose()?;
+        values["sentence_furigana"] = note.sentence_readings(&page.sentence, db.as_ref())?.into();
+    }
     let mut fields = BTreeMap::new();
     for (target, source) in &s.fields {
         if !source.is_empty() {
@@ -130,6 +139,8 @@ impl Queue {
         &mut self,
         proxy: &EventLoopProxy<Message>,
         settings: Settings,
+        library: &Path,
+        preferences: Option<&Value>,
         profile: &str,
         token: u64,
         group: usize,
@@ -145,6 +156,8 @@ impl Queue {
             .1
             .clone();
         let job = Job {
+            library: library.to_owned(),
+            preferences: preferences.cloned(),
             page,
             group,
             selection,
@@ -230,7 +243,7 @@ mod tests {
             morphology: vec![],
             lookup_length: 1,
         };
-        Job{page:Arc::new(Page{entries:vec![entry],sentence:"猫だ".into(),form:"猫".into(),profile:"ja".into()}),group:0,selection:"cat & dog".into(),translation:String::new(),
+        Job{library:PathBuf::new(),preferences:None,page:Arc::new(Page{entries:vec![entry],sentence:"猫だ".into(),form:"猫".into(),profile:"ja".into()}),group:0,selection:"cat & dog".into(),translation:String::new(),
  settings:serde_json::from_value(json!({"endpoint":url,"key":"fixture","deck":"Original","enabled":true,"model":"Basic","fields":{"Front":"expression","Back":"popup-selection-text"},"tags":["wordcel"]})).unwrap()}
     }
 

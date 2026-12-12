@@ -49,6 +49,78 @@ impl<'a> Note<'a> {
         })
     }
 
+    pub fn sentence_readings(
+        &self,
+        mut rest: &str,
+        library: Option<&crate::inventory::Library>,
+    ) -> crate::Result<String> {
+        let kanji = |c: char| matches!(c as u32,0x3400..=0x9fff|0x20000..=0x323af);
+        let mut output = String::new();
+        let packs = library.map(|db| db.active("ja", None)).unwrap_or_default();
+        while let Some(c) = rest.chars().next() {
+            let mut base = "";
+            let mut reading = String::new();
+            if let Some(entry) = self
+                .entries
+                .iter()
+                .filter(|e| e.language == "ja" && !e.term.is_empty() && rest.starts_with(&e.term))
+                .min_by_key(|e| std::cmp::Reverse(e.term.len()))
+            {
+                base = &rest[..entry.term.len()];
+                reading.clone_from(&entry.reading);
+            }
+            if let Some(db) = library.filter(|_| kanji(c) && !packs.is_empty()) {
+                let prefixes: Vec<_> = rest
+                    .char_indices()
+                    .take(25)
+                    .map(|(i, c)| &rest[..i + c.len_utf8()])
+                    .filter(|s| s.len() > base.len())
+                    .collect();
+                if !prefixes.is_empty() {
+                    // Filter absent prefixes in one indexed query per pack. Preserve lookup ranking for homographs.
+                    let keys: Vec<_> = prefixes
+                        .iter()
+                        .map(|p| crate::lookup::key(p, "ja"))
+                        .collect();
+                    let sql = format!(
+                        "SELECT DISTINCT term FROM terms WHERE key IN ({})",
+                        vec!["?"; keys.len()].join(",")
+                    );
+                    let mut found = HashSet::new();
+                    for &i in &packs {
+                        let mut stmt = db.databases[i].prepare_cached(&sql)?;
+                        for row in stmt.query_map(rusqlite::params_from_iter(&keys), |r| {
+                            r.get::<_, String>(0)
+                        })? {
+                            found.insert(row?);
+                        }
+                    }
+                    for prefix in prefixes.into_iter().rev().filter(|s| found.contains(*s)) {
+                        if let Some(e) = db
+                            .lookup(prefix, "ja", None, Some(1), false)?
+                            .first()
+                            .filter(|e| e.term == prefix)
+                        {
+                            base = prefix;
+                            reading.clone_from(&e.reading);
+                            break;
+                        }
+                    }
+                }
+            }
+            if base.is_empty() {
+                base = &rest[..c.len_utf8()];
+            }
+            if !reading.is_empty() && reading != base && base.chars().any(kanji) {
+                write!(output, " {}[{}]", field(base), field(&reading)).unwrap();
+            } else {
+                output.push_str(&field(base))
+            }
+            rest = &rest[base.len()..];
+        }
+        Ok(output.replace('\n', "<br>"))
+    }
+
     pub fn values(
         &self,
         sentence: &str,

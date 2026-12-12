@@ -788,6 +788,8 @@ pub fn serve(
                 match app.anki.enqueue(
                     &proxy,
                     app.anki_settings(),
+                    &options.library,
+                    app.settings["dictionaries"].get(&app.active),
                     &app.active,
                     token,
                     group,

@@ -45,11 +45,11 @@ with closing(SearchEngine(sys.argv[1])) as engine:
                 decks, models = client.catalog()
                 result = dict(decks=decks, models=models)
         elif kind == "anki":
-            from wordcel.anki import note_values
+            from wordcel.anki import note_values, sentence_readings
             entries = db.lookup(request.pop("text"), request.pop("language"))
-            result = note_values(entries, **request, furigana="")
-            for field in ("pitch", "sentence_furigana"):
-                result.pop(field)
+            readings = sentence_readings(request["sentence"], entries, db if entries[0].language == "ja" else None)
+            result = note_values(entries, **request, furigana=readings)
+            result.pop("pitch")
         elif kind == "translation":
             from io import BytesIO
             from threading import Event
