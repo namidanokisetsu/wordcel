@@ -1,5 +1,10 @@
-#[cfg(windows)]
 pub mod live;
+#[cfg(target_os = "macos")]
+pub mod macos;
+#[cfg(target_os = "macos")]
+use macos as platform;
+#[cfg(windows)]
+use windows as platform;
 #[cfg(windows)]
 mod windows;
 use crate::Action;

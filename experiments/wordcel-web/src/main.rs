@@ -83,7 +83,7 @@ struct DictionaryStyle {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
 enum Action {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     Scan {
         language: String,
     },
@@ -141,7 +141,7 @@ enum Action {
 }
 
 enum Message {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     Live(u64, scan::live::Event),
     PickArchives,
     Result(Value),
@@ -213,7 +213,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Action::Pin { pinned } => {
                     let _ = actions.send_event(Message::Pin(pinned));
                 }
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "macos"))]
                 Action::Scan { language } if !bridge => {
                     let _ =
                         actions.send_event(Message::Live(0, scan::live::Event::Start(language)));
@@ -263,16 +263,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = input.send_event(Message::Close);
     });
     let mut popup = PopupWindow::default();
-    #[cfg(windows)]
+    #[cfg(target_os = "macos")]
+    let mut saved_behavior = None;
+    #[cfg(any(windows, target_os = "macos"))]
     let live_proxy = event_loop.create_proxy();
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     let mut live: Option<scan::live::Session> = None;
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     let mut shown = 0;
     event_loop.run(move |event, _, control| {
         *control = ControlFlow::Wait;
         match event {
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(Message::Live(id, action)) => {
                 use scan::live::Event as Control;
                 if id != 0 && live.as_ref().is_none_or(|s| s.id != id) {
@@ -280,10 +282,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 match action {
                     Control::Start(language) if live.is_none() => {
+                        #[cfg(target_os = "macos")]
+                        if let Err(e) = scan::macos::permissions() {
+                            let _ = view.evaluate_script(&format!(
+                                "window.endScan({})",
+                                serde_json::json!(e.to_string())
+                            ));
+                            return;
+                        }
                         shown = 0;
                         window.set_visible(false);
                         window.set_focusable(false);
                         window.set_decorations(false);
+                        #[cfg(target_os = "macos")]
+                        {
+                            saved_behavior = Some(scan::macos::configure(&window));
+                        }
                         window.set_always_on_top(true);
                         live = Some(scan::live::Session::start(
                             language,
@@ -311,6 +325,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         shown = 0;
                         scan::live::visible(&window, false);
                         window.set_always_on_top(false);
+                        #[cfg(target_os = "macos")]
+                        if let Some(behavior) = saved_behavior.take() {
+                            scan::macos::restore(&window, behavior);
+                        }
                         window.set_decorations(true);
                         window.set_focusable(true);
                         popup.fit(&window, None, None);
@@ -344,7 +362,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ..
             } => *control = ControlFlow::Exit,
             Event::UserEvent(Message::Pin(pinned)) => {
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "macos"))]
                 if let Some(session) = &live {
                     session
                         .pinned
@@ -358,13 +376,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 window.set_always_on_top(pinned)
             }
             Event::UserEvent(Message::Fit(height, anchor, generation)) => {
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "macos"))]
                 if let Some(session) = &live {
                     if height.is_none() {
                         live = None;
                         shown = 0;
                         scan::live::visible(&window, false);
                         window.set_always_on_top(false);
+                        #[cfg(target_os = "macos")]
+                        if let Some(behavior) = saved_behavior.take() {
+                            scan::macos::restore(&window, behavior);
+                        }
                         window.set_decorations(true);
                         window.set_focusable(true);
                         popup.fit(&window, None, None);
@@ -387,7 +409,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             Event::UserEvent(Message::Result(data)) => {
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "macos"))]
                 if let Some(generation) = data["generation"].as_u64().filter(|n| *n != 0) {
                     if live.as_ref().is_none_or(|s| {
                         s.generation.load(std::sync::atomic::Ordering::SeqCst) != generation

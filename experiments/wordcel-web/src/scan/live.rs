@@ -1,4 +1,8 @@
-use super::{windows::Display, Recognizer, Scan};
+pub use super::platform::visible;
+use super::{
+    platform::{escape_pressed, left_button, shift, Display},
+    Recognizer, Scan,
+};
 use crate::{Action, Message};
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering::SeqCst},
@@ -7,9 +11,6 @@ use std::sync::{
 };
 use std::time::Duration;
 use tao::event_loop::EventLoopProxy;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VIRTUAL_KEY, VK_ESCAPE, VK_LBUTTON, VK_SHIFT,
-};
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
@@ -32,10 +33,6 @@ impl Drop for Session {
     fn drop(&mut self) {
         self.stopped.store(true, SeqCst)
     }
-}
-
-fn pressed(key: VIRTUAL_KEY) -> bool {
-    unsafe { GetAsyncKeyState(key.0 as i32) < 0 }
 }
 
 impl Session {
@@ -88,13 +85,13 @@ impl Session {
             let mut display = None;
             let mut frame = None;
             let mut last = None;
-            let mut mouse = pressed(VK_LBUTTON);
+            let mut mouse = left_button();
             let mut ticket = 0;
             let mut cursor = None;
             let mut escape = false;
             while !stopped.load(SeqCst) {
                 std::thread::sleep(Duration::from_millis(16));
-                let esc = pressed(VK_ESCAPE);
+                let esc = escape_pressed();
                 let dismiss = esc && !escape;
                 escape = esc;
                 if dismiss {
@@ -108,10 +105,10 @@ impl Session {
                     break;
                 }
                 if pinned.load(SeqCst) {
-                    mouse = pressed(VK_LBUTTON);
+                    mouse = left_button();
                     continue;
                 }
-                let down = pressed(VK_LBUTTON);
+                let down = left_button();
                 let clicked = down && !mouse;
                 mouse = down;
                 while let Ok((key, value)) = frames.try_recv() {
@@ -125,7 +122,7 @@ impl Session {
                         }
                     }
                 }
-                if !pressed(VK_SHIFT) {
+                if !shift() {
                     if display.take().is_some() {
                         generation.store(0, SeqCst);
                         ticket = 0;
@@ -170,7 +167,8 @@ impl Session {
                     continue;
                 }
                 cursor = Some(point);
-                if let Some(mut selection) = scan.select(point, &language) {
+                if let Some(mut selection) = scan.select(screen.pixel(point, scan.size), &language)
+                {
                     let identity = (selection.text.clone(), selection.start, selection.end);
                     if last.as_ref() == Some(&identity) {
                         continue;
@@ -189,24 +187,5 @@ impl Session {
             }
         });
         session
-    }
-}
-
-pub fn visible(window: &tao::window::Window, show: bool) {
-    use tao::platform::windows::WindowExtWindows;
-    use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
-    let hwnd = HWND(window.hwnd() as _);
-    // Keep Tao's Search visibility separate from the transient overlay.
-    unsafe {
-        let flags = if show { SWP_SHOWWINDOW } else { SWP_HIDEWINDOW };
-        let _ = SetWindowPos(
-            hwnd,
-            Some(HWND_TOPMOST),
-            0,
-            0,
-            0,
-            0,
-            flags | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-        );
     }
 }

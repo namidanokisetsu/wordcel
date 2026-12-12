@@ -256,3 +256,39 @@ mod tests {
         Ok(())
     }
 }
+
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, VK_ESCAPE, VK_LBUTTON, VK_SHIFT,
+};
+pub fn shift() -> bool {
+    unsafe { GetAsyncKeyState(VK_SHIFT.0 as i32) < 0 }
+}
+pub fn escape_pressed() -> bool {
+    unsafe { GetAsyncKeyState(VK_ESCAPE.0 as i32) < 0 }
+}
+pub fn left_button() -> bool {
+    unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) < 0 }
+}
+impl Display {
+    pub fn pixel(self, point: [i32; 2], _size: [u32; 2]) -> [i32; 2] {
+        point
+    }
+}
+pub fn visible(window: &tao::window::Window, show: bool) {
+    use tao::platform::windows::WindowExtWindows;
+    use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
+    let hwnd = HWND(window.hwnd() as _);
+    // Keep Tao's Search visibility separate from the transient overlay.
+    unsafe {
+        let flags = if show { SWP_SHOWWINDOW } else { SWP_HIDEWINDOW };
+        let _ = SetWindowPos(
+            hwnd,
+            Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            flags | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        );
+    }
+}
