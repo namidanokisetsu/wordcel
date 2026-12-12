@@ -115,6 +115,15 @@ window.onload = () => {
         meanings.innerHTML = "<details open><summary>Test</summary><ol><li><details><summary>Usage</summary>More</details></li><li>one<ul><li>nested</li></ul></li><li>two</li></ol><div class='related'><ul><li>other</li></ul></div></details>";
         previewMeanings(meanings, 1);
         check(meanings.querySelectorAll(".extra-meaning").length === 1 && meanings.querySelector(".extra-meaning").textContent === "two", "meaning limit");
+        const homonyms = document.createElement("section");
+        homonyms.className = "dictionary";
+        homonyms.innerHTML = '<details open><div class="entry-senses"><div class="sense"><div class="explanation"><div><div><div style="font-weight:bold">hal</div><div>1. <i>eskimiş</i> Çözme</div><div>2. çözüm</div></div><div><div style="font-weight:bold">hal</div><div>Pazar</div></div></div></div></div></div></details>';
+        groupHomonyms(homonyms, "hâl");
+        check(!homonyms.querySelector("ol"), "preserve distinct spelling");
+        groupHomonyms(homonyms, "hal");
+        previewMeanings(homonyms, 2);
+        check(homonyms.querySelectorAll("li").length === 3 && homonyms.querySelector("i").textContent === "eskimiş"
+            && homonyms.querySelector(".extra-meaning").textContent === "Pazar" && !homonyms.textContent.includes("hal"), "group repeated homonyms");
         const filter = element("settings-filter");
         filter.value = "font";
         filter.oninput();

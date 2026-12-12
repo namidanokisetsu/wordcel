@@ -320,6 +320,38 @@ pages.addEventListener("click", event => {
     if (button && current?.article.contains(button)) showKanji(button.closest("h2"), button.textContent);
 });
 
+// turkdict embeds homonyms and literal sense numbers inside a single explanation.
+function groupHomonyms(block, word) {
+    for (const explanation of block.querySelectorAll(".entry-senses > .sense .explanation")) {
+        let container = explanation;
+        while (container.childNodes.length === 1 && container.firstElementChild?.localName === "div")
+            container = container.firstElementChild;
+        const groups = [...container.children];
+        if (groups.length < 2 || groups.length !== container.childNodes.length || !groups.every(group => {
+            const heading = group.firstElementChild;
+            return group.children.length > 1 && heading?.style.fontWeight === "bold"
+                && !heading.childElementCount && heading.textContent.trim() === word;
+        })) continue;
+        const list = document.createElement("ol");
+        for (const group of groups) {
+            group.firstElementChild.remove();
+            const numbers = [...group.querySelectorAll("div")].filter(node =>
+                !node.closest("details:not(.dictionary > details)") && node.firstChild?.nodeType === Node.TEXT_NODE
+                && /^\d+\.\s+/.test(node.firstChild.data));
+            const senses = numbers.length && numbers.map(node => node.textContent).join("").trim() === group.textContent.trim()
+                ? numbers : [group];
+            for (const sense of senses) {
+                if (sense !== group) sense.firstChild.data = sense.firstChild.data.replace(/^\d+\.\s+/, "");
+                const item = document.createElement("li");
+                item.append(...sense.childNodes);
+                list.append(item);
+            }
+        }
+        explanation.replaceChildren(list);
+        explanation.closest(".sense")?.classList.remove("sense");
+    }
+}
+
 function previewMeanings(block, maximum) {
     if (!maximum) return;
     let count = 0;
@@ -336,8 +368,9 @@ function display(article, html) {
     article.classList.toggle("snap", prefs.snapScrolling !== false);
     article.classList.toggle("hideSources", prefs.dictionaryLabels === false);
     for (const block of body.querySelectorAll("[data-dictionary]")) {
-        if (current.preview) previewMeanings(block, prefs.previewDefinitions ?? 3);
         const name = block.dataset.dictionary;
+        if (name === "turkdict") groupHomonyms(block, block.closest("[data-group]")?.querySelector("h2")?.textContent.trim());
+        if (current.preview) previewMeanings(block, prefs.previewDefinitions ?? 3);
         if (!wiktionary(name)) continue;
         const pack = packs.find(p => p.title === name && p.language === current.data.source);
         for (const [key, selector] of sections) {
