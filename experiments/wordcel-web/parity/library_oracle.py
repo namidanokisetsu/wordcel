@@ -49,6 +49,8 @@ with closing(SearchEngine(sys.argv[1])) as engine:
             entries = db.lookup(request.pop("text"), request.pop("language"))
             readings = sentence_readings(request["sentence"], entries, db if entries[0].language == "ja" else None)
             result = note_values(entries, **request, furigana=readings)
+            from wordcel.gui.kanji_panel import render_kanji_export
+            result["kanji-details"] = render_kanji_export(db.kanji_info(entries[0].term), entries[0].term)
         elif kind == "translation":
             from io import BytesIO
             from threading import Event

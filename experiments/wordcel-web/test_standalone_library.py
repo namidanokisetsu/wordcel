@@ -42,6 +42,8 @@ class StandaloneLibraryTests(unittest.TestCase):
                         for text, language, form in [("猫", "ja", "猫たち"), ("日本","ja","日本"), ("كتب", "ar", "")]]
             for request, expected, actual in compare(directory, requests):
                 self.assertEqual(expected, actual, request)
+                if request["text"] == "日本":
+                    self.assertIn("Strokes 4", actual["kanji-details"])
                 if request["text"] == "猫":
                     for mark in ("○", "dotted", "ꜜ", "&lt;rare&gt;"):
                         self.assertIn(mark, actual["pitch"])

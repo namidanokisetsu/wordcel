@@ -49,6 +49,34 @@ impl<'a> Note<'a> {
         })
     }
 
+    pub fn kanji_details(&self, rows: &[Value]) -> String {
+        let entry = self.entries[0];
+        if entry.language != "ja" {
+            return String::new();
+        }
+        let mut html = String::new();
+        for c in entry.term.chars().collect::<IndexSet<_>>() {
+            let character = c.to_string();
+            let mut matching = rows
+                .iter()
+                .filter(|row| row["character"] == character)
+                .peekable();
+            if matching.peek().is_none() {
+                continue;
+            }
+            write!(html,r#"<div class="kanji-detail" style="display:flex;gap:1em;text-align:left;border-left:2px solid currentColor;padding-left:1em;margin:1em 0"><div class="kanji-character" style="font-size:2.5em">{}</div><div class="kanji-content">"#,field(&character)).unwrap();
+            for row in matching {
+                kanji_entry(&mut html, row);
+            }
+            html.push_str("</div></div>");
+        }
+        if html.is_empty() {
+            html
+        } else {
+            format!(r#"<div class="kanji-details">{html}</div>"#)
+        }
+    }
+
     pub fn sentence_readings(
         &self,
         mut rest: &str,
@@ -228,5 +256,61 @@ impl<'a> Note<'a> {
             data["pitch_categories"] = categories.into_iter().collect::<Vec<_>>().join(", ").into();
         }
         data
+    }
+}
+
+fn kanji_entry(out: &mut String, row: &Value) {
+    let joined = |key: &str| {
+        row[key]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(field)
+            .collect::<Vec<_>>()
+            .join(" · ")
+    };
+    if let Some(source) = row["source"].as_str().filter(|s| !s.is_empty()) {
+        write!(
+            out,
+            r#"<p style="margin:0 0 1px"><small>{}</small></p>"#,
+            field(source)
+        )
+        .unwrap();
+    }
+    let meanings = joined("meanings");
+    if !meanings.is_empty() {
+        write!(out, r#"<p style="margin:0 0 1px">{meanings}</p>"#).unwrap();
+    }
+    for (label, key) in [("音", "onyomi"), ("訓", "kunyomi")] {
+        let readings = joined(key);
+        if !readings.is_empty() {
+            write!(out,r#"<p style="margin:0"><small>{label}</small> <span style="color:inherit">{readings}</span></p>"#).unwrap();
+        }
+    }
+    let stats = row["stats"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|pair| {
+            let name = match pair[0].as_str()? {
+                "strokes" | "stroke_count" | "stroke-count" => "Strokes",
+                "grade" => "Grade",
+                "jlpt" => "JLPT",
+                "freq" | "frequency" => "Frequency",
+                "radical" => "Radical",
+                "ucs" | "unicode" => "Unicode",
+                name => name,
+            };
+            let value = pair[1].as_str().filter(|s| !s.is_empty())?;
+            Some(format!("{} {}", field(name), field(value)))
+        })
+        .collect::<Vec<_>>()
+        .join(" · ");
+    for line in [stats, joined("tags")] {
+        if !line.is_empty() {
+            write!(out, r#"<p style="margin:2px 0"><small>{line}</small></p>"#).unwrap();
+        }
     }
 }

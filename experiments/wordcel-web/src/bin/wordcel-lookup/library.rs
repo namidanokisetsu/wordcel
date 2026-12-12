@@ -264,6 +264,8 @@ pub fn serve(path: &Path) -> Result<()> {
                     wordcel_web::render::anki::Note::new(&entries, 0).ok_or("Missing entry")?;
                 let mut values =
                     note.values(&sentence, &encountered, &selection, &translation, |_| true);
+                let rows = library.kanji_rows(entries[0].term.chars().collect())?;
+                values["kanji-details"] = note.kanji_details(&rows).into();
                 values["sentence_furigana"] = note
                     .sentence_readings(&sentence, (language == "ja").then_some(library))?
                     .into();

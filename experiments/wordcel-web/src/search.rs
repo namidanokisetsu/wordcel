@@ -357,20 +357,7 @@ impl Search {
             } else {
                 entries.iter().flat_map(|e| e.term.chars()).collect()
             };
-            for c in chars.into_iter().filter(|&c| matches!(c as u32, 0x3400..=0x4dbf|0x4e00..=0x9fff|0xf900..=0xfaff|0x20000..=0x2fa1f|0x30000..=0x323af)) {
-                for i in self.library.active("ja", None) {
-                    let pack = &self.library.packs[i];
-                    if pack.value("kanji").parse::<u64>().unwrap_or(0) == 0 {continue}
-                    let raw: Option<String> = self.library.databases[i].prepare_cached("SELECT data FROM kanji WHERE character=?")?.query_row([c.to_string()], |r| r.get(0)).optional()?;
-                    if let Some(raw) = raw {
-                        let data: Value = serde_json::from_str(&raw)?;
-                        let mut row = json!({"character": c, "source": pack.value("title"), "components":[], "examples":[]});
-                        for k in ["onyomi","kunyomi","meanings","tags"] { row[k] = data.get(k).cloned().unwrap_or_else(|| json!([])); }
-                        row["stats"] = json!(data["stats"].as_object().into_iter().flatten().collect::<Vec<_>>());
-                        kanji.push(row);
-                    }
-                }
-            }
+            kanji = self.library.kanji_rows(chars)?;
         }
         if !entries.is_empty() {
             analyses.clear();
@@ -403,5 +390,28 @@ impl Search {
             matched_length,
             analyses,
         })
+    }
+}
+
+impl Library {
+    pub fn kanji_rows(&self, chars: IndexSet<char>) -> Result<Vec<Value>> {
+        let mut kanji = Vec::new();
+        let packs = self.active("ja", None);
+        for c in chars.into_iter().filter(|&c| matches!(c as u32, 0x3400..=0x4dbf|0x4e00..=0x9fff|0xf900..=0xfaff|0x20000..=0x2fa1f|0x30000..=0x323af)) {
+                for &i in &packs {
+                    let pack = &self.packs[i];
+                    if pack.value("kanji").parse::<u64>().unwrap_or(0) == 0 {continue}
+                    let raw: Option<String> = self.databases[i].prepare_cached("SELECT data FROM kanji WHERE character=?")?.query_row([c.to_string()], |r| r.get(0)).optional()?;
+                    if let Some(raw) = raw {
+                        let data: Value = serde_json::from_str(&raw)?;
+                        let mut row = json!({"character": c, "source": pack.value("title"), "components":[], "examples":[]});
+                        for k in ["onyomi","kunyomi","meanings","tags"] { row[k] = data.get(k).cloned().unwrap_or_else(|| json!([])); }
+                        row["stats"] = json!(data["stats"].as_object().into_iter().flatten().collect::<Vec<_>>());
+                        kanji.push(row);
+                    }
+                }
+            }
+
+        Ok(kanji)
     }
 }

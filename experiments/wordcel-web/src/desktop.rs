@@ -406,6 +406,7 @@ impl Desktop {
         if self.anki_settings().enabled && !result.entries.is_empty() {
             data["ankiToken"] = json!(self.anki.remember(anki::Page {
                 entries: result.entries,
+                kanji: result.kanji,
                 sentence: text.into(),
                 form: shown,
                 profile: self.active.clone()
