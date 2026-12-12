@@ -78,8 +78,15 @@ class ImportTests(unittest.TestCase):
                                 with closing(sqlite3.connect(db_path)) as db:
                                     db.execute("DELETE FROM metadata WHERE key=?", (key,))
                                     db.commit()
-                            subprocess.check_output(oracle, env=env)
-                            subprocess.check_output(command)
+                            with closing(sqlite3.connect(expected.as_uri() + "?mode=ro", uri=True)) as qt, \
+                                    closing(sqlite3.connect(actual.as_uri() + "?mode=ro", uri=True)) as rust:
+                                def available(db):
+                                    return db.execute("SELECT value FROM metadata WHERE key=?", (key,)).fetchone()
+                                self.assertIsNone(available(qt))
+                                self.assertIsNone(available(rust))
+                                subprocess.check_output(oracle, env=env)
+                                subprocess.check_output(command)
+                                self.assertEqual(available(qt), available(rust))
                             reference = snapshot(expected)
                             self.assertEqual(key in reference["metadata"], rebuild)
                             self.assertEqual(reference, snapshot(actual))

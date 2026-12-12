@@ -519,7 +519,11 @@ pub fn install(
     }
     drop(db);
     let indexed = std::time::Instant::now();
-    tmp.as_file().sync_all()?;
+    let repair = dest.try_exists()?;
+    if !repair {
+        tmp.as_file().sync_all()?;
+    }
+    let flushed = std::time::Instant::now();
     check()?;
     let mut added = vec![];
     let mut created = false;
@@ -549,7 +553,26 @@ pub fn install(
             }
         }
         check()?;
-        tmp.persist(&dest)?;
+        if repair {
+            // SQLite readers keep the old file open on Windows. A backup updates it atomically.
+            use rusqlite::backup::{Backup, StepResult};
+            let source = Connection::open_with_flags(tmp.path(), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+            let mut existing = Connection::open_with_flags(
+                &dest,
+                OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+            )?;
+            let backup = Backup::new(&source, &mut existing)?;
+            loop {
+                check()?;
+                match backup.step(256)? {
+                    StepResult::More => continue,
+                    StepResult::Done => break,
+                    _ => return Err("Dictionary is busy. Retry the import.".into()),
+                }
+            }
+        } else {
+            tmp.persist_noclobber(&dest)?;
+        }
         Ok(())
     };
     if let Err(e) = publish() {
@@ -564,11 +587,12 @@ pub fn install(
     if std::env::var("WORDCEL_TIMING").as_deref() == Ok("1") {
         let end = std::time::Instant::now();
         eprintln!(
-            "import prepare_ms={} rows_ms={} index_check_ms={} publish_ms={} elapsed_ms={}",
+            "import prepare_ms={} rows_ms={} index_check_ms={} sync_ms={} publish_ms={} elapsed_ms={}",
             (ready - started).as_millis(),
             (loaded - ready).as_millis(),
             (indexed - loaded).as_millis(),
-            (end - indexed).as_millis(),
+            (flushed - indexed).as_millis(),
+            (end - flushed).as_millis(),
             (end - started).as_millis()
         );
     }
