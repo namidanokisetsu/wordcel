@@ -323,9 +323,8 @@ def run_web(env, library, output, index, rounds, standalone=None):
                         result["samples"].append([word, float(event[1])])
             if index == 0:
                 result["cases"] = inspect_popup(page, proc, output, bool(standalone))
-                if not standalone:
-                    from parity.native_placement import check_native_placement
-                    check_native_placement(page, proc)
+                from parity.native_placement import check_native_placement
+                check_native_placement(page, proc, bool(standalone))
             page.call("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape", windowsVirtualKeyCode=27)
         finally:
             page.socket.close()
@@ -359,6 +358,7 @@ def main():
     sha = subprocess.check_output(["git", "-C", reference, "rev-parse", "HEAD"], text=True).strip()
     if sha != REFERENCE or subprocess.check_output(["git", "-C", reference, "status", "--porcelain", "--", "src"]):
         parser.error("Use a clean checkout of the pinned reference.")
+    sys.path.insert(0, str(reference / "src"))
     if args.standalone:
         args.standalone = args.standalone.resolve(strict=True)
     if args.launches < 1 or args.rounds < 1:

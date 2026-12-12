@@ -9,9 +9,26 @@ from PyQt6.QtCore import QPoint, QRect, QSize
 from wordcel.gui.popup_style import expanded_geometry, lookup_geometry
 
 
-def check_native_placement(page, proc):
+def replay_anchor(user, hwnd, scale):
+    class MonitorInfo(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("bounds", wintypes.RECT),
+                    ("area", wintypes.RECT), ("flags", wintypes.DWORD)]
+
+    user.MonitorFromWindow.restype = wintypes.HANDLE
+    monitor = user.MonitorFromWindow(wintypes.HWND(hwnd), 2)
+    info = MonitorInfo(ctypes.sizeof(MonitorInfo))
+    assert user.GetMonitorInfoW(wintypes.HANDLE(monitor), ctypes.byref(info))
+    x, y = info.bounds.left, info.bounds.top
+    area = info.area
+    left, top = x + round((area.left - x) / scale), y + round((area.top - y) / scale)
+    width, height = round((area.right - area.left) / scale), round((area.bottom - area.top) / scale)
+    return dict(point=[left + width // 2, top + height // 2], area=[left, top, width, height],
+                origin=[x, y], scale=scale, preference="more_room", expand_down=False, source=None)
+
+
+def check_native_placement(page, proc, standalone=False):
     user32 = ctypes.windll.user32
-    pid = next(p.pid for p in psutil.Process(proc.pid).children(recursive=True) if p.name() == "wordcel-web.exe")
+    pid = proc.pid if standalone else next(p.pid for p in psutil.Process(proc.pid).children(recursive=True) if p.name() == "wordcel-web.exe")
     handles = []
 
     @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -61,7 +78,15 @@ def check_native_placement(page, proc):
         initial_scale = user32.GetDpiForWindow(wintypes.HWND(hwnd)) / 96
         normal = QSize(round(original[2] / initial_scale), round(original[3] / initial_scale))
         frame_h = round((original[3] - client[3]) / initial_scale)
+        if standalone:
+            page.js("window.realReceive = window.receive; true")
         for vertical in (False, True):
+            if standalone:
+                anchor = dict(replay_anchor(user32, hwnd, initial_scale), vertical=vertical)
+                page.js(f"""window.receive = data => {{
+                    if (data.type === 'result') data.anchor = {json.dumps(anchor)};
+                    window.realReceive(data);
+                }}; true""")
             page.js(f"window.hover('前日本へ', 1, 'ja', {json.dumps(vertical)})")
             wait(lambda: page.js(f"current?.preview && current.data.anchor?.vertical === {json.dumps(vertical)}"),
                  "waiting for OCR replay")
@@ -87,6 +112,8 @@ def check_native_placement(page, proc):
             check_frame(unpinned, anchor)
             page.js("element('open').click()")
             wait(lambda: rect() == original, original)
+        if standalone:
+            page.js("window.receive = window.realReceive; delete window.realReceive")
 
     user32.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
     previous = user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
