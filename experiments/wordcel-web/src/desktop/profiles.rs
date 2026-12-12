@@ -23,6 +23,7 @@ pub struct DisplayPrefs {
     pub preview_pitch: bool,
     pub pinned_pitch: bool,
     pub pinned_sentence: bool,
+    pub copy_button: bool,
     pub preview_frequency: bool,
     pub pinned_frequency: bool,
 }
@@ -39,6 +40,7 @@ impl Default for DisplayPrefs {
             preview_pitch: true,
             pinned_pitch: true,
             pinned_sentence: false,
+            copy_button: false,
             preview_frequency: true,
             pinned_frequency: true,
         }

@@ -145,7 +145,7 @@ window.onload = () => {
         query.value = "original";
         element("scan").click();
         check(sent.at(-1).action === "scan" && sent.at(-1).language === "game", "start");
-        receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",context:"a test",target:"en",display:{pinnedSentence:true},recordings:[["猫","ねこ"]],token:1,ankiToken:9,
+        receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",context:"a test",target:"en",display:{pinnedSentence:true,copyButton:true},recordings:[["猫","ねこ"]],token:1,ankiToken:9,
             kanji:[{character:"猫", meanings:["cat"],source:"A"}, {character:"猫", meanings:["feline"],source:"B"}],
              full:'<section data-group><header class="headword"><h2>猫犬</h2></header></section><p>Preview</p><div class="example">Example</div><details><summary>More</summary></details>' + "<p>Meaning</p>".repeat(100)});
         const example = current.article.querySelector(".example");
@@ -153,6 +153,7 @@ window.onload = () => {
         disclosure.open = true;
         const add = current.article.querySelector(".save-note");
         check(!current.sentence.offsetHeight, "hide sentence in preview");
+        check(!element("actions").offsetHeight && !element("pin") && !element("open"), "unobstructed preview");
         check(!add.offsetHeight && !sent.some(s => s.action === "ankicheck"), "compact Anki");
         check(!example.offsetHeight, "compact example");
         const text = current.article.querySelector("p").firstChild;

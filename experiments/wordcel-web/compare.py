@@ -229,14 +229,14 @@ def inspect_popup(page, proc, output):
     capture("hover")
     assert cases["hover"]["span"] == [1, 3]
     assert page.js("current.article.querySelector('ruby rt').textContent === 'にほん'")
-    page.js("pin.click(); lookup('犬', {preview:true, profile:'ja'})")
+    page.js("togglePin(); lookup('犬', {preview:true, profile:'ja'})")
     assert page.js("current.data.context === '前日本へ' && pinned && !current.preview")
     until(lambda: page.js("innerHeight === 190"), proc)
     capture("pinned")
-    page.js("""pin.click(); lookup('kitap', {profile:'tr'});
+    page.js("""togglePin(); lookup('kitap', {profile:'tr'});
         query.dispatchEvent(new CompositionEvent('compositionstart'))""")
     assert page.js("composing && pending === null && current.data.context === '前日本へ'"), page.js("[composing,pending,current.data.context]")
-    page.js("""element('open').click(); language.value='tr'; query.value='run';
+    page.js("""openSearch(); language.value='tr'; query.value='run';
         query.dispatchEvent(new CompositionEvent('compositionend'));
         query.value='ki'; query.dispatchEvent(new Event('input'));
         query.value='kitap'; query.dispatchEvent(new Event('input'))""")

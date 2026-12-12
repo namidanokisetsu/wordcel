@@ -184,6 +184,7 @@ fn convert(ini: &Ini) -> Result<Value> {
             ("preview_frequency", "previewFrequency"),
             ("pinned_frequency", "pinnedFrequency"),
             ("pinned_sentence", "pinnedSentence"),
+            ("buttons/copy", "copyButton"),
         ] {
             if get(old).is_some() {
                 display[new] = enabled(old).into();

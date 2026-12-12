@@ -87,12 +87,10 @@ button:hover:enabled, button[aria-pressed=true], summary:hover { background: var
 :focus-visible { outline: 1px solid currentColor; outline-offset: -1px }
 main { flex: 1; min-height: 0; margin-top: 3px }
 article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-gutter:stable }
-.from-hover :is(#search,#more), body:not(.from-hover) #pin { display:none }
+.from-hover :is(#search,#more) { display:none }
 .from-hover main { margin:0 }
-.compact #actions { position:absolute; inset-block-start:4px; inset-inline-end:6px; margin:0; z-index:1 }
-.compact :is(#dismiss,#open,#copy,.entry-actions) { display:none }
+.compact :is(#actions,.entry-actions) { display:none }
 .compact article :is(.example, .grammar-label) { display: none !important }
-.compact .headword { margin-inline-end: var(--compact-actions) }
 article:lang(ja) { font-family: var(--font, Japanese), Japanese, Wordcel, sans-serif }
 article:lang(ja) .headword { line-height: 1.2 }
 article:lang(ja) ruby { ruby-align: center }

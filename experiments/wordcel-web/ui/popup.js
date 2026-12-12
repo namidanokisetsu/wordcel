@@ -1,6 +1,6 @@
 "use strict";
 const element = id => document.getElementById(id);
-const query = element("query"), language = element("language"), pin = element("pin");
+const query = element("query"), language = element("language");
 const pages = element("pages"), back = element("back"), statusText = element("status");
 const send = (action, fields = {}) => window.ipc.postMessage(JSON.stringify({action, ...fields}));
 for (const edge of ["n", "s", "e", "w", "nw", "ne", "sw", "se"]) {
@@ -21,7 +21,7 @@ let revision = 0, pinned = false, current = null, pending = null;
 let inFlight = null, composing = false;
 let timing = false, probe = false;
 const history = [];
-const tools = element("tools"), actions = element("actions");
+const tools = element("tools");
 const copy = element("copy");
 copy.onclick = () => {
     const text = current?.data.context || query.value;
@@ -144,15 +144,11 @@ function controls() {
     recordings.display();
     translations.display();
     if (current?.sentence) current.sentence.hidden = !pinned || !current.fromHover;
-    pin.disabled = !current;
     element("scan").disabled = pinned || Boolean(dictionaries.dataset.busy);
-    pin.setAttribute("aria-pressed", String(pinned));
-    pin.title = pinned ? "Unpin" : "Pin";
-    pin.setAttribute("aria-label",pin.title);
+    copy.hidden = !current?.data.display?.copyButton || !current?.data.context || Boolean(current.kanjiPanel);
     copy.disabled = !current;
     copy.title = current ? "Copy sentence\n\n" + (current.data.context || current.data.text) : "Copy sentence";
     back.hidden = !history.length && !current?.kanjiPanel;
-    element("open").hidden = !current?.fromHover;
     document.body.classList.toggle("from-hover", Boolean(current?.fromHover));
     document.body.classList.toggle("compact", Boolean(current?.preview));
     if (current?.data.display) {
@@ -163,16 +159,11 @@ function controls() {
     }
 }
 
-new ResizeObserver(([entry]) => {
-    document.body.style.setProperty("--compact-actions", entry.target.offsetWidth + "px");
-}).observe(actions);
-
 async function fit(placeAtSource = false) {
     const page = current;
     if (!page?.fromHover) { send("fit", {height:null}); return; }
     await document.fonts.ready;
     if (page !== current || !page.fromHover) return;
-    if (page.preview) document.body.style.setProperty("--compact-actions", actions.offsetWidth + "px");
     const chrome = document.body.offsetHeight - pages.clientHeight;
     const height = Math.ceil(page.article.firstElementChild.offsetHeight + chrome);
     // Use the same compact and pinned bounds as QuickLookupWindow.
@@ -194,7 +185,7 @@ function closeKanji() {
 
 function showKanji(heading, character) {
     const page = current;
-    if (page.preview) pin.click();
+    if (page.preview) togglePin();
     const article = page.article;
     if (!page.kanjiPanel) {
         const selection = getSelection();
@@ -321,7 +312,7 @@ function show(data) {
     if (data.error) { statusText.textContent = data.error; return; }
     if (nested) {
         if (beforeScan && current?.fromHover) {
-            if (!pinned) pin.click();
+            if (!pinned) togglePin();
             data.generation = current.data.generation;
         }
         remember();
@@ -514,7 +505,7 @@ element("profile").onclick = () => {
     appearance.load(profiles[id]?.display?.appearance);
     editSections(profiles[id]?.display || {});
     profileName.value = language.selectedOptions[0].text;
-    for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? !["headwordFurigana","pinnedSentence"].includes(field.id);
+    for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? !["headwordFurigana","pinnedSentence","copyButton"].includes(field.id);
     const showJapanese = () => {
         for (const node of profileEditor.querySelectorAll("[data-japanese]"))
             node.hidden = ![sourceSelect.value, target.value].includes("ja");
@@ -703,12 +694,12 @@ window.switchProfile = id => {
     keyEditor.close();
     packDialog.close();
     element("editor").close();
-    if (pinned) pin.click();
+    if (pinned) togglePin();
     language.value = id;
     changeProfile("select");
 };
 window.beginHover = () => {
-    if (pinned) pin.click();
+    if (pinned) togglePin();
     element("scan").click();
 };
 element("scan").onclick = () => startScan(false);
@@ -752,8 +743,8 @@ window.scrollScan = code => {
     if (code === 35 || code === 36) box.scrollTop = code === 35 ? box.scrollHeight : 0;
     else box.scrollTop += ({33:-page, 34:page, 38:-line, 40:line})[code] || 0;
 };
-window.unpinScan = () => { if (pinned && beforeScan) pin.click(); };
-window.pinScan = () => { if (!pinned && current?.fromHover) pin.click(); };
+window.unpinScan = () => { if (pinned && beforeScan) togglePin(); };
+window.pinScan = () => { if (!pinned && current?.fromHover) togglePin(); };
 window.receive = data => {
     if (data.version !== 1) return;
     if (data.type === "init") {
@@ -902,8 +893,8 @@ window.translateCurrent = () => {
 };
 window.activateSearch = (text, translate = false, passive = false) => {
     if (document.querySelector("dialog[open]")) return;
-    if (pinned) pin.click();
-    if (current?.fromHover) element("open").click();
+    if (pinned) togglePin();
+    if (current?.fromHover) openSearch();
     query.value = text;
     edited();
     if (pending && translate) pending.translate = true;
@@ -937,7 +928,7 @@ language.onchange = () => {
     ++revision; pending = null;
     if (query.value.trim()) lookup(query.value);
 };
-pin.onclick = () => {
+function togglePin() {
     if (!current) return;
     ++revision; pending = null;
     if (pinned) closeKanji();
@@ -957,7 +948,7 @@ pin.onclick = () => {
         article.scrollTop += anchor.getBoundingClientRect().top - top;
     fit();
 };
-element("open").onclick = () => {
+function openSearch() {
     if (beforeScan) {
         beforeScan = null;
         pinned = false;
@@ -1016,7 +1007,7 @@ window.addEventListener("blur", () => {
 window.dismissInactive = () => {
     if (!document.hasFocus() && !beforeScan && !current?.fromHover && !document.querySelector("dialog[open]")) send("close");
 };
-element("dismiss").onclick = () => beforeScan && pinned ? pin.click() : send("close");
+element("dismiss").onclick = () => beforeScan && pinned ? togglePin() : send("close");
 function chordModifiers(event) {
     return ["Control","Shift","Alt","Meta"].filter(key => event.getModifierState(key));
 }

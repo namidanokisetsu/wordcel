@@ -95,7 +95,7 @@ def check_native_placement(page, proc):
             compact = lookup_geometry(point, QSize(normal.width(), target_height() + frame_h), normal, area,
                                       anchor["preference"], vertical, **options)
             check_frame(compact, anchor)
-            page.js("pin.click()")
+            page.js("togglePin()")
             pinned = expanded_geometry(compact, QSize(normal.width(), target_height() + frame_h), area,
                                        point, vertical, **options)
             check_frame(pinned, anchor)
@@ -104,10 +104,10 @@ def check_native_placement(page, proc):
             page.js("back.click()")
             assert page.js("current.data.context === '前日本へ'")
             check_frame(pinned, anchor)
-            page.js("pin.click()")
+            page.js("togglePin()")
             unpinned = expanded_geometry(pinned, compact.size(), area, point, vertical, **options)
             check_frame(unpinned, anchor)
-            page.js("element('open').click()")
+            page.js("openSearch()")
             wait(lambda: rect() == original, original)
         page.js("window.receive = window.realReceive; delete window.realReceive")
     user32.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
