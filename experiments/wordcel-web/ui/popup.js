@@ -153,8 +153,9 @@ function controls() {
     document.body.classList.toggle("compact", Boolean(current?.preview));
     if (current?.data.display) {
         const mode = current.preview ? "preview" : "pinned";
-        for (const key of ["Pitch", "Frequency"])
+        for (const key of ["Pitch", "Frequency", "PartsOfSpeech"])
             current.article.classList.toggle("hide" + key, !current.data.display[mode + key]);
+        current.article.classList.toggle("hideGrammar", !current.data.display[mode + "Grammar"]);
         current.article.classList.toggle("hideRuby", !current.data.display.definitionFurigana);
     }
 }
@@ -505,7 +506,7 @@ element("profile").onclick = () => {
     appearance.load(profiles[id]?.display?.appearance);
     editSections(profiles[id]?.display || {});
     profileName.value = language.selectedOptions[0].text;
-    for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? !["headwordFurigana","pinnedSentence","copyButton"].includes(field.id);
+    for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? !["headwordFurigana","pinnedSentence","copyButton","previewGrammar","pinnedGrammar"].includes(field.id);
     const showJapanese = () => {
         for (const node of profileEditor.querySelectorAll("[data-japanese]"))
             node.hidden = ![sourceSelect.value, target.value].includes("ja");

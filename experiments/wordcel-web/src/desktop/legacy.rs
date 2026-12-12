@@ -91,6 +91,45 @@ fn activation(value: &str) -> Option<String> {
     (!groups.is_empty()).then(|| groups.into_iter().collect::<Vec<_>>().join(","))
 }
 
+const LABELS: [(&str, &str); 4] = [
+    ("preview_grammar", "previewGrammar"),
+    ("pinned_grammar", "pinnedGrammar"),
+    ("preview_parts_of_speech", "previewPartsOfSpeech"),
+    ("pinned_parts_of_speech", "pinnedPartsOfSpeech"),
+];
+
+// Earlier developer imports omitted these controls. Fill only missing choices on matching profiles.
+#[cfg(windows)]
+pub(super) fn restore_labels(settings: &mut Value) {
+    let Some(profiles) = settings["profiles"].as_object_mut() else {
+        return;
+    };
+    for (id, profile) in profiles {
+        let Some(display) = profile["display"].as_object_mut() else {
+            continue;
+        };
+        if !id
+            .bytes()
+            .all(|v| v.is_ascii_alphanumeric() || matches!(v, b'-' | b'_'))
+            || LABELS.iter().all(|(_, name)| display.contains_key(*name))
+        {
+            continue;
+        }
+        let Ok(key) =
+            windows_registry::CURRENT_USER.open(format!(r"Software\wordcel\wordcel\profiles\{id}"))
+        else {
+            continue;
+        };
+        for (old, new) in LABELS {
+            if let Ok(value) = key.get_string(old) {
+                display
+                    .entry(new)
+                    .or_insert(json!(matches!(value.as_str(), "true" | "1")));
+            }
+        }
+    }
+}
+
 fn convert(ini: &Ini) -> Result<Value> {
     let mut order: IndexSet<String> = ini.list("profile_order")?.into_iter().collect();
     let ids: IndexSet<_> = ini.profiles().collect();
@@ -185,7 +224,12 @@ fn convert(ini: &Ini) -> Result<Value> {
             ("pinned_frequency", "pinnedFrequency"),
             ("pinned_sentence", "pinnedSentence"),
             ("buttons/copy", "copyButton"),
-        ] {
+            ("parts_of_speech", "previewPartsOfSpeech"),
+            ("parts_of_speech", "pinnedPartsOfSpeech"),
+        ]
+        .into_iter()
+        .chain(LABELS)
+        {
             if get(old).is_some() {
                 display[new] = enabled(old).into();
             }

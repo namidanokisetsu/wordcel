@@ -91,7 +91,7 @@ article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-gutte
 .from-hover :is(#search,#more) { display:none }
 .from-hover main { margin:0 }
 .compact :is(#actions,.entry-actions) { display:none }
-.compact article :is(.example, .grammar-label, .grammar) { display: none !important }
+.compact article .example, article.hideGrammar :is(.grammar-label,.grammar), article.hidePartsOfSpeech .part-of-speech { display:none !important }
 article:lang(ja) { font-family: var(--font, Japanese), Japanese, Wordcel, sans-serif }
 article:lang(ja) .headword { line-height: 1.2 }
 article:lang(ja) ruby { ruby-align: center }

@@ -218,6 +218,17 @@ impl Desktop {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => json!({}),
             Err(e) => return Err(e.into()),
         };
+        #[cfg(windows)]
+        let settings = {
+            let mut settings = settings;
+            if options.writable
+                && ProjectDirs::from("org", "Wordcel", "Wordcel Rust Dev")
+                    .is_some_and(|dirs| dirs.data_local_dir() == options.root)
+            {
+                legacy::restore_labels(&mut settings);
+            }
+            settings
+        };
         let preferred = options
             .profile
             .as_deref()
