@@ -561,6 +561,7 @@ pub fn serve(
     let mut translator: Option<(ureq::Agent, Arc<AtomicBool>)> = None;
     let manager = Arc::new(wordcel_web::translation::managed::Manager::default());
     let models = model_directory()?;
+    let manage_models = options.writable && options.root.join("translation") == models;
     let timing = std::env::var("WORDCEL_TIMING").as_deref() == Ok("1");
     let fixture = match std::env::var("WORDCEL_ANKI_PROBE") {
         Ok(nonce) if options.report.is_some() && !options.writable => {
@@ -700,7 +701,21 @@ pub fn serve(
                 });
                 json!({"version":1,"type":"import","busy":true})
             }
-            request @ (Action::ModelFile(_) | Action::ModelDownload { .. }) if options.writable => {
+            Action::ModelRemove { profile } if manage_models => {
+                let result = if job.is_some() {
+                    Err("Another import is running.".into())
+                } else if app
+                    .profiles
+                    .iter()
+                    .any(|id| app.translation_for(id).profile == profile)
+                {
+                    Err("Choose a different model in all profiles first.".into())
+                } else {
+                    models::remove(&models, &profile)
+                };
+                json!({"version":1,"type":"translationModels","items":models::choices(&models),"error":result.err().map(|e|e.to_string())})
+            }
+            request @ (Action::ModelFile(_) | Action::ModelDownload { .. }) if manage_models => {
                 if job.is_some() {
                     json!({"version":1,"type":"translationModels","error":"Another import is running."})
                 } else {
@@ -1210,7 +1225,7 @@ pub fn serve(
                     && !options.hover
                     && options.query.is_empty()
                     && options.report.is_none();
-                json!({"version":1,"type":"init","modelChoices":models::choices(&models),"login":login::available(&options).then(||login::registration(None).unwrap_or(false)),"startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"translation":app.translation_for(&app.active),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"preload":app.settings["preload"]!=false,"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
+                json!({"version":1,"type":"init","manageModels":manage_models,"modelChoices":models::choices(&models),"login":login::available(&options).then(||login::registration(None).unwrap_or(false)),"startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"translation":app.translation_for(&app.active),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"preload":app.settings["preload"]!=false,"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"],"layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "cornerSize":app.settings["cornerSize"],"shortcutPreset":profiles::shortcut_preset(),"vertical":options.vertical,"ankiProbe":fixture.is_some(),"probe":options.report.is_some() && fixture.is_none(),
                 "timing":options.report.is_some() || timing})

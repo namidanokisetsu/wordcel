@@ -29,7 +29,17 @@ function localTranslation(element, send, page) {
     if (navigator.platform.startsWith("Mac")) {
         for (const option of [...backend.options]) if (["cuda","vulkan"].includes(option.value)) option.remove();
     }
-    models.onchange = () => download.textContent = models.value.startsWith("gguf:") ? "Get runtime" : "Download";
+    const remove = element("model-remove");
+    models.onchange = () => {
+        const custom = models.value.startsWith("gguf:");
+        download.textContent = custom ? "Get runtime" : "Download";
+        remove.hidden = pick.hidden || !custom;
+        remove.textContent = "Remove";
+    };
+    remove.onclick = () => {
+        if (remove.textContent === "Remove") remove.textContent = "Confirm removal";
+        else send("modelremove",{profile:models.value});
+    };
     download.onclick = () => send("modeldownload",{profile:models.value,backend:backend.value});
     pick.onclick = () => send("modelpick");
     stop.onclick = () => send("canceljob");
@@ -38,6 +48,8 @@ function localTranslation(element, send, page) {
         for (const option of [...models.options]) if (option.value.startsWith("gguf:")) option.remove();
         for (const [id,label] of Object.entries(items)) models.add(new Option(label,id));
         if (previous) models.value = previous;
+        if (!models.value) models.selectedIndex = 0;
+        models.onchange();
     }
     provider.onchange = () => {
         element("managed-model").hidden = provider.value !== "server";
@@ -98,7 +110,7 @@ function localTranslation(element, send, page) {
         receive(data) {
             if (data.type === "translationModels") {
                 const busy = data.progress !== undefined;
-                download.disabled = pick.disabled = element("translation-apply").disabled = busy;
+                remove.disabled = models.disabled = backend.disabled = download.disabled = pick.disabled = element("translation-apply").disabled = busy;
                 stop.hidden = progress.hidden = !busy;
                 progress.value = data.progress || 0;
                 if (data.items) choices(data.items);

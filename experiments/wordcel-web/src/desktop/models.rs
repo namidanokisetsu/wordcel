@@ -156,6 +156,48 @@ pub(super) fn install(
     Ok(id)
 }
 
+pub(super) fn remove(root: &Path, id: &str) -> Result<()> {
+    let digest = id
+        .strip_prefix("gguf:")
+        .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        .ok_or("Invalid model.")?;
+    let _lock = lock(root)?;
+    let mut data = registry(root)?;
+    let filename = format!("custom-{digest}.gguf");
+    let relative = format!("models/{filename}");
+    if data["custom_models"][id]["source"] != "local"
+        || data["custom_models"][id]["path"] != relative
+        || data["models"][id]["path"] != relative
+        || data["models"][id]["sha256"] != digest
+    {
+        return Err("Not an imported local model.".into());
+    }
+    let dir = model_folder(root)?;
+    let target = dir.join(filename);
+    let temp = tempfile::tempdir_in(&dir)?;
+    let staged = temp.path().join("model.gguf");
+    let present = target.try_exists()?;
+    if present {
+        if target.is_symlink() || !target.is_file() {
+            return Err("Invalid model file.".into());
+        }
+        fs::rename(&target, &staged)?;
+    }
+    for key in ["custom_models", "models"] {
+        data[key].as_object_mut().unwrap().remove(id);
+    }
+    if let Err(e) = save(&root.join("installation.json"), &data) {
+        if present {
+            let _retained = temp.keep();
+            fs::rename(&staged, &target)?;
+            fs::remove_dir(_retained)?;
+        }
+        return Err(e);
+    }
+    temp.close()?;
+    Ok(())
+}
+
 #[test]
 fn local_model_matches_qt_identity_and_preserves_installation() -> Result<()> {
     let temp = tempfile::tempdir()?;
@@ -186,5 +228,12 @@ fn local_model_matches_qt_identity_and_preserves_installation() -> Result<()> {
     fs::write(&input, b"bad")?;
     assert!(install(root, &input, &cancel, |_, _| {}).is_err());
     assert_eq!(registry(root)?, data);
+    assert!(remove(root, "compact").is_err());
+    assert!(remove(root, "gguf:../other").is_err());
+    remove(root, &id)?;
+    assert!(choices(root).get(&id).is_none());
+    assert_eq!(fs::read_dir(root.join("models"))?.count(), 0);
+    assert_eq!(registry(root)?["models"]["compact"]["size"], 1);
+    assert_eq!(fs::read(&input)?, b"bad");
     Ok(())
 }

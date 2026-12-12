@@ -191,6 +191,9 @@ enum Action {
     },
     CancelTranslation,
     ModelPick,
+    ModelRemove {
+        profile: String,
+    },
     ModelDownload {
         profile: String,
         backend: String,

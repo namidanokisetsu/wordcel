@@ -39,6 +39,12 @@ window.onload = () => {
             element("translation-profile").selectedOptions[0].text === "Test","model installed");
         element("model-download").click();
         check(sent.at(-1).action === "modeldownload" && sent.at(-1).profile === "gguf:test", "model runtime");
+        element("model-remove").click();
+        check(sent.at(-1).action === "modeldownload","confirm before removal");
+        element("model-remove").click();
+        check(sent.at(-1).action === "modelremove","model removal");
+        receive({version:1,type:"translationModels",items:{}});
+        check(element("model-remove").hidden && element("translation-profile").value === "compact","removed model");
         element("translation-cancel").click();
         translations.configure(null);
         visits.preferences({enabled:true,manual:true,pinned:true,hover:false,delay:0.5,retention:0});
