@@ -54,16 +54,17 @@ impl FormMatches {
 pub fn lookup(
     packs: &[Connection],
     selected: &[usize],
-    key: String,
+    mut keys: Vec<String>,
     turkish: bool,
     limit: i64,
     folded_key: Option<&str>,
 ) -> Result<FormMatches> {
-    let mut keys = vec![key.clone()];
-    let mut selected_keys = HashSet::from([key.clone()]);
-    let mut frontier = BTreeSet::from([key.clone()]);
+    let mut selected_keys: HashSet<_> = keys.iter().cloned().collect();
+    let mut frontier: BTreeSet<_> = keys.iter().cloned().collect();
     let mut result = FormMatches::default();
-    result.depths.insert(key, 0);
+    result
+        .depths
+        .extend(keys.iter().cloned().map(|key| (key, 0)));
     for depth in 1..=3 {
         let mut following = BTreeSet::new();
         for &pack in selected {

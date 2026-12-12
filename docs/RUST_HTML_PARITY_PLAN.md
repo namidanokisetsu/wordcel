@@ -1,28 +1,8 @@
 # Rust and HTML parity plan
 
-The reference is Wordcel [`d3a356e`](https://github.com/namidanokisetsu/wordcel/commit/d3a356e57b88cfae3e7de9c0c7cbac5bbcf4cb43). Develop on `experiment/rust-html-parity`. Keep the Python/Qt build runnable at each milestone. Record the reference SHA on comparison artifacts and bring subsequent fixes on main into the parity cases.
+The reference is Wordcel [`d3a356e`](https://github.com/namidanokisetsu/wordcel/commit/d3a356e57b88cfae3e7de9c0c7cbac5bbcf4cb43). Develop on `experiment/rust-html-parity`. The standalone Rust application is the product. Use a separate, clean reference checkout for comparisons. Record the reference SHA on comparison artifacts and bring subsequent fixes on main into the parity cases.
 
-## First decision
-
-| What the user wants | Smallest experiment that answers it |
-| --- | --- |
-| A Wordcel-looking Japanese popup on Windows | Apply the [Chibipop preset](../experiments/chibipop/popup.css) in Popup Studio. Test it on a real reading session before starting a port. |
-| Wordcel's language profiles and lookup with editable layouts | Keep Wordcel's engine and render the same results in a Rust-hosted web view. Measure the shortcut and hover paths including IPC and painting. |
-| A standalone Rust Wordcel | Move subsystems one at a time after the web view passes visual and native interaction tests. Compare each replacement with the Python implementation on identical inputs. |
-
-Chibipop already supplies Japanese OCR lookup, dictionary search, selected-text lookup, Anki and a Windows Rust/Tauri/Svelte popup with HTML/CSS/JS customization. Its Linux popup has a separate renderer. Its documented platforms are Windows and Linux. A theme can reorder existing controls and style dictionary content. Turkish word-form analysis, bidirectional profile lookup, Wordcel data compatibility and a macOS app require implementation and tests. Consult the live implementation for popup measurement, focus, custom assets and action dispatch. Keep Wordcel's lookup contracts as the reference for results. [Chibipop at the inspected revision](https://github.com/stellarie/chibipop/tree/13c3139026e67c9c1137b488f572d05c33b5f049) · [Windows popup](https://github.com/stellarie/chibipop/blob/13c3139026e67c9c1137b488f572d05c33b5f049/crates/chibipop-windows/ui/src/PopupApp.svelte)
-
-### Try the reference preset
-
-In the Windows app select the **Custom** popup theme, paste the preset into Popup Studio's **CSS** tab and use **Save & Apply**. Start with the stock HTML so readings, drill-down, selection, Anki and the contextual buttons remain available. The file sets the dark palette, type sizes, flat plain-sense layout and bottom action row. The popup uses the fonts installed on that machine. Chibipop still controls which words it finds and which actions it offers.
-
-The [renderer check](../experiments/chibipop/renderer-check.ts) runs the upstream Svelte popup with fixture payloads and a mocked native bridge. To reproduce it in a disposable checkout of the linked revision:
-
-1. In `crates/chibipop-windows/ui`, install with `pnpm install --frozen-lockfile`. Copy the experiment's CSS and TypeScript files to `src/`. In the checkout's `popup.html`, change the entry from `/src/popup-main.ts` to `/src/renderer-check.ts`.
-2. Run `pnpm check` and `pnpm build`. Serve `dist` locally with `python -m http.server 8760 --bind 127.0.0.1 --directory dist`.
-3. Open `http://127.0.0.1:8760/popup.html?word=日本` in Chromium. Repeat for `run` and `kitap`, then repeat all three with `&default`. The page sets `document.documentElement.dataset.result` to `pass` after checking content and action dispatch. The custom cases also check computed styles and footer placement. English and Turkish are rendering fixtures. Live lookup quality, pinning and focus need the native app.
-
-### Run the Wordcel web popup
+## Run the comparison host
 
 From a source checkout with the desktop Python environment active and Rust installed:
 
@@ -43,7 +23,8 @@ The trial requires the desktop Python environment and both Cargo binaries. Its P
 | English glosses in Turkish definitions | Rust handles exact-gloss queries. Python handles broader gloss searches. |
 | Turkish accent recovery | Rust reads the folded form and term indexes. Python supplies the same normalized keys used at import and merges the spelling and form results. |
 | Suggestions and Turkish offline morphology | Python generates typo candidates and runs the installed analyzer. |
-| Japanese, Arabic and remaining languages | Python handles dictionary reads, spelling variants, prefix lookup, deconjugation and optional analysis as applicable. |
+| Japanese | Rust reads kana alternatives and imported form chains. Python still supplies the kana keys, deconjugation, frequency ranking, pitch and kanji. |
+| Arabic and remaining languages | Python handles indexed reads, spelling variants, prefix lookup and optional analysis. |
 | Shared Search and data | Python selects packs and direction, normalizes keys, merges results, attaches frequency, pitch and kanji data, and renders the entry. Imports, indexing and pack updates also use Python. |
 
 Look up a word, open **Layout**, then **Duplicate**. Choose a dictionary under **Style for** to change grammar labels, examples or CSS. **Template and styles** accepts layout elements around the `headword` and `dictionaries` slots. Use `:scope` to style the selected dictionary container. **Preview** uses the current entry. **Apply** saves the preset for the selected profile.
@@ -90,7 +71,3 @@ Use the test families named below as starting points. For every current test, re
 - **Visual acceptance.** Diff paired images on the same OS. Measure window bounds, headline, definition and example left/right edges, wrap points, scroll anchor and action hit boxes. For matched fonts and scale, start with a two-logical-pixel tolerance for anchor positions. Review glyph antialiasing separately. Require all text and controls to remain reachable, no additional preview indentation, muted sense numbers, and inline examples when enabled in pinned entries. Review narrow windows, 100/125/150/200% Windows scale, Retina and mixed-DPI monitor edges. Keep an image pair and reason for each accepted deviation.
 - **Performance.** Use identical dictionaries, settings and hardware. Measure shortcut event to first painted input, last keystroke to correct suggestions, selected text to definition, OCR frame to preview, pin to first full entry, import throughput, peak memory and idle CPU/RAM. Time acquisition, IPC, lookup, layout and paint separately. Use the existing `WORDCEL_TIMING=1` stages and add paint markers to the harness. Run at least ten fresh process launches and fifty warm interactions per common case, alternating builds. Report cold median/range, warm median/p95 and raw samples. Track empty Search and an ambiguous reverse query separately. Retest regressions outside repeated-reference variance before making a speed claim.
 - **Gate each milestone.** Run affected reference tests, Rust unit/integration tests where Rust is present, web DOM/action tests and the paired fixtures. On a replacement candidate rerun the full reference suite, candidate suite, native interactions, installed builds and data migration round trip. Keep per-scenario results with commit, OS, inputs and reproduction steps. Mark mocked, real-provider and physical-desktop runs separately. Restore the reference build using the original data copy if the candidate corrupts state, loses a workflow or regresses latency.
-
-## Decision after the trial
-
-If the Chibipop preset covers the intended Windows Japanese workflow, it is ready for that user to try independently. If editable layouts are the main gain, ship the Wordcel web presentation milestone only after it passes parity. Continue the full Rust port when measurements or deployment results justify the next subsystem. Keep open visual, functional, performance and platform differences on the experiment branch until reviewed.

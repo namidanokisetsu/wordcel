@@ -19,7 +19,7 @@ class RustLibrary(Library):
     def refresh(self):
         super().refresh()  # Closes both readers before rescanning the inventory.
         self.native_packs = [(path, meta) for path, meta, _ in self.packs
-                             if meta["enabled"] and meta["language"] in {"en", "tr"}]
+                             if meta["enabled"] and meta["language"] in {"en", "tr", "ja"}]
         self.pack_indices = {path: i for i, (path, _) in enumerate(self.native_packs)}
         if self.native_packs:
             try:
@@ -66,9 +66,8 @@ class RustLibrary(Library):
             yield replace(entry, inflection=labels) if labels else entry
 
     def _form_matches(self, packs, keys, language, limit, forms, folded_key):
-        if self.reader is not None and packs and language in {"en", "tr"}:
-            term, = keys
-            matches = self._native_query(packs, limit, kind="forms", key=term, language=language, folded_key=folded_key)
+        if self.reader is not None and packs and language in {"en", "tr", "ja"}:
+            matches = self._native_query(packs, limit, kind="forms", keys=list(keys), language=language, folded_key=folded_key)
             if matches is not None:
                 # Folded Turkish redirects can add a shorter or equally short analysis.
                 forms.depths = matches["depths"]
@@ -76,7 +75,7 @@ class RustLibrary(Library):
                 inflections = forms.inflections()
                 entries = []
                 for key, rows in matches["groups"]:
-                    route = "exact" if key == term else "form"
+                    route = "exact" if key in keys else "form"
                     entries.extend(self._entries(rows, route, inflections.get(key, ())))
                 return entries, matches["spelling_forms"]
         return super()._form_matches(packs, keys, language, limit, forms, folded_key)

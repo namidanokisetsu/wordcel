@@ -123,9 +123,22 @@ class RustLookupTests(unittest.TestCase):
             ["Older", "TDK", "Turkish Wiktionary"], ["Turkish Wiktionary", "TDK", "Older"],
             ["Turkish Wiktionary"], ["Older"], ["Older"] * 3, ["Older"] * 3,
             ["English Wiktionary"], [], ["Japanese"], ["Arabic"]])
-        keys = {data["key"] for (data,), _ in reader.call_args_list if isinstance(data, dict) and "key" in data}
+        keys = {key for (data,), _ in reader.call_args_list if isinstance(data, dict) and data["kind"] == "forms"
+                for key in data["keys"]}
         self.assertTrue({"kitap", "kitab", "iz", "run", "unlisted"} <= keys)
-        self.assertTrue({"日本", "كِتَاب"}.isdisjoint(keys))
+        self.assertIn("日本", keys)
+        self.assertNotIn("كِتَاب", keys)
+
+    def test_japanese_kana_and_form_chains(self):
+        words = [term("橋", ["bridge"], "はし"), term("ハシ", ["chopsticks"]),
+                 term("オハシ", [["橋", ["polite"]]]), term("御箸", [["おはし", ["alternative"]]])]
+        with patch("fixtures.PACKS", [("Kana", "ja", "en", words)]):
+            create_library(self.directory)
+        self.engine.refresh()
+        self.before = self.pack_bytes()
+        with patch.object(Library, "_form_matches", side_effect=AssertionError("Python traversed forms")):
+            sources = self.compare_search([("ja", query) for query in ("はし", "ハシ", "おはし", "御箸")])
+        self.assertEqual(sources[:3], [["Kana", "Kana"], ["Kana", "Kana"], ["Kana"]])
 
     def test_reverse_english_gloss_in_turkish_search(self):
         with patch.object(self.library, "_native_query", wraps=self.library._native_query) as reader:
