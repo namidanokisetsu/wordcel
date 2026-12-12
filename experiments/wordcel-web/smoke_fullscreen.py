@@ -1,0 +1,131 @@
+"""Exercise a packaged overlay over a disposable, borderless Windows fixture in CI."""
+import ctypes
+from ctypes import wintypes
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+from tempfile import TemporaryDirectory
+import time
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QApplication, QLabel
+
+from fixtures import create_library
+
+
+def main():
+    if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+        raise RuntimeError("Only run on an isolated GitHub-hosted runner")
+    user = ctypes.WinDLL("user32")
+    user.GetForegroundWindow.restype = wintypes.HWND
+    user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    app = QApplication([])
+    screen = app.primaryScreen()
+    fixture = QLabel("run", flags=Qt.WindowType.FramelessWindowHint)
+    fixture.setStyleSheet("background: white; color: black; font: 64px Arial")
+    fixture.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    fixture.showFullScreen()
+    fixture.activateWindow()
+    target = int(fixture.winId())
+    cursor = wintypes.POINT()
+    if not user.GetCursorPos(ctypes.byref(cursor)):
+        print("::warning::No interactive input desktop for borderless check")
+        return
+
+    def wait(predicate, seconds=15):
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            app.processEvents()
+            if value := predicate():
+                return value
+            time.sleep(.025)
+        return None
+
+    focused = lambda: user.GetForegroundWindow() == target
+    if not wait(focused, 3):
+        print("::warning::No foreground desktop for borderless check")
+        return
+    rect = wintypes.RECT()
+    assert user.GetWindowRect(wintypes.HWND(target), ctypes.byref(rect))
+    assert fixture.geometry() == screen.geometry()
+    x, y = (rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2
+    if not user.SetCursorPos(x, y):
+        print("::warning::No cursor access for borderless check")
+        return
+
+    def key(vk, down):
+        if down:
+            assert focused(), "Source lost focus"
+        user.keybd_event(vk, 0, 0 if down else 2, 0)
+
+    exe, = Path("dist/rust-dev").glob("*-windows-x64.exe")
+    with TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+        root = Path(temp)
+        create_library(root / "dictionaries")
+        settings = {"scanKeys": {"en": {"hold":"F8", "pin":"F9", "dismiss":"F10"}},
+                    "history": {"enabled":True, "pinned":True, "hover":False}}
+        (root / "settings.json").write_text(json.dumps(settings))
+        proc = subprocess.Popen([exe.resolve(), "--data-dir", root, "--profile", "en", "--scan"], cwd=root)
+        windows = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def find(hwnd, _):
+            pid = wintypes.DWORD()
+            handle = wintypes.HWND(hwnd)
+            user.GetWindowThreadProcessId(handle, ctypes.byref(pid))
+            if pid.value == proc.pid:
+                title = ctypes.create_unicode_buffer(256)
+                user.GetWindowTextW(handle, title, len(title))
+                if title.value.startswith("Wordcel Rust Dev"):
+                    windows.append(handle)
+            return True
+
+        try:
+            def ready():
+                assert proc.poll() is None
+                user.EnumWindows(find, 0)
+                return windows
+            hwnd = wait(ready)[0]
+            visible = lambda: user.IsWindowVisible(hwnd)
+            assert not visible() and focused()
+            key(0x77, True)
+            try:
+                assert wait(visible), "Missing preview"
+                assert focused(), "Preview activated the overlay"
+                key(0x78, True)
+                try:
+                    def recorded():
+                        db = root / "history.sqlite3"
+                        if not db.exists():
+                            return False
+                        try:
+                            with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as connection:
+                                return connection.execute("SELECT form FROM encounters").fetchall() == [("run",)]
+                        except sqlite3.OperationalError:
+                            return False
+                    assert wait(recorded), "Missing pointed OCR pin"
+                finally:
+                    key(0x78, False)
+            finally:
+                key(0x77, False)
+            assert visible() and focused(), "Pin took focus"
+            key(0x79, True)
+            try:
+                assert wait(lambda: not visible()) and focused(), "Dismissal failed"
+            finally:
+                key(0x79, False)
+            print("Borderless capture, pointed run, preview, pin, dismissal and focus passed", flush=True)
+        finally:
+            user.SetCursorPos(cursor.x, cursor.y)
+            if windows:
+                user.PostMessageW(windows[0], 0x10, 0, 0)
+            if not wait(lambda: proc.poll() is not None, 4):
+                proc.terminate()
+            proc.wait(timeout=10)
+            fixture.close()
+
+
+if __name__ == "__main__":
+    main()

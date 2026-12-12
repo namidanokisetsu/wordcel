@@ -69,6 +69,11 @@ jobs:
       - run: python experiments/wordcel-web/smoke_native.py
       - name: Launch and check the packaged standalone app
         run: python experiments/wordcel-web/package.py
+      - name: Exercise packaged borderless overlay
+        if: runner.os == 'Windows'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: python -X utf8 experiments/wordcel-web/smoke_fullscreen.py
       - uses: actions/upload-artifact@v4
         with:
           name: wordcel-rust-dev-${{ matrix.os }}
