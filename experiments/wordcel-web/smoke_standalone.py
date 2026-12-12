@@ -26,7 +26,7 @@ def native_ocr_cases(root):
         from wordcel.ocr.windows_native import supported_languages, supports_language
     fonts = HERE.parents[1] / "src/wordcel/resources/fonts"
     supported = supported_languages()
-    for language, text, visible in [("en", "run", "Move quickly"), ("tr", "kitap", "TDK"), ("ja", "日本", "Japan")]:
+    for language, text, visible in [("en", "run", "Move quickly"), ("tr", "kitap", "Ciltli veya ciltsiz sayfalar."), ("ja", "日本", "Japan")]:
         if not supports_language(language, supported):
             continue
         path = root / f"{language}.png"
@@ -137,6 +137,8 @@ def smoke(app):
             if language == "ar":
                 assert page["headings"] == [["كِتَاب", "rtl"]], page
                 assert page["senses"] == ["ltr", "rtl"], page
+            if image and language == "tr":
+                assert "TDK" not in page["text"] and "book" not in page["text"], page
             if text == "resim":
                 assert page["images"] == [["Picture", 48, 32]], page
             assert page["span"] == span, page
