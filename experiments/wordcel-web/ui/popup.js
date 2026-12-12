@@ -167,12 +167,69 @@ function applyAppearance(palette) {
     root.setProperty("--font", CSS.escape(bundled[palette.font] || palette.font || "Wordcel"));
 }
 
-const importButton = element("import"), importStatus = element("import-status");
-importButton.onclick = () => send(importButton.dataset.busy ? "cancelimport" : "import");
+const dictionaries = element("dictionaries"), packDialog = element("packs"), packList = element("pack-list");
+const importStatus = element("import-status");
+let packs = [];
+function refreshPacks(data) {
+    packs = data.packs;
+    for (const code of data.languages) {
+        if (![...language.options].some(o => o.value === code)) language.add(new Option(code.toUpperCase(), code));
+    }
+    if (!pinned && !composing && query.value.trim()) lookup(query.value);
+}
+function packControls() {
+    const rows = [...packList.children];
+    element("import").disabled = rows.some((row, i) => {
+        const check = row.querySelector("input");
+        return check.value !== packs[i].id || check.checked !== packs[i].enabled;
+    });
+    rows.forEach((row, i) => {
+        row.children[1].disabled = i === 0;
+        row.children[2].disabled = i === rows.length - 1;
+    });
+}
+dictionaries.onclick = () => {
+    if (dictionaries.dataset.busy) return send("cancelimport");
+    element("pack-error").textContent = "";
+    packList.replaceChildren();
+    for (const pack of packs) {
+        const row = document.createElement("div"), label = document.createElement("label");
+        const check = document.createElement("input");
+        check.type = "checkbox";
+        check.checked = pack.enabled;
+        check.value = pack.id;
+        check.onchange = packControls;
+        label.append(check, " " + pack.title + " · " + pack.language.toUpperCase());
+        row.append(label);
+        for (const up of [true, false]) {
+            const button = document.createElement("button");
+            button.textContent = up ? "↑" : "↓";
+            button.title = up ? "Move up" : "Move down";
+            button.onclick = () => {
+                if (up) row.previousElementSibling.before(row);
+                else row.nextElementSibling.after(row);
+                packControls();
+                button.focus();
+            };
+            row.append(button);
+        }
+        packList.append(row);
+    }
+    packControls();
+    element("save-packs").disabled = !packs.length;
+    packDialog.showModal();
+};
+element("save-packs").onclick = () => {
+    const checks = [...packList.querySelectorAll("input")];
+    send("preferences", {order: checks.map(c => c.value), disabled: checks.filter(c => !c.checked).map(c => c.value)});
+};
+element("close-packs").onclick = () => packDialog.close();
+element("import").onclick = () => send("import");
 window.receive = data => {
     if (data.version !== 1) return;
     if (data.type === "init") {
-        importButton.hidden = !data.writable;
+        dictionaries.hidden = !data.writable;
+        packs = data.packs || [];
         editor.init(data.layouts);
         if (data.css) {
             const style = document.createElement("style");
@@ -188,18 +245,19 @@ window.receive = data => {
         painted(0, performance.now());
         if (data.importing) query.value = data.initial;
         else if (data.initial) lookup(data.initial, data.hover, data.offset, language.value, false, data.vertical);
+    } else if (data.type === "preferences") {
+        if (data.error) element("pack-error").textContent = data.error;
+        else {
+            packDialog.close();
+            refreshPacks(data);
+        }
     } else if (data.type === "import") {
-        importButton.dataset.busy = data.busy ? "1" : "";
-        importButton.textContent = data.busy ? "Cancel" : "Import";
-        importButton.title = data.busy ? "Cancel import" : "Import Yomitan ZIP";
+        packDialog.close();
+        dictionaries.dataset.busy = data.busy ? "1" : "";
+        dictionaries.textContent = data.busy ? "Cancel import" : "Dictionaries";
         importStatus.textContent = data.busy ? "Importing…" : data.error || "Import complete.";
         importStatus.hidden = false;
-        if (!data.busy) {
-            for (const code of data.languages) {
-                if (![...language.options].some(o => o.value === code)) language.add(new Option(code.toUpperCase(), code));
-            }
-            if (!pinned && !composing && query.value.trim()) lookup(query.value);
-        }
+        if (!data.busy) refreshPacks(data);
     } else if (data.type === "preset") editor.saved(data);
     else if (data.type === "result" && data.id === inFlight) {
         inFlight = null;
@@ -280,7 +338,7 @@ pages.onkeydown = event => {
 };
 element("dismiss").onclick = () => send("close");
 document.onkeydown = event => {
-    if (event.isComposing || element("editor").open) return;
+    if (event.isComposing || packDialog.open || element("editor").open) return;
     if (event.key === "Escape") send("close");
     const binding = current?.data.backShortcut;
     if (!history.length || !binding) return;

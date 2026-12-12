@@ -83,6 +83,10 @@ struct DictionaryStyle {
 enum Action {
     Import,
     CancelImport,
+    Preferences {
+        order: Vec<String>,
+        disabled: Vec<String>,
+    },
     #[serde(skip)]
     Archives(Vec<std::path::PathBuf>),
     #[serde(skip)]

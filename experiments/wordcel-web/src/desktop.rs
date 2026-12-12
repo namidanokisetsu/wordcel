@@ -153,10 +153,42 @@ impl Desktop {
         })
     }
 
-    fn reload(&mut self, directory: &Path) -> Result<()> {
-        let library = Library::open(directory, None)?;
+    fn dictionaries(&self) -> Vec<Value> {
+        self.search
+            .library
+            .packs
+            .iter()
+            .map(|p| {
+                json!({
+                    "id":p.value("resource_id"),"title":p.value("title"),
+                    "language":p.value("language"),"enabled":p.enabled
+                })
+            })
+            .collect()
+    }
+
+    fn reload(&mut self, directory: &Path, preferences: Option<Value>) -> Result<()> {
+        let library = Library::open(directory, preferences.as_ref())?;
         if !library.active("tr", None).is_empty() {
             self.search.prepare_turkish()?;
+        }
+        if let Some(value) = preferences {
+            let ids: IndexSet<_> = library
+                .packs
+                .iter()
+                .map(|p| p.value("resource_id"))
+                .collect();
+            for key in ["disabled", "order"] {
+                let values = value[key].as_array().ok_or("Missing preferences")?;
+                let keys: IndexSet<_> = values.iter().filter_map(Value::as_str).collect();
+                if keys.len() != values.len()
+                    || !keys.is_subset(&ids)
+                    || (key == "order" && keys.len() != ids.len())
+                {
+                    return Err("Dictionary list changed.".into());
+                }
+            }
+            save(&directory.join("preferences.json"), &value)?;
         }
         self.profiles.extend(
             library
@@ -304,11 +336,25 @@ pub fn serve(
                     let _ = proxy.send_event(Message::Close);
                     break;
                 }
-                if let Err(e) = app.reload(&options.library) {
+                if let Err(e) = app.reload(&options.library, None) {
                     eprintln!("Reload: {e}");
                     error = Some("Could not reload dictionaries.".into());
                 }
-                json!({"version":1,"type":"import","busy":false,"error":error,"languages":app.profiles.iter().collect::<Vec<_>>()})
+                json!({"version":1,"type":"import","busy":false,"packs":app.dictionaries(),"error":error,"languages":app.profiles.iter().collect::<Vec<_>>()})
+            }
+            Action::Preferences { order, disabled } if options.writable && job.is_none() => {
+                let error = app
+                    .reload(
+                        &options.library,
+                        Some(json!({"order":order,"disabled":disabled})),
+                    )
+                    .err()
+                    .map(|e| {
+                        eprintln!("Dictionary preferences: {e}");
+                        "Could not save dictionary settings."
+                    });
+                json!({"version":1,"type":"preferences","error":error,"packs":app.dictionaries(),
+                    "languages":app.profiles.iter().collect::<Vec<_>>()})
             }
             Action::Ready => {
                 let importing = !options.archives.is_empty();
@@ -317,7 +363,7 @@ pub fn serve(
                         .send(Action::Archives(std::mem::take(&mut options.archives)))
                         .map_err(|_| "Import queue closed")?;
                 }
-                json!({"version":1,"type":"init","importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
+                json!({"version":1,"type":"init","packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "vertical":options.vertical,"probe":options.report.is_some(),
                 "timing":options.report.is_some() || std::env::var("WORDCEL_TIMING").as_deref()==Ok("1")})
@@ -360,4 +406,46 @@ pub fn serve(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusqlite::Connection;
+
+    #[test]
+    fn preferences_survive_restart_and_reject_stale_lists() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let options = Options {
+            root: root.path().into(),
+            library: root.path().join("dictionaries"),
+            writable: true,
+            archives: vec![],
+            profile: None,
+            query: String::new(),
+            report: None,
+            bridge: false,
+            hover: false,
+            offset: 0,
+            vertical: false,
+        };
+        fs::create_dir(&options.library)?;
+        for name in ["A", "B"] {
+            let db = Connection::open(options.library.join(format!("{name}.sqlite3")))?;
+            db.execute("CREATE TABLE metadata(key TEXT,value TEXT)", [])?;
+            db.execute("INSERT INTO metadata VALUES ('title',?1),('resource_id',?1),('language','ja'),('schema_version','3')",[name])?;
+        }
+        let mut app = Desktop::open(&options)?;
+        let prefs = json!({"order":["B","A"],"disabled":["B"]});
+        app.reload(&options.library, Some(prefs))?;
+        let expected = app.dictionaries();
+        assert_eq!(expected[0]["id"], "B");
+        assert_eq!(expected[0]["enabled"], false);
+        assert_eq!(app.search.library.active("ja", None), vec![1]);
+        assert!(app
+            .reload(&options.library, Some(json!({"order":["A"],"disabled":[]})))
+            .is_err());
+        assert_eq!(Desktop::open(&options)?.dictionaries(), expected);
+        Ok(())
+    }
 }

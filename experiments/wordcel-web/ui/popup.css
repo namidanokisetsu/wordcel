@@ -21,7 +21,7 @@ main { flex: 1; min-height: 0; margin-top: 4px }
 article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-width: thin }
 .from-hover form { order: 2; justify-content: flex-end }
 .from-hover main { margin: 0 }
-.from-hover form input, .from-hover form select, .from-hover #import, .from-hover #layouts { display: none }
+.from-hover form input, .from-hover form select, .from-hover #dictionaries, .from-hover #layouts { display: none }
 .compact form { position: absolute; inset-block-start: 4px; inset-inline-end: 6px; z-index: 1 }
 .compact #dismiss, .compact #open { display: none }
 .compact h2 { margin-inline-end: var(--compact-actions) }
@@ -42,6 +42,10 @@ rt { font-size: 50% }
 dialog { color: inherit; background: var(--control); border: 1px solid var(--border); padding: 1em;
   width: min(32rem, 95vw); max-height: 95vh; overflow: auto }
 dialog label:not([hidden]) { display: block; margin-block: .4em }
+#pack-list > div { display: flex; align-items: center; gap: .3em }
+#pack-list label { flex: 1; overflow-wrap: anywhere }
+#pack-list input { min-width: 0 }
+#import-status { overflow-wrap: anywhere }
 dialog textarea { display: block; width: 100%; min-height: 4em; resize: vertical; font: .9em monospace }
 dialog::backdrop { background: rgb(0 0 0 / 55%) }
 .buttons { display: flex; flex-wrap: wrap; gap: .3em }
