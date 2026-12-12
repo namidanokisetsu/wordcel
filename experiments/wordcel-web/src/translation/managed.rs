@@ -159,6 +159,21 @@ impl Drop for Server {
     }
 }
 
+pub fn defaults(root: &Path) -> Settings {
+    for name in ["quality", "lightweight", "compact"] {
+        let settings = Settings {
+            provider: "server".into(),
+            profile: name.into(),
+            enabled: true,
+            ..Default::default()
+        };
+        if Launch::installed(root, &settings).is_ok() {
+            return settings;
+        }
+    }
+    Settings::default()
+}
+
 #[derive(Default)]
 pub struct Manager(Mutex<Option<Server>>);
 impl Manager {
@@ -258,7 +273,10 @@ fn registry_confines_the_executable_and_model_to_the_installation() -> Result<()
     };
     save(&runtime, "model.gguf")?;
     assert!(Launch::installed(root, &settings).is_ok());
+    let detected = defaults(root);
+    assert!(detected.enabled && detected.profile == "compact");
     save(&runtime, "../model.gguf")?;
+    assert!(!defaults(root).enabled);
     assert!(Launch::installed(root, &settings).is_err());
     save(&runtime, "model.gguf")?;
     fs::write(root.join("model.gguf"), b"GG")?;

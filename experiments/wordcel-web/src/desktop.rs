@@ -39,6 +39,14 @@ pub struct Options {
     pub vertical: bool,
 }
 
+fn model_directory() -> Result<PathBuf> {
+    // A supplied dictionary or settings folder must never select an executable.
+    Ok(ProjectDirs::from("org", "Wordcel", "Wordcel Rust Dev")
+        .ok_or("Missing application data directory")?
+        .data_local_dir()
+        .join("translation"))
+}
+
 impl Options {
     pub fn parse() -> Result<Self> {
         let dirs = ProjectDirs::from("org", "Wordcel", "Wordcel Rust Dev")
@@ -171,6 +179,7 @@ pub use profiles::DisplayPrefs;
 struct Desktop {
     anki: anki::Queue,
     history: history::History,
+    translation_defaults: wordcel_web::translation::Settings,
     images: wordcel_web::media::Images,
     search: Search,
     profiles: IndexSet<String>,
@@ -240,7 +249,13 @@ impl Desktop {
         }) {
             search.prepare_turkish()?;
         }
+        let translation_defaults = if options.writable {
+            wordcel_web::translation::managed::defaults(&model_directory()?)
+        } else {
+            Default::default()
+        };
         Ok(Self {
+            translation_defaults,
             anki: Default::default(),
             history: history::History::new(&settings),
             images: Default::default(),
@@ -446,7 +461,10 @@ impl Desktop {
     }
 
     fn translation_for(&self, profile: &str) -> wordcel_web::translation::Settings {
-        serde_json::from_value(self.settings["translation"][profile].clone()).unwrap_or_default()
+        match self.settings["translation"].get(profile) {
+            Some(value) => serde_json::from_value(value.clone()).unwrap_or_default(),
+            None => self.translation_defaults.clone(),
+        }
     }
     fn anki_settings(&self) -> anki::Settings {
         self.anki_for(&self.active)
@@ -523,10 +541,7 @@ pub fn serve(
     let mut audio = audio::Worker::default();
     let mut translator: Option<(ureq::Agent, Arc<AtomicBool>)> = None;
     let manager = Arc::new(wordcel_web::translation::managed::Manager::default());
-    let models = ProjectDirs::from("org", "Wordcel", "Wordcel Rust Dev")
-        .ok_or("Missing application data directory")?
-        .data_local_dir()
-        .join("translation");
+    let models = model_directory()?;
     let timing = std::env::var("WORDCEL_TIMING").as_deref() == Ok("1");
     let fixture = match std::env::var("WORDCEL_ANKI_PROBE") {
         Ok(nonce) if options.report.is_some() && !options.writable => {
