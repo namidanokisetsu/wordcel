@@ -7,7 +7,7 @@ Repository rules: [AGENTS.md](../AGENTS.md). Usage: [user guide](USER_GUIDE.md).
 The product lives in [experiments/wordcel-web](../experiments/wordcel-web).
 Use stable Rust on Windows or macOS. Python 3.12 prepares Turkish data and runs
 comparisons. The executable runs independently. Use the build dependencies in
-[developer CI](../.github/workflows/web-popup-trial.yml) in a virtual environment.
+[developer CI](../.github/workflows/rust-dev.yml) in a virtual environment.
 
 ```sh
 git worktree add --detach build/parity-reference d3a356e57b88cfae3e7de9c0c7cbac5bbcf4cb43

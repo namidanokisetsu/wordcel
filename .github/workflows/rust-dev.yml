@@ -2,9 +2,6 @@ name: Rust Wordcel developer builds
 on:
   push:
     branches: [experiment/rust-html-parity]
-    paths:
-      - 'experiments/wordcel-web/**'
-      - '.github/workflows/web-popup-trial.yml'
   workflow_dispatch:
 
 permissions:
@@ -17,6 +14,9 @@ jobs:
       matrix:
         os: [macos-15, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
+    concurrency:
+      group: rust-dev-${{ github.ref }}-${{ matrix.os }}
+      cancel-in-progress: false
     timeout-minutes: 25
     env:
       WORDCEL_TURKISH_GRAPH: ${{ github.workspace }}/build/wordcel-rust/tr-graph.json.gz
