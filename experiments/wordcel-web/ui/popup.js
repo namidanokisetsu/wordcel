@@ -109,6 +109,7 @@ function content(html, images = {}) {
 function controls() {
     recordings.display();
     translations.display();
+    if (current?.sentence) current.sentence.hidden = !pinned || !current.fromHover;
     pin.disabled = !current;
     element("scan").disabled = pinned || Boolean(dictionaries.dataset.busy);
     pin.setAttribute("aria-pressed", String(pinned));
@@ -214,6 +215,15 @@ function display(article, html) {
                 return button;
             }));
         }
+    }
+    if (current.fromHover && current.data.display?.pinnedSentence && current.data.context) {
+        const sentence = document.createElement("button");
+        sentence.className = "context";
+        sentence.dir = "auto";
+        sentence.textContent = current.data.context;
+        sentence.onclick = () => window.translateCurrent();
+        body.prepend(sentence);
+        current.sentence = sentence;
     }
     recordings.attach(body, current);
     cards.attach(body, current.data.ankiToken, current);
@@ -396,7 +406,7 @@ element("profile").onclick = () => {
     const partner = profiles[id]?.target || (source === "en" ? "ja" : "en");
     appearance.load(profiles[id]?.display?.appearance);
     profileName.value = language.selectedOptions[0].text;
-    for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? (field.id !== "headwordFurigana");
+    for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? !["headwordFurigana","pinnedSentence"].includes(field.id);
     const showJapanese = () => {
         for (const node of profileEditor.querySelectorAll("[data-japanese]"))
             node.hidden = ![sourceSelect.value, target.value].includes("ja");

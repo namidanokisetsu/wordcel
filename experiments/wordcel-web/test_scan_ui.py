@@ -119,13 +119,14 @@ window.onload = () => {
         query.value = "original";
         element("scan").click();
         check(sent.at(-1).action === "scan" && sent.at(-1).language === "game", "start");
-        receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",context:"a test",target:"en",recordings:[["猫","ねこ"]],token:1,ankiToken:9,
+        receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",context:"a test",target:"en",display:{pinnedSentence:true},recordings:[["猫","ねこ"]],token:1,ankiToken:9,
             kanji:[{character:"猫", meanings:["cat"],source:"A"}, {character:"猫", meanings:["feline"],source:"B"}],
              full:'<section data-group><header class="headword"><h2>猫犬</h2></header></section><p>Preview</p><div class="example">Example</div><details><summary>More</summary></details>' + "<p>Meaning</p>".repeat(100)});
         const example = current.article.querySelector(".example");
         const disclosure = current.article.querySelector("details");
         disclosure.open = true;
         const add = current.article.querySelector(".save-note");
+        check(!current.sentence.offsetHeight, "hide sentence in preview");
         check(!add.offsetHeight, "compact Anki");
         check(!example.offsetHeight, "compact example");
         const text = current.article.querySelector("p").firstChild;
@@ -153,7 +154,8 @@ window.onload = () => {
         receive({version:1,type:"clip",request:latest.request,data:{uri:"data:audio/wav;base64,AQ=="}});
         check(played.endsWith("AQ=="), "play current clip");
         const translate = element("translate");
-        translate.click();
+        check(current.sentence.innerText === "a test" && current.sentence.offsetHeight, "pinned sentence");
+        current.sentence.click();
         const firstJob = sent.at(-1);
         check(firstJob.action === "translate" && firstJob.text === "a test", "translation context");
         translate.click();

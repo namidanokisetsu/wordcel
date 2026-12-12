@@ -72,7 +72,10 @@ summary { width: fit-content }
 rt { font-size: var(--ruby,50%) }
 .headword :is(.reading,.pitch-reading,.pitch) { font-size: var(--reading-size,16px) }
 .headword :is(.reading,.pitch-reading) { color:var(--reading,var(--muted)) }
-#translated { font-size:var(--sentence-size,15px) }
+#translated, article .context { font-size:var(--sentence-size,15px) }
+article .context:not([hidden]) { display:block; white-space:pre-wrap; text-align:start; overflow-wrap:anywhere;
+  color:var(--muted); background:transparent; padding:0; margin-bottom:.25em; opacity:1 }
+article .context:enabled:hover { text-decoration:underline }
 #font-sizes, #custom-colors:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit,minmax(11em,1fr)); gap:0 .6em }
 #font-sizes input { width:5em }
 article.hideRuby .dictionary rt, article.hidePitch .pitch, article:not(.hidePitch) .pitch-reading,

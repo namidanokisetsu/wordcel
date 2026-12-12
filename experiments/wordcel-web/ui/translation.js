@@ -11,6 +11,10 @@ function localTranslation(element, send, page) {
     function display() {
         if (active && page() !== active) cancel();
         button.hidden = !settings?.enabled || !page() || page().preview;
+        if (page()?.sentence) {
+            page().sentence.disabled = button.hidden;
+            page().sentence.title = button.hidden ? "" : active ? "Stop translation" : "Translate sentence";
+        }
         if (!active) {
             output.textContent = page()?.translation || "";
             box.hidden = !output.textContent || button.hidden;

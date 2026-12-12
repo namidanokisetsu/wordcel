@@ -8,6 +8,7 @@ pub struct DisplayPrefs {
     pub definition_furigana: bool,
     pub preview_pitch: bool,
     pub pinned_pitch: bool,
+    pub pinned_sentence: bool,
     pub preview_frequency: bool,
     pub pinned_frequency: bool,
 }
@@ -19,6 +20,7 @@ impl Default for DisplayPrefs {
             definition_furigana: true,
             preview_pitch: true,
             pinned_pitch: true,
+            pinned_sentence: false,
             preview_frequency: true,
             pinned_frequency: true,
         }
