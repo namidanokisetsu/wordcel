@@ -216,7 +216,8 @@ class ProfileAppearance(QWidget):
             control.setChecked(self.settings.value(prefix + "buttons/" + name, name in DEFAULT_POPUP_ACTIONS, bool))
         self.preview_parts_of_speech.setChecked(parts_of_speech_visible(self.settings, self.profile(), True))
         self.pinned_parts_of_speech.setChecked(parts_of_speech_visible(self.settings, self.profile(), False))
-        for name in ("pinned_frequency", "pinned_pitch", "pinned_grammar", "dictionary_labels"):
+        self.pinned_grammar.setChecked(self.settings.value(prefix + "pinned_grammar", False, bool))
+        for name in ("pinned_frequency", "pinned_pitch", "dictionary_labels"):
             getattr(self, name).setChecked(self.settings.value(prefix + name, True, bool))
         self.preview_definitions.setValue(self.settings.value(prefix + "preview_definitions", 3, int))
         self.preview_form.setRowVisible(self.preview_pitch, self.japanese_controls)

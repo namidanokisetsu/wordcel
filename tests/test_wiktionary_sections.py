@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import QApplication, QCheckBox, QComboBox, QListWidget, QLi
 
 from wordcel.dictionary.library import Entry
 from wordcel.dictionary.search import SearchResult
-from wordcel.dictionary.wiktionary_sections import pack_sections, sections_in
+from wordcel.dictionary.wiktionary_sections import hidden_sections, migrate_section_choices, pack_sections, sections_in
 from wordcel.gui.dictionary_manager import SetupDialog
 from wordcel.gui.quick_lookup import render_result
 
@@ -101,22 +101,38 @@ class WiktionarySectionsTests(unittest.TestCase):
             SetupDialog.update_dictionary_display(owner)
             self.assertFalse(controls["grammar"].isHidden())
             self.assertTrue(controls["etymology"].isHidden())
-            self.assertTrue(controls["grammar"].isChecked())
+            self.assertFalse(controls["grammar"].isChecked())
             self.assertFalse(controls["examples"].isHidden())
             self.assertTrue(controls["examples"].isChecked())
             SetupDialog.save_dictionary_section(owner, "examples", False)
             self.assertEqual(settings.value("profiles/tr/hidden_examples_dictionaries"), ["resource-id"])
             parent._render.reset_mock()
-            SetupDialog.save_dictionary_section(owner, "grammar", False)
-            self.assertEqual(settings.value("profiles/tr/hidden_grammar_dictionaries"), ["resource-id"])
+            SetupDialog.save_dictionary_section(owner, "grammar", True)
+            self.assertEqual(settings.value("profiles/tr/shown_grammar_dictionaries"), ["resource-id"])
             parent._render.assert_called_once_with(static=True, preserve_scroll=True)
             SetupDialog.update_dictionary_display(owner)
-            self.assertFalse(controls["grammar"].isChecked())
+            self.assertTrue(controls["grammar"].isChecked())
             self.assertFalse(controls["examples"].isChecked())
             profile.setCurrentIndex(1)
             SetupDialog.update_dictionary_display(owner)
-            self.assertTrue(controls["grammar"].isChecked())
+            self.assertFalse(controls["grammar"].isChecked())
             self.assertTrue(controls["examples"].isChecked())
             owner._section_capabilities.clear()
             SetupDialog.update_dictionary_display(owner)
             self.assertTrue(all(control.isHidden() for control in controls.values()))
+
+    def test_existing_choices_and_new_packs_use_independent_section_defaults(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = QSettings(str(Path(directory) / "settings.ini"), QSettings.Format.IniFormat)
+            settings.setValue("profiles/en/hidden_grammar_dictionaries", ["old"])
+            titles = {"old": "wty-en-de", "enabled": "wty-en-en"}
+            packs = [(None, {"resource_id": key, "title": title}, None) for key, title in titles.items()]
+            migrate_section_choices(settings, packs)
+            titles["new"] = "wty-en-fr"
+            for identity, title in titles.items():
+                result = self.result(title)
+                hidden = hidden_sections(settings, "en", titles, result.entries)
+                html = render_result(result, hidden_sections=hidden)
+                self.assertEqual("Grammar" in html, identity == "enabled")
+                self.assertNotIn("Etymology", html)
+                self.assertIn("examples", html)

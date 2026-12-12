@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (
 )
 
 from wordcel.dictionary.library import Library, default_library_path
+from wordcel.dictionary.wiktionary_sections import SECTIONS, is_wiktionary, migrate_section_choices, section_key
 from wordcel.dictionary.translation import TranslationSettings, load_profile_settings, save_profile_settings
 from wordcel.gui.language_names import LANGUAGE_NAMES, language_name
 from wordcel.gui.action_icons import action_button
@@ -97,7 +98,6 @@ class SetupDialog(SettingsNavigation, QDialog):
         self.dictionary_display.currentIndexChanged.connect(self.save_dictionary_display)
         self.packs.currentItemChanged.connect(self.update_dictionary_display)
         dictionary_layout.addWidget(self.dictionary_display)
-        from wordcel.dictionary.wiktionary_sections import SECTIONS
         self.section_controls = {}
         for kind, label in SECTIONS.items():
             control = QCheckBox(label)
@@ -711,7 +711,7 @@ class SetupDialog(SettingsNavigation, QDialog):
             self._imported_languages = tuple(dict.fromkeys(metadata["language"] for _, metadata, _ in packs))
             library.set_preferences(dictionary_preferences(self.settings, self.profile.currentData()))
             packs = list(library.packs)
-            from wordcel.dictionary.wiktionary_sections import is_wiktionary
+            migrate_section_choices(self.settings, packs)
             section_paths = []
             for path, metadata, _ in packs:
                 if is_wiktionary(metadata["title"]) and path.name not in self._section_scans:
@@ -767,10 +767,10 @@ class SetupDialog(SettingsNavigation, QDialog):
             return
         profile = self.profile.currentData()
         source = item.data(Qt.ItemDataRole.UserRole + 4)
-        key = f"profiles/{profile}/hidden_{kind}_dictionaries"
+        key = section_key(profile, kind)
         sources = set(self.settings.value(key, [], type=list))
         sources.discard(source)
-        if not shown:
+        if shown != (kind == "examples"):
             sources.add(source)
         self.settings.setValue(key, sorted(sources))
         parent = self.parent()
@@ -788,10 +788,10 @@ class SetupDialog(SettingsNavigation, QDialog):
             available = kind in capabilities
             control.setVisible(available)
             control.setEnabled(available)
-            hidden = self.settings.value(
-                f"profiles/{self.profile.currentData()}/hidden_{kind}_dictionaries", [], type=list)
+            exceptions = self.settings.value(section_key(self.profile.currentData(), kind), [], type=list)
+            selected = valid and item.data(Qt.ItemDataRole.UserRole + 4) in exceptions
             with QSignalBlocker(control):
-                control.setChecked(not valid or item.data(Qt.ItemDataRole.UserRole + 4) not in hidden)
+                control.setChecked(available and (not selected if kind == "examples" else selected))
         mode = "expanded"
         if valid:
             source = item.data(Qt.ItemDataRole.UserRole + 4)

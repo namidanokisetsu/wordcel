@@ -1687,6 +1687,7 @@ class QuickLookupTests(unittest.TestCase):
         browser.selection_lookup = True
         looked_up = []
         browser.word_selected.connect(looked_up.append)
+        self.settings.setValue("profiles/ja/pinned_grammar", True)
         cases = ((peek, label) for peek in (False, True)
                  for label in ("Dictionary", "past · 2 forms", "More"))
         for peek, label in cases:
@@ -2412,6 +2413,10 @@ class QuickLookupTests(unittest.TestCase):
         cursor.setPosition(cursor.selectionStart())
         self.assertLess(self.window.browser.cursorRect(cursor).x(), 80)
         self.window.pin.setChecked(True)
+        self.assertIn("[noun]", self.window.browser.toPlainText())
+        self.assertNotIn("archaic", self.window.browser.toPlainText())
+        self.settings.setValue("profiles/ja/pinned_grammar", True)
+        self.window._render()
         self.assertIn("[noun · archaic]", self.window.browser.toPlainText())
         self.assertIn("alternate form", self.window.browser.toPlainText())
         self.assertNotIn("JMdict footer", self.window.browser.toPlainText())
@@ -3034,6 +3039,7 @@ class QuickLookupTests(unittest.TestCase):
         self.window.audio.play.assert_called_once()
 
     def test_turkish_grammar_is_compact_and_preserves_qualifiers(self):
+        self.settings.setValue("profiles/ja/pinned_grammar", True)
         self.settings.setValue(f"profiles/{self.window.preferred_foreign}/preview_grammar", True)
         result = SearchResult("oğlum", "tr", "en", (replace(entry("oğul", language="tr"),
                                                             inflection=("my (possessive)",)),))
@@ -3048,6 +3054,7 @@ class QuickLookupTests(unittest.TestCase):
         self.assertIn("past · I", self.window.browser.toPlainText())
 
     def test_ekim_preview_does_not_borrow_other_headwords_inflections(self):
+        self.settings.setValue("profiles/ja/pinned_grammar", True)
         alternatives = " OR ".join(f"first-person singular form {index}" for index in range(30))
         words = (entry("ekim", definitions=("sowing",), language="tr"),
                  replace(entry("ek", definitions=("appendix",), language="tr"), inflection=(alternatives,)))
@@ -3060,6 +3067,7 @@ class QuickLookupTests(unittest.TestCase):
         self.assertIn("first-person singular form 29", self.window.browser.toPlainText())
 
     def test_long_turkish_form_variants_expand_with_qualifiers_intact(self):
+        self.settings.setValue("profiles/ja/pinned_grammar", True)
         variants = [f"their (poss.) · locative · relative form · adj. · variant {index}" for index in range(32)]
         full = "(" + " OR ".join(variants) + ")"
         word = replace(entry("avcı", definitions=("hunter",), language="tr"), inflection=(full,))
@@ -3081,6 +3089,7 @@ class QuickLookupTests(unittest.TestCase):
         self.assertIn(" · ".join(japanese.inflection), browser.toPlainText())
 
     def test_grammar_alternatives_expand_in_every_language_without_moving_the_view(self):
+        self.settings.setValue("profiles/ja/pinned_grammar", True)
         variants = [f"{person} singular past perfective {voice} indicative"
                     for person in ("first-person", "second-person", "third-person")
                     for voice in ("active", "passive")]

@@ -33,7 +33,7 @@ class ProfileThemeTests(unittest.TestCase):
             widget = ProfileAppearance(settings, lambda: profile[0], Mock())
             try:
                 self.assertFalse(widget.preview_grammar.isChecked())
-                self.assertTrue(widget.pinned_grammar.isChecked())
+                self.assertFalse(widget.pinned_grammar.isChecked())
                 self.assertTrue(widget.dictionary_labels.isChecked())
                 self.assertTrue(widget.preview_parts_of_speech.isChecked())
                 self.assertTrue(widget.pinned_parts_of_speech.isChecked())

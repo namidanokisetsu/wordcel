@@ -14,7 +14,7 @@ from wordcel.anki import AnkiClient, load_settings, media_value
 from wordcel.config.config import config
 from wordcel.config.profiles import dictionary_preferences, profile_ids, profile_language
 from wordcel.dictionary.search import SearchEngine
-from wordcel.dictionary.wiktionary_sections import SECTIONS
+from wordcel.dictionary.wiktionary_sections import hidden_sections, migrate_section_choices
 from wordcel.gui.gloss_content import _GlossConverter, normalize_definitions
 from wordcel.gui.lookup_render import render_result
 from wordcel.gui.profile_appearance import load_appearance
@@ -105,6 +105,7 @@ class BrowserLookup:
         self.settings = settings if settings is not None else QSettings("wordcel", "wordcel")
         warmup()
         self.engine = SearchEngine(directory)
+        migrate_section_choices(self.settings, self.engine.library.packs)
         self.audio = None
 
     def handle(self, request):
@@ -157,21 +158,17 @@ class BrowserLookup:
                         r"details:\d{1,3}:\d{1,3}:\d{1,5}|inflections:\d{1,3}", key) for key in details)):
                 raise ValueError("Invalid dictionary details.")
             titles = {meta["resource_id"]: meta["title"] for _, meta, _ in self.engine.library.packs}
-            hidden_sections = {}
-            for section in SECTIONS:
-                for identity in self.settings.value(prefix + f"hidden_{section}_dictionaries", [], type=list):
-                    hidden_sections.setdefault(titles.get(identity, identity), set()).add(section)
             html = render_result(
                 result, preview=preview, compact=preview, show_source=False,
                 dictionary_labels=self.settings.value(prefix + "dictionary_labels", True, bool),
-                grammar=self.settings.value(prefix + mode + "_grammar", not preview, bool),
+                grammar=self.settings.value(prefix + mode + "_grammar", False, bool),
                 preview_frequency=self.settings.value(prefix + "preview_frequency", True, bool),
                 pinned_frequency=self.settings.value(prefix + "pinned_frequency", True, bool),
                 combine_frequencies=self.settings.value(prefix + "combine_frequencies", True, bool),
                 preview_definitions=sense_limit or 3,
                 details_expanded={key.removeprefix("details:") for key in details},
                 parts_of_speech=parts_of_speech_visible(self.settings, profile, preview),
-                hidden_sections=hidden_sections,
+                hidden_sections=hidden_sections(self.settings, profile, titles, result.entries),
                 inline_unnamed_details=True,
                 compact_sources={entry.source for entry in result.entries if "tureng" in entry.source.casefold()},
             )
@@ -187,6 +184,7 @@ class BrowserLookup:
                 definitions = normalize_definitions(entry.definitions, entry.source)
                 converter = _GlossConverter(preview=True, compact=True, limit=None, language="tr",
                                             term=term, definitions=definitions, preview_definitions=sense_limit,
+                                            grammar=self.settings.value(prefix + "preview_grammar", False, bool),
                                             generic_source=entry.source in {"Turkish Bilingual", "Turkish Monolingual",
                                                                             "Turkish Etymology"})
                 for gloss in converter.glosses(definitions):

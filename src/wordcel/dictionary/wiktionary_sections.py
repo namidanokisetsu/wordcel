@@ -15,6 +15,38 @@ def is_wiktionary(title):
                 or "wiktionary" in title.casefold())
 
 
+def section_key(profile, kind):
+    policy = "hidden" if kind == "examples" else "shown"
+    return f"profiles/{profile}/{policy}_{kind}_dictionaries"
+
+
+def migrate_section_choices(settings, packs):
+    from wordcel.config.profiles import profile_ids
+    for profile in profile_ids(settings):
+        for kind in ("grammar", "etymology"):
+            old = f"profiles/{profile}/hidden_{kind}_dictionaries"
+            if settings.contains(old):
+                # The old list recorded exceptions to a visible default. Keep
+                # its choices for installed packs; later imports start hidden.
+                hidden = settings.value(old, [], type=list)
+                shown = [meta["resource_id"] for _, meta, _ in packs if is_wiktionary(meta["title"])
+                         and meta["resource_id"] not in hidden and meta["title"] not in hidden]
+                settings.setValue(section_key(profile, kind), shown)
+                settings.remove(old)
+
+
+def hidden_sections(settings, profile, titles, entries):
+    sources = {entry.source for entry in entries if is_wiktionary(entry.source)}
+    hidden = {}
+    if sources:
+        for kind in SECTIONS:
+            choices = settings.value(section_key(profile, kind), [], type=list)
+            exceptions = {titles.get(identity, identity) for identity in choices}
+            for source in (sources & exceptions if kind == "examples" else sources - exceptions):
+                hidden.setdefault(source, set()).add(kind)
+    return hidden
+
+
 def section_kind(node):
     if not isinstance(node, dict) or node.get("tag") != "details":
         return None

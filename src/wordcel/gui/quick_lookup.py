@@ -704,6 +704,8 @@ class QuickLookupWindow(QDialog):
         from wordcel.dictionary.library import Library
         library = Library(self.directory)
         try:
+            from wordcel.dictionary.wiktionary_sections import migrate_section_choices
+            migrate_section_choices(self.settings, library.packs)
             self._dictionary_titles = {meta["resource_id"]: meta["title"] for _, meta, _ in library.packs}
         finally:
             library.close()
@@ -1424,13 +1426,9 @@ class QuickLookupWindow(QDialog):
             preserve_scroll, self._preserve_scroll = self._preserve_scroll, False
             compact = self.compact_preview()
             prefix = f"profiles/{self.active_profile}/"
-            from wordcel.dictionary.wiktionary_sections import SECTIONS
-            hidden_sections = {}
-            for kind in SECTIONS:
-                for source in self.dictionary_display_titles("hidden_" + kind):
-                    hidden_sections.setdefault(source, set()).add(kind)
+            from wordcel.dictionary.wiktionary_sections import hidden_sections
             preview_options = dict(
-                hidden_sections=hidden_sections,
+                hidden_sections=hidden_sections(self.settings, self.active_profile, self._dictionary_titles, self._result.entries),
                 preview_frequency=self.settings.value(prefix + "preview_frequency", True, bool),
                 preview_pitch=self.settings.value(prefix + "preview_pitch", True, bool),
                 preview_definitions=self.settings.value(prefix + "preview_definitions", 3, int),
@@ -1439,7 +1437,7 @@ class QuickLookupWindow(QDialog):
                 dictionary_labels=self.settings.value(prefix + "dictionary_labels", True, bool),
                 parts_of_speech=parts_of_speech_visible(self.settings, self.active_profile, self._peek and not self.is_pinned),
                 grammar=self.settings.value(prefix + "preview_grammar", False, bool)
-                if self._peek and not self.is_pinned else self.settings.value(prefix + "pinned_grammar", True, bool))
+                if self._peek and not self.is_pinned else self.settings.value(prefix + "pinned_grammar", False, bool))
             separate_headwords = (not self.browser.section_scroll.enabled and
                                   len(self._presentation_groups()) > 1)
             self.browser.section_scroll.set_preview(self._peek and not self.is_pinned)

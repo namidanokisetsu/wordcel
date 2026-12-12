@@ -259,6 +259,7 @@ PROFILE_PAGE_KEYS = {
     "Lookup": ("freeze_while_held",),
     "Dictionaries": ("dictionaries/", "collapsed_dictionaries", "expanded_dictionaries",
                       "hidden_examples_dictionaries", "hidden_grammar_dictionaries", "hidden_etymology_dictionaries",
+                      "shown_grammar_dictionaries", "shown_etymology_dictionaries",
                       "combine_frequencies"),
     "Shortcuts": ("hotkey", "hotkey_preset", "translation_hotkey", "translation_hotkey_preset",
                   "copy_hotkey", "copy_hotkey_preset", "copy_hover_hotkey", "copy_hover_hotkey_preset",
