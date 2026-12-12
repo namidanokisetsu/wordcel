@@ -1,0 +1,188 @@
+use crate::Result;
+use rusqlite::{Connection, OpenFlags};
+use serde::Serialize;
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+type Metadata = BTreeMap<String, String>;
+
+#[derive(Serialize)]
+pub struct Pack {
+    pub path: PathBuf,
+    pub metadata: Metadata,
+    pub enabled: bool,
+}
+
+impl Pack {
+    pub fn value(&self, key: &str) -> &str {
+        self.metadata.get(key).map(String::as_str).unwrap_or("")
+    }
+}
+
+pub struct Library {
+    pub packs: Vec<Pack>,
+    pub errors: Vec<String>,
+    pub(crate) databases: Vec<Connection>,
+}
+
+fn legacy_identity(language: &str, title: &str, index: &str) -> String {
+    let lang = if language == "cmn" { "zh" } else { language };
+    let wiktionary = format!("https://huggingface.co/datasets/daxida/wty-release/resolve/main/latest/dict/{lang}/en/wty-{lang}-en.zip?download=true");
+    let wiktionary_title = format!("wty-{lang}-en");
+    let mut candidates = vec![];
+    if language == "ja" {
+        candidates.extend([
+            ("JMdict [", "https://github.com/yomidevs/jmdict-yomitan/releases/latest/download/JMdict_english.zip", "", false),
+            ("KANJIDIC", "https://github.com/yomidevs/jmdict-yomitan/releases/latest/download/KANJIDIC_english.zip", "", false),
+            ("Jiten", "https://api.jiten.moe/api/frequency-list/download", "https://api.jiten.moe/api/frequency-list/index", true),
+            ("Wadoku Pitch Accent", "https://github.com/classicsc/wadoku-pitch-dictionary-for-yomitan/releases/latest/download/wadoku-pitch.zip", "https://github.com/classicsc/wadoku-pitch-dictionary-for-yomitan/releases/latest/download/index.json", false),
+        ]);
+    }
+    if include_str!("dictionary_languages.txt")
+        .split_whitespace()
+        .any(|code| code == language)
+    {
+        candidates.push((&wiktionary_title, &wiktionary, "", false));
+    }
+    let mut origin = if index.is_empty() { title } else { index };
+    for (name, url, expected, exact) in candidates {
+        if (if exact {
+            title == name
+        } else {
+            title.starts_with(name)
+        }) && (index.is_empty()
+            || index == expected
+            || expected.is_empty() && index == format!("{}.json", url.trim_end_matches(".zip")))
+        {
+            origin = url;
+            break;
+        }
+    }
+    format!("{:x}", Sha256::digest(format!("{language}:{origin}")))
+}
+
+fn open(path: &Path) -> Result<(Pack, Connection, i128)> {
+    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    db.execute_batch("PRAGMA cache_size=-2048")?;
+    let mut metadata: Metadata = db
+        .prepare("SELECT key,value FROM metadata")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    if metadata.get("schema_version").map(String::as_str) != Some("3") {
+        return Err("Unsupported dictionary pack; reimport its ZIP".into());
+    }
+    let title = metadata.get("title").ok_or("Missing dictionary title")?;
+    let language = metadata
+        .get("language")
+        .ok_or("Missing dictionary language")?;
+    if metadata.get("resource_id").is_none_or(String::is_empty) {
+        let id = legacy_identity(
+            language,
+            title,
+            metadata.get("index_url").map(String::as_str).unwrap_or(""),
+        );
+        metadata.insert("resource_id".into(), id);
+    }
+    let stamp = match metadata.get("imported_at_ns") {
+        Some(value) => value.parse()?,
+        None => fs::metadata(path)?
+            .modified()?
+            .duration_since(UNIX_EPOCH)?
+            .as_nanos() as i128,
+    };
+    Ok((
+        Pack {
+            path: path.into(),
+            metadata,
+            enabled: true,
+        },
+        db,
+        stamp,
+    ))
+}
+
+impl Library {
+    pub fn open(directory: &Path, preferences: Option<&Value>) -> Result<Self> {
+        let saved: Value = fs::read(directory.join("preferences.json"))
+            .ok()
+            .and_then(|data| serde_json::from_slice(&data).ok())
+            .unwrap_or_default();
+        let preferences = preferences.unwrap_or(&saved);
+        let strings = |key: &str| {
+            preferences[key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+        };
+        let order = strings("order");
+        let disabled = strings("disabled");
+        let mut errors = Vec::new();
+        let mut newest = indexmap::IndexMap::new();
+        let files = match fs::read_dir(directory) {
+            Ok(entries) => entries
+                .map(|e| e.map(|entry| entry.path()))
+                .collect::<std::io::Result<Vec<_>>>()?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(error) => return Err(error.into()),
+        };
+        let mut files: Vec<_> = files
+            .into_iter()
+            .filter(|p| p.extension().is_some_and(|e| e == "sqlite3"))
+            .collect();
+        files.sort();
+        files.sort_by_cached_key(|p| {
+            std::cmp::Reverse(p.metadata().and_then(|m| m.modified()).ok())
+        });
+        for path in files {
+            if path.with_extension("removing").exists() {
+                continue;
+            }
+            match open(&path) {
+                Ok((mut pack, db, stamp)) => {
+                    let id = pack.value("resource_id").to_owned();
+                    if newest.get(&id).is_some_and(|(_, _, old)| *old >= stamp) {
+                        continue;
+                    }
+                    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                    pack.enabled = !disabled.contains(&id.as_str()) && !disabled.contains(&name);
+                    newest.shift_remove(&id);
+                    newest.insert(id, (pack, db, stamp));
+                }
+                Err(error) => errors.push(format!("{}: {error}", path.display())),
+            }
+        }
+        let mut selected: Vec<_> = newest.into_values().collect();
+        selected.sort_by_cached_key(|(pack, _, _)| {
+            let name = pack.path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+            let rank = [pack.value("resource_id"), name]
+                .iter()
+                .find_map(|k| order.iter().position(|v| v == k));
+            (rank.unwrap_or(order.len()), pack.value("title").to_owned())
+        });
+        let (packs, databases) = selected.into_iter().map(|(pack, db, _)| (pack, db)).unzip();
+        Ok(Self {
+            packs,
+            databases,
+            errors,
+        })
+    }
+
+    pub fn active(&self, language: &str, target: Option<&str>) -> Vec<usize> {
+        self.packs
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| {
+                p.enabled
+                    && p.value("language") == language
+                    && target.is_none_or(|t| p.value("target_language") == t)
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+}

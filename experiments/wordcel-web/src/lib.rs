@@ -1,5 +1,7 @@
 pub mod deconjugator;
 pub mod forms;
+pub mod inventory;
+pub mod lookup;
 
 use rusqlite::{Connection, OpenFlags, ToSql};
 use serde::Serialize;

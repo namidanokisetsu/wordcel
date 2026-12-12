@@ -1,0 +1,28 @@
+"""Replay library operations from the Rust protocol against the pinned checkout."""
+from contextlib import closing
+from dataclasses import asdict
+import json
+import os
+from pathlib import Path
+import sys
+
+from wordcel.dictionary import library
+
+
+assert Path(library.__file__).resolve().is_relative_to(Path(os.environ["PYTHONPATH"]).resolve())
+with closing(library.Library(sys.argv[1])) as db:
+    for line in sys.stdin:
+        request = json.loads(line)
+        kind = request.pop("kind")
+        if kind == "inventory":
+            result = dict(errors=db.errors, packs=[
+                dict(path=str(path), enabled=meta["enabled"], metadata={k: v for k, v in meta.items() if k != "enabled"})
+                for path, meta, _ in db.packs])
+        elif kind == "preferences":
+            result = db.set_preferences(request["preferences"])
+        elif kind == "lookup":
+            request["target_language"] = request.pop("target", None)
+            result = [asdict(e) for e in db.lookup(**request)]
+        else:
+            raise ValueError(kind)
+        print(json.dumps(result))

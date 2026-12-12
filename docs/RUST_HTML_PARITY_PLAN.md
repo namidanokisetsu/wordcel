@@ -2,6 +2,12 @@
 
 The reference is Wordcel [`d3a356e`](https://github.com/namidanokisetsu/wordcel/commit/d3a356e57b88cfae3e7de9c0c7cbac5bbcf4cb43). Develop on `experiment/rust-html-parity`. The standalone Rust application is the product. Use a separate, clean reference checkout for comparisons. Record the reference SHA on comparison artifacts and bring subsequent fixes on main into the parity cases.
 
+## Standalone implementation
+
+The native library opens schema-3 packs read-only, chooses installed revisions and applies dictionary order and enabled settings. The standalone reader compares normalized English, Turkish and Japanese entries, imported forms, Turkish accent recovery and Japanese pitch against the reference. The bundled Japanese deconjugator compares candidate text, rule tags and process labels for every rule ending. Run `test_standalone_library.py` and `test_deconjugator.py` after building both release binaries.
+
+Open work includes native Search orchestration and ranking, remaining languages and providers, import and storage jobs, full rendering, desktop input, OCR, profiles, integrations, and target-platform developer packages. The functional matrix below tracks the required workflows.
+
 ## Run the comparison host
 
 From a source checkout with the desktop Python environment active and Rust installed:

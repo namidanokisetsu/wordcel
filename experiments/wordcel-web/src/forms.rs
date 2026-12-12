@@ -5,13 +5,13 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 #[derive(Default, Serialize)]
 pub struct FormMatches {
-    groups: Vec<(String, Vec<EntryRow>)>,
-    spelling_forms: Vec<(String, String)>,
+    pub(crate) groups: Vec<(String, Vec<EntryRow>)>,
+    pub(crate) spelling_forms: Vec<(String, String)>,
     depths: HashMap<String, usize>,
     paths: HashMap<String, Vec<Vec<String>>>,
 }
 
-fn words(text: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn words(text: &str) -> impl Iterator<Item = &str> {
     // Python str.split also treats the four ASCII information separators as spaces.
     text.split(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
         .filter(|word| !word.is_empty())
@@ -22,11 +22,31 @@ fn compound_matches(surface: &str, target: &str) -> bool {
 }
 
 impl FormMatches {
-    fn remember(&mut self, parent: &str, target: &str, depth: usize, raw: &str) -> Result<()> {
+    pub(crate) fn labels(&self, key: &str) -> Vec<String> {
+        match self.paths.get(key).map(Vec::as_slice) {
+            None | Some([]) => vec![],
+            Some([one]) => one.clone(),
+            Some(paths) => vec![paths
+                .iter()
+                .map(|p| p.join(" · "))
+                .collect::<Vec<_>>()
+                .join(" OR ")],
+        }
+    }
+
+    pub(crate) fn remember(
+        &mut self,
+        parent: &str,
+        target: &str,
+        depth: usize,
+        raw: &str,
+    ) -> Result<()> {
         if self.depths.get(target).is_some_and(|&seen| seen < depth) {
             return Ok(());
         }
-        // Breadth-first traversal visits shortest paths first, including across packs.
+        if self.depths.get(target).is_some_and(|&seen| seen > depth) {
+            self.paths.remove(target);
+        }
         self.depths.insert(target.to_owned(), depth);
         let mut labels: Vec<String> = serde_json::from_str(raw)?;
         if labels.is_empty() {

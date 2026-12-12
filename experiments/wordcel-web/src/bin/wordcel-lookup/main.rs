@@ -1,3 +1,4 @@
+mod library;
 use serde::Deserialize;
 use std::io::{self, BufRead, Write};
 use wordcel_web::{forms, open_packs, read_entries, Result, EXACT_GLOSS, FOLDED};
@@ -31,6 +32,15 @@ struct Request {
 }
 
 fn main() -> Result<()> {
+    let mut args = std::env::args_os().skip(1);
+    if let Some(flag) = args.next() {
+        if flag != "--library" {
+            return Err("Expected --library DIRECTORY".into());
+        }
+        return library::serve(&std::path::PathBuf::from(
+            args.next().ok_or("Missing library directory")?,
+        ));
+    }
     let mut input = io::stdin().lock().lines();
     let paths = input.next().ok_or("Missing pack list")??;
     let packs = open_packs(serde_json::from_str(&paths)?)?;
