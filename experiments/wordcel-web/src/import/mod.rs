@@ -574,8 +574,10 @@ pub fn install(
             // SQLite readers keep the old file open on Windows. A backup updates it atomically.
             use rusqlite::backup::{Backup, StepResult};
             let source = Connection::open_with_flags(tmp.path(), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+            // macOS temporary roots often pass through /var. Only the pack must not be a link.
+            let existing_path = directory.canonicalize()?.join(dest.file_name().unwrap());
             let mut existing = Connection::open_with_flags(
-                &dest,
+                existing_path,
                 OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
             )?;
             let backup = Backup::new(&source, &mut existing)?;
