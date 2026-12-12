@@ -11,7 +11,7 @@ use std::{
     time::SystemTime,
 };
 
-static URI: LazyLock<Regex> = LazyLock::new(|| {
+pub(crate) static URI: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^wordcel-image:/([a-z]{2,3}(?:-[a-z0-9]{2,8})*-[0-9a-f]{64})/([0-9a-f]{64}\.png)$")
         .unwrap()
 });

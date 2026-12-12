@@ -28,7 +28,18 @@ def compare(directory, requests):
 
 class StandaloneLibraryTests(unittest.TestCase):
     def test_anki_fields(self):
-        packs = [("A & B", "ja", "en", [term("猫", ["cat <pet>", "kitten & cat"], "ねこ"), term("日本", ["Japan"], "にほん")]),
+        from fixtures import node
+        rich = {"type":"structured-content","content":[
+            node("span","noun","part-of-speech-info"),node("span","countable","tag"),
+            {"tag":"ol","content":[{"tag":"li","content":["cat ", {"tag":"ruby","content":[
+                "猫",node("rp","("),node("rt","ねこ"),node("rp",")")]}]}]},
+            {"tag":"details","content":[node("summary","Example"),node("b","A & B")]},
+            {"tag":"div","dir":"rtl","style":{"paddingLeft":"6em","color":"red"},"content":"كتاب"},
+            {"tag":"table","content":[{"tag":"tr","content":[{"tag":"td","colSpan":2,"content":"x"}]}]},
+            {"tag":"a","content":[{"data":{"alt":"see"},"content":"unused"}]},
+            {"tag":"span","style":{"borderWidth":"1px"},"content":"rare"},
+            {"tag":"img","path":"unavailable","alt":"<cat>"}]}
+        packs = [("A & B", "ja", "en", [term("猫", ["cat <pet>", "kitten & cat",rich], "ねこ"), term("日本", ["Japan"], "にほん")]),
                  ("Other", "ja", "en", [term("猫", ["feline"], "ねこ"), term("猫舌", ["sensitive"], "ねこじた"), term("本", ["book"], "ほん")]),
                  ("Arabic", "ar", "en", [term("كتب", ["write"], "كَتَبَ", "v")])]
         with TemporaryDirectory() as temp:
@@ -45,6 +56,8 @@ class StandaloneLibraryTests(unittest.TestCase):
                 if request["text"] == "日本":
                     self.assertIn("Strokes 4", actual["kanji-details"])
                 if request["text"] == "猫":
+                    for fragment in ("<ruby>猫<rt>ねこ</rt></ruby>", "[noun · countable]", 'colspan="2"', 'dir="rtl"'):
+                        self.assertIn(fragment, actual["glossary"])
                     for mark in ("○", "dotted", "ꜜ", "&lt;rare&gt;"):
                         self.assertIn(mark, actual["pitch"])
 

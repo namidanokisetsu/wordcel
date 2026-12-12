@@ -11,31 +11,7 @@ pub(super) fn field(s: &str) -> String {
 fn lines(s: &str) -> String {
     field(s).replace('\n', "<br>")
 }
-fn glossary(entry: &Entry) -> String {
-    let mut out = String::new();
-    for d in &entry.definitions {
-        let mut gloss = String::new();
-        if let Some(text) = d.as_str().or_else(|| {
-            if d["type"] == "text" {
-                d["text"].as_str()
-            } else {
-                None
-            }
-        }) {
-            gloss = text
-                .trim()
-                .replace('&', "&amp;")
-                .replace('<', "&lt;")
-                .replace('>', "&gt;");
-        } else if d["type"] == "structured-content" {
-            content(d, &mut gloss, "", &mut HashSet::new());
-        }
-        if !gloss.is_empty() {
-            write!(out, "<div>{gloss}</div>").unwrap();
-        }
-    }
-    out
-}
+mod gloss;
 
 pub struct Note<'a> {
     pub expression: String,
@@ -200,9 +176,10 @@ impl<'a> Note<'a> {
         };
         let full = want("glossary");
         if full || want("glossary-first") {
+            let mut converter = gloss::Gloss::default();
             let mut all = String::new();
             for (i, e) in entries.iter().enumerate() {
-                let gloss = glossary(e);
+                let gloss = converter.entry(e);
                 if i == 0 && want("glossary-first") {
                     data["glossary-first"] = aligned(&gloss).into();
                 }
