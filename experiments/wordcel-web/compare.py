@@ -76,17 +76,31 @@ def child(command, env, log):
 
 class Page:
     def __init__(self, directory, process, port=None):
+        diagnostic = "No WebView2 target"
         def endpoint():
+            nonlocal diagnostic
             try:
                 active = port or int(next(directory.rglob("DevToolsActivePort")).read_text().splitlines()[0])
                 with LOCAL.open(f"http://127.0.0.1:{active}/json/list", timeout=1) as response:
-                    return next((p["webSocketDebuggerUrl"] for p in json.load(response)
-                                 if p["url"] == "http://wordcel.localhost/"), None)
-            except (OSError, StopIteration, ValueError, IndexError):
+                    targets = json.load(response)
+                    diagnostic = [(p.get("type"),p.get("url","").split(":")[0],"webSocketDebuggerUrl" in p) for p in targets]
+                    return next((p.get("webSocketDebuggerUrl") for p in targets
+                                 if p.get("url") in ("http://wordcel.localhost/","wordcel://localhost/")), None)
+            except (OSError, StopIteration, ValueError, IndexError) as error:
+                diagnostic = repr(error)
                 return None
-        self.socket = websocket.create_connection(until(endpoint, process), suppress_origin=True, timeout=8,
+        try:
+            url = until(endpoint, process)
+        except TimeoutError as error:
+            raise TimeoutError(f"WebView2 inspection failed: {diagnostic}") from error
+        self.socket = websocket.create_connection(url, suppress_origin=True, timeout=8,
                                                   http_no_proxy=["127.0.0.1", "localhost"])
         self.serial = 0
+
+    def close_window(self):
+        # The WebView can close before acknowledging Escape. child() verifies the process exit.
+        self.socket.send(json.dumps(dict(id=self.serial + 1, method="Input.dispatchKeyEvent",
+            params=dict(type="keyDown", key="Escape", code="Escape", windowsVirtualKeyCode=27))))
 
     def call(self, method, **params):
         self.serial += 1
@@ -317,7 +331,7 @@ def run_web(env, library, output, index, rounds, standalone):
                 result["cases"] = inspect_popup(page, proc, output)
                 from parity.native_placement import check_native_placement
                 check_native_placement(page, proc)
-            page.call("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape", windowsVirtualKeyCode=27)
+            page.close_window()
         finally:
             page.socket.close()
     return result

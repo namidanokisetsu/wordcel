@@ -327,7 +327,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let writable = options.writable;
     let commands = sender.clone();
     let worker = sender.clone();
-    let view = WebViewBuilder::new_with_web_context(&mut context)
+    let view = WebViewBuilder::new_with_web_context(&mut context);
+    #[cfg(windows)]
+    let view = view.with_devtools(
+        std::env::var_os("WORDCEL_TIMING").is_some()
+            && std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
+                .is_ok_and(|args| args.contains("--remote-debugging-port=")),
+    );
+    let view = view
         .with_autoplay(true)
         .with_focused(!hover)
         .with_custom_protocol("wordcel".into(), |_, request| asset(request.uri().path()))

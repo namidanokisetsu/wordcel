@@ -133,7 +133,7 @@ def exercise(executable, delay, media=False, screenshot=False):
         with socket.socket() as reservation:
             reservation.bind(("127.0.0.1", 0))
             port = reservation.getsockname()[1]
-        env = dict(os.environ, WORDCEL_TIMING="1",
+        env = dict(os.environ, WORDCEL_TIMING="1", WEBVIEW2_USER_DATA_FOLDER=str(root / "webview"),
                    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f"--remote-debugging-address=127.0.0.1 --remote-debugging-port={port}")
         cmd = [executable, "--data-dir", root, "--library", library, "--profile", profile, "--exit-on-close"]
         if screenshot:
@@ -205,7 +205,7 @@ def exercise(executable, delay, media=False, screenshot=False):
                     print(f"Reference export only, first {baseline[0]:.1f} ms, median {statistics.median(baseline[1:]):.1f} ms")
                     if not delay:
                         check_queue(page, proc, gate, started, notes)
-                page.call("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape", windowsVirtualKeyCode=27)
+                page.close_window()
             finally:
                 release.set()
                 page.socket.close()
