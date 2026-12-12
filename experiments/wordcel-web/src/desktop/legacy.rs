@@ -183,6 +183,11 @@ fn convert(ini: &Ini) -> Result<Value> {
             out["dictionaries"][&id] = json!({"order":list("dictionaries/order")?,"disabled":list("dictionaries/disabled")?});
         }
         for (old, new) in [
+            ("hotkey", "search"),
+            ("translation_hotkey", "translate"),
+            ("hover_hotkey", "hover"),
+            ("copy_hover_hotkey", "copyHover"),
+            ("copy_hotkey", "grab"),
             ("popup/back_shortcut", "back"),
             ("popup/replay_shortcut", "replay"),
             ("popup/history_shortcut", "history"),

@@ -74,6 +74,9 @@ def check_settings(command, root, library, env):
                 "profiles/game/anki/check_all_models":True,
                 "profiles/game/scale":120, "profiles/game/theme_name":"Tokyo Night",
                 "profiles/game/popup/back_shortcut":"Ctrl+Alt+J",
+                "profiles/game/hotkey":"<ctrl>+<shift>+d","profiles/game/copy_hotkey":"<ctrl>+<shift>+x",
+                "profiles/game/translation_hotkey":"","profiles/game/hover_hotkey":"<f8>",
+                "profiles/game/copy_hover_hotkey":"<f9>",
                 "profiles/game/dictionaries/order":["A","B"], "profiles/game/dictionaries/disabled":["B"]}.items():
         settings.setValue(k,v)
     settings.sync()
@@ -88,6 +91,9 @@ def check_settings(command, root, library, env):
     assert data["profileOrder"] == list(profile_ids(settings)) and data["deleted"] == {"ar":True}
     assert data["dictionaries"]["game"] == dictionary_preferences(settings,"game")
     assert data["shortcuts"]["game"]["back"] == "Control+Alt+KeyJ" and not data["shortcuts"]["tr"]["back"]
+    keys = data["shortcuts"]["game"]
+    assert (keys["search"],keys["grab"],keys["translate"],keys["hover"],keys["copyHover"]) == (
+        "Control+Shift+KeyD","Control+Shift+KeyX","","F8","F9")
     game = data["profiles"]["game"]
     assert game["selection"] and game["name"] == name
     a = load_settings(settings,"game")
