@@ -7,7 +7,7 @@ const tags = new Set("section header div p h2 h3 ol ul li span small b strong i 
 const styles = "color background-color font-size font-weight font-style text-decoration border border-radius margin margin-left padding-left text-align".split(" ");
 let revision = 0, pinned = false, current = null, pending = null;
 let inFlight = null, composing = false;
-let timing = false;
+let timing = false, probe = false;
 const history = [];
 const editor = layoutEditor(() => current, () => language.value, (language, name, layout) =>
     send("preset", {language, name, layout}));
@@ -15,7 +15,9 @@ const editor = layoutEditor(() => current, () => language.value, (language, name
 function painted(id, start) {
     const layout = current?.layout || "";
     if (timing) requestAnimationFrame(() => document.fonts.ready.then(() => requestAnimationFrame(() => {
-        send("painted", {id, elapsed: performance.now() - start, layout});
+        const page = probe && id && current ? {text: current.article.innerText, span: current.data.span,
+            ids: current.data.entries.map(entry => entry.id), language: current.profile, query: query.value} : undefined;
+        send("painted", {id, elapsed: performance.now() - start, layout, probe:page || undefined});
     })));
 }
 
@@ -177,6 +179,7 @@ window.receive = data => {
         for (const code of data.languages) language.add(new Option(data.profileNames?.[code] || code.toUpperCase(), code));
         language.value = data.language;
         timing = data.timing;
+        probe = data.probe;
         query.disabled = false;
         if (!data.hover) query.focus();
         painted(0, performance.now());

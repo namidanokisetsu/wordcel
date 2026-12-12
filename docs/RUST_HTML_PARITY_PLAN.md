@@ -6,7 +6,9 @@ The reference is Wordcel [`d3a356e`](https://github.com/namidanokisetsu/wordcel/
 
 The native library opens schema-3 packs read-only, chooses installed revisions and applies dictionary order and enabled settings. The standalone reader compares normalized English, Turkish and Japanese entries, imported forms, Turkish accent recovery and Japanese pitch against the reference. The bundled Japanese deconjugator compares candidate text, rule tags and process labels for every rule ending. Run `test_standalone_library.py` and `test_deconjugator.py` after building both release binaries.
 
-Open work includes native Search orchestration and ranking, remaining languages and providers, import and storage jobs, full rendering, desktop input, OCR, profiles, integrations, and target-platform developer packages. The functional matrix below tracks the required workflows.
+Launch `wordcel-web` without arguments for standalone Search. Use `--library DIRECTORY` to open existing packs read-only or `--data-dir DIRECTORY` for a disposable developer profile. The app reads and renders results on its own Rust thread. Manual Search covers dictionary direction, glosses, suggestions, Japanese prefix and inflection ranking, and romaji. The native smoke checks ordered IDs, source span and visible definition text for Turkish forms and glosses and Japanese romaji.
+
+Open work includes remaining language and morphology paths, import and storage jobs, full dictionary rendering, desktop input, OCR, profiles, integrations, and target-platform developer packages. The functional matrix below tracks the required workflows.
 
 ## Run the comparison host
 

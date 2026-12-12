@@ -67,7 +67,7 @@ def main():
                 parser.error(str(error))
             worker = PopupLookup(engine, settings)
             worker.select(selected)
-            command = [HOST, args.web_data, *(["--hover"] if args.hover else [])]
+            command = [HOST, "--bridge", args.web_data, *(["--hover"] if args.hover else [])]
             with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   text=True, encoding="utf-8") as host:
                 try:

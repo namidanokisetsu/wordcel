@@ -1,3 +1,5 @@
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+mod desktop;
 mod placement;
 mod popup_window;
 
@@ -6,7 +8,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::io::{self, BufRead, Write};
-use std::path::PathBuf;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
@@ -86,6 +87,8 @@ enum Action {
         elapsed: f64,
         #[serde(default)]
         layout: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        probe: Option<Value>,
     },
     Lookup {
         id: u64,
@@ -120,19 +123,23 @@ enum Message {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let directory = std::env::args_os()
-        .nth(1)
-        .ok_or("Pass a dedicated web view data directory")?;
+    let options = desktop::Options::parse()?;
     let event_loop = EventLoopBuilder::<Message>::with_user_event().build();
-    let hover = std::env::args_os().nth(2).as_deref() == Some(std::ffi::OsStr::new("--hover"));
+    let hover = options.hover;
     let window = WindowBuilder::new()
-        .with_title("Wordcel · Search")
+        .with_title(if options.bridge {
+            "Wordcel · Search"
+        } else {
+            "Wordcel Rust Dev · Search"
+        })
         .with_focused(!hover)
         .with_inner_size(LogicalSize::new(480, 360))
         .build(&event_loop)?;
     let input = event_loop.create_proxy();
     let actions = event_loop.create_proxy();
-    let mut context = WebContext::new(Some(PathBuf::from(directory)));
+    let mut context = WebContext::new(Some(options.web_data()));
+    let (sender, inbox) = std::sync::mpsc::channel();
+    let bridge = options.bridge;
     let view = WebViewBuilder::new_with_web_context(&mut context)
         .with_focused(!hover)
         .with_custom_protocol("wordcel".into(), |_, request| asset(request.uri().path()))
@@ -153,6 +160,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Action::Close => {
                     let _ = actions.send_event(Message::Close);
                 }
+                _ if !bridge => {
+                    let _ = sender.send(action);
+                }
                 _ => {
                     if writeln!(
                         io::stdout().lock(),
@@ -169,6 +179,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_url(HOME)
         .build(&window)?;
     std::thread::spawn(move || {
+        if !bridge {
+            if let Err(e) = desktop::serve(options, inbox, input.clone()) {
+                eprintln!("Wordcel startup: {e}");
+                let _ = input.send_event(Message::Close);
+            }
+            return;
+        }
         for line in io::stdin().lock().lines().map_while(Result::ok) {
             match serde_json::from_str::<Value>(&line) {
                 Ok(data) if data["version"] == 1 => {

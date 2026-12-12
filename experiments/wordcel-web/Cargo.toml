@@ -7,12 +7,14 @@ publish = false
 license = "GPL-3.0"
 
 [dependencies]
+directories = "6.0.0"
 indexmap = "2"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
 tao = "0.38"
+tempfile = "3.27.0"
 unicode-general-category = "1.1.0"
 unicode-normalization = "0.1.26"
 wry = "0.58"

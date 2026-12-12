@@ -21,7 +21,7 @@ def smoke(worker, directory, language, text, expected, hover=False):
     layout = "Reading" if text == "kitap" else ""
     preset = dict(html='<div><slot name="dictionaries"></slot></div><slot name="headword"></slot>', css="",
                   dictionaries={"TDK": dict(css=":scope {color: silver}", hide_examples=True)})
-    with subprocess.Popen([HOST, directory], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    with subprocess.Popen([HOST, "--bridge", directory], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           text=True, encoding="utf-8") as host:
         messages = queue.Queue()
 
