@@ -45,7 +45,7 @@
             await click("↗");
             await click("↗");
             const before = replies.length;
-            for (const word of ["kitap", "run", "kitap"]) {
+            for (const word of ["kitap", "run", "resim"]) {
                 await search(word);
                 button().click();
             }

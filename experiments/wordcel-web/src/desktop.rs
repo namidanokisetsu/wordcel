@@ -422,6 +422,7 @@ impl Desktop {
             data["ankiToken"] = json!(self.anki.remember(anki::Page {
                 entries: result.entries,
                 kanji: result.kanji,
+                images,
                 snapshot,
                 sentence: text.into(),
                 form: shown,

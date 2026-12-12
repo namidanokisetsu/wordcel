@@ -13,6 +13,58 @@ fn lines(s: &str) -> String {
 }
 mod gloss;
 
+pub fn embed_images(
+    values: &mut Value,
+    mut upload: impl FnMut(&str) -> crate::Result<Option<String>>,
+) -> crate::Result<bool> {
+    use std::{collections::HashMap, sync::LazyLock};
+    static IMAGE: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r#"<img src="(wordcel-image:/[^"]+)"[^>]*>"#).unwrap());
+    let mut names = HashMap::new();
+    for key in ["glossary", "glossary-first"] {
+        let Some(html) = values[key]
+            .as_str()
+            .filter(|s| s.contains("wordcel-image:/"))
+        else {
+            continue;
+        };
+        let mut result = String::new();
+        let mut offset = 0;
+        for captures in IMAGE.captures_iter(html) {
+            let tag = captures.get(0).unwrap();
+            let uri = captures.get(1).unwrap();
+            result.push_str(&html[offset..tag.start()]);
+            if !names.contains_key(uri.as_str()) {
+                names.insert(uri.as_str().to_owned(), upload(uri.as_str())?);
+            }
+            if let Some(name) = &names[uri.as_str()] {
+                result.push_str(&html[tag.start()..uri.start()]);
+                result.push_str(&field(name));
+                result.push_str(&html[uri.end()..tag.end()]);
+            }
+            offset = tag.end();
+        }
+        result.push_str(&html[offset..]);
+        values[key] = result.into();
+    }
+    Ok(names.values().any(Option::is_some))
+}
+
+#[test]
+fn shared_glossary_images_upload_once() -> crate::Result<()> {
+    let image = r#"<img src="wordcel-image:/one" width="32">"#;
+    let mut values = json!({"glossary-first":image, "glossary":format!(r#"{image}<img src="wordcel-image:/missing">"#)});
+    let mut uploads = 0;
+    assert!(embed_images(&mut values, |uri| {
+        uploads += 1;
+        Ok((uri == "wordcel-image:/one").then(|| "a&b.png".into()))
+    })?);
+    assert_eq!(uploads, 2);
+    assert_eq!(values["glossary"], r#"<img src="a&amp;b.png" width="32">"#);
+    assert_eq!(values["glossary"], values["glossary-first"]);
+    Ok(())
+}
+
 pub struct Note<'a> {
     pub expression: String,
     entries: Vec<&'a Entry>,

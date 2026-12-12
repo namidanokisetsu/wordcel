@@ -8,6 +8,7 @@ from PIL import Image
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import subprocess
 import statistics
@@ -32,7 +33,7 @@ def reference_saves(library, settings, submitted):
     with closing(Library(library)) as db:
         for note in submitted:
             word = note["fields"]["Front"]
-            entries = db.lookup(word, "tr" if word == "kitap" else "en")
+            entries = db.lookup(word, "tr" if word != "run" else "en")
             start = time.perf_counter()
             export_note(entries, word, "", options, encountered=word)
             samples.append((time.perf_counter() - start) * 1000)
@@ -80,7 +81,7 @@ def exercise(executable, delay, media=False, screenshot=False):
                     started.set()
                     assert gate.wait(4)
                 notes.append(request["params"]["note"])
-            values = dict(wordcelProbe=nonce, wordcelQueued=True, version=6, deckNames=["Test"], modelNames=["Basic"], modelFieldNames=["Front","Back","Sound","Image"], storeMediaFile='a&b.png' if screenshot else "stored.wav",
+            values = dict(wordcelProbe=nonce, wordcelQueued=True, version=6, deckNames=["Test"], modelNames=["Basic"], modelFieldNames=["Front","Back","Sound","Image"], storeMediaFile='a&b.png' if not media else "stored.wav",
                           deckNamesAndIds={"Test":1}, modelNamesAndIds={"Basic":2}, findNotes=existing, guiBrowse=[], addNote=len(notes))
             if action == "multi":
                 result = [dict(result=values[item["action"]], error=None) for item in request["params"]["actions"]]
@@ -144,11 +145,20 @@ def exercise(executable, delay, media=False, screenshot=False):
                 assert len(timings) == 21 and opened == ["nid:21", "nid:31,42"]
                 assert len(notes) == 24 and started.is_set() and gate.is_set()
                 assert [(n["deckName"],n["fields"]["Front"]) for n in notes] == [
-                    ("Test",("kitap","run")[i % 2]) for i in range(21)] + [("Test","kitap"),("Test","run"),("Test","kitap")]
-                sent = notes[:21]
+                    ("Test",("kitap","run")[i % 2]) for i in range(21)] + [("Test","kitap"),("Test","run"),("Test","resim")]
+                asset, = library.glob("*.assets/*.png")
+                upload, = uploads
+                with Image.open(asset) as expected, Image.open(io.BytesIO(base64.b64decode(upload["data"]))) as actual:
+                    assert actual.size == expected.size and actual.convert("RGBA").tobytes() == expected.convert("RGBA").tobytes()
+                back = notes[-1]["fields"]["Back"]
+                assert 'src="a&amp;b.png"' in back and "wordcel-image:" not in back, back
+                sent = notes.copy()
                 notes.clear()
                 baseline = reference_saves(library, settings, sent)
-                assert notes == sent
+                original = notes[-1]["fields"]["Back"]
+                notes[-1]["fields"]["Back"] = re.sub(r'src="wordcel-image:/[^"]+"', 'src="a&amp;b.png"', original)
+                assert notes == sent, (original, back)
+                baseline = baseline[:21]
                 print(f"Reference export only, first {baseline[0]:.1f} ms, median {statistics.median(baseline[1:]):.1f} ms")
                 print("Three queued saves retained the original profile during a blocked request and a Japanese lookup")
         finally:
