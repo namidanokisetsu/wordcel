@@ -45,14 +45,10 @@ function settingsNavigation(tools, element, send) {
         tools.dataset.page = section;
         const title = element("settings-title");
         title.textContent = link.textContent;
-        if (link.closest("details") === tools.querySelector("nav details:last-child")) {
-            const active = document.createElement("span");
-            const code = profiles?.[language.value]?.language || language.value;
-            let name = code;
-            try { name = new Intl.DisplayNames([code], {type:"language"}).of(code); } catch {}
-            title.textContent = "Active profile";
-            active.textContent = "Lookup language    " + name.charAt(0).toUpperCase() + name.slice(1);
-            title.append(active);
+        if (link.closest("details") === tools.querySelector("nav details:last-child") || section === "switching") {
+            const source = document.createElement("span");
+            source.textContent = languageName(profiles?.[activeProfile]?.language || activeProfile);
+            title.append(source);
         }
         links.forEach(item => item.setAttribute("aria-current",String(item === link)));
         if (["lookup","startup","switching","popup"].includes(section)) {
@@ -87,24 +83,28 @@ function settingsNavigation(tools, element, send) {
         tools.close();
         send("settings",{open:false});
     }
-    function refresh() {
+    function refresh(destination = section) {
         if (!tools.open) return;
         leave();
-        select(links.find(link => link.dataset.page === section));
+        if (destination !== section) {
+            filter.value = "";
+            filter.oninput();
+        }
+        select(links.find(link => link.dataset.page === destination && !link.hidden) || element("profile"));
     }
     filter.oninput = () => {
         const word = filter.value.trim().toLowerCase();
         for (const link of links) {
             const terms = link.textContent.toLowerCase() + " " + (searchTerms[link.dataset.page] || "");
             link.classList.toggle("filtered", !terms.includes(word));
-            if (word && !link.classList.contains("filtered")) link.closest("details").open = true;
+            const group = link.closest("details");
+            if (word && group && !link.classList.contains("filtered")) group.open = true;
         }
     };
     host.addEventListener("close", event => {
         if (panel === event.target && !panel.open) close();
     }, true);
     tools.oncancel = event => { event.preventDefault(); close(); };
-    element("manage-profile").onclick = () => select(links.find(link => link.dataset.page === "switching"));
     element("tools-close").onclick = close;
     element("more").onclick = open;
     window.closeSettings = close;

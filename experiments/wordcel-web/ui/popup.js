@@ -555,7 +555,102 @@ element("close-packs").onclick = () => packDialog.close();
 element("import").onclick = () => send("import");
 const profileEditor = element("profile-editor"), target = element("profile-target"), profileName = element("profile-name");
 const sourceSelect = element("profile-source");
-let profiles, activeProfile;
+let profiles, activeProfile, catalogLanguages = [];
+const languageNames = new Intl.DisplayNames(["en"], {type:"language"});
+const extraNames = {
+    "arz": "Egyptian Arabic",
+    "afb": "Gulf Arabic",
+    "apc": "North Levantine Arabic",
+    "ajp": "South Levantine Arabic",
+    "xcl": "Old Armenian",
+    "rup": "Aromanian",
+    "aii": "Assyrian Neo-Aramaic",
+    "bcl": "Central Bikol",
+    "cmn": "Mandarin Chinese",
+    "cim": "Cimbrian",
+    "crh": "Crimean Tatar",
+    "zlw-ocs": "Old Czech",
+    "dum": "Middle Dutch",
+    "egy": "Egyptian",
+    "enm": "Middle English",
+    "ang": "Old English",
+    "frm": "Middle French",
+    "fro": "Old French",
+    "goh": "Old High German",
+    "got": "Gothic",
+    "grc": "Ancient Greek",
+    "izh": "Ingrian",
+    "sga": "Old Irish",
+    "csb": "Kashubian",
+    "kix": "Khiamniungan Naga",
+    "kmr": "Northern Kurdish",
+    "lzz": "Laz",
+    "liv": "Livonian",
+    "nrf": "Norman",
+    "no": "Norwegian",
+    "non": "Old Norse",
+    "rsk": "Pannonian Rusyn",
+    "pdt": "Plautdietsch",
+    "zlw-opl": "Old Polish",
+    "urj-fin-pro": "Proto-Finnic",
+    "gem-pro": "Proto-Germanic",
+    "sla-pro": "Proto-Slavic",
+    "gmw-pro": "Proto-West Germanic",
+    "sco": "Scots",
+    "sh": "Serbo-Croatian",
+    "syc": "Classical Syriac",
+    "tl": "Tagalog",
+    "ota": "Ottoman Turkish",
+    "vot": "Votic",
+    "ady": "West Circassian"
+};
+function languageName(code) {
+    if (Object.hasOwn(extraNames,code)) return extraNames[code];
+    try { return languageNames.of(code) || code; } catch { return code; }
+}
+function languageChoices() {
+    return [...new Set([...catalogLanguages, "en","ja","tr", ...packs.map(pack => pack.language),
+        ...Object.values(profiles).flatMap(p => [p.language,p.target]).filter(Boolean)])]
+        .sort((a,b) => languageName(a).localeCompare(languageName(b)));
+}
+function fillLanguages(select, codes, selected) {
+    select.replaceChildren(...codes.map(code => new Option(languageName(code),code)));
+    select.value = selected;
+}
+const createProfile = element("create-profile"), createName = element("create-name");
+const createTarget = element("create-target"), submitProfile = element("create-submit");
+element("new-profile").onclick = () => {
+    const codes = languageChoices();
+    fillLanguages(sourceSelect, codes, "");
+    sourceSelect.prepend(new Option("Choose a language…","",true,true));
+    createName.value = "";
+    createName.placeholder = "Optional";
+    createTarget.replaceChildren();
+    submitProfile.disabled = true;
+    element("create-error").textContent = "";
+    createProfile.showModal();
+    sourceSelect.focus();
+};
+sourceSelect.onchange = () => {
+    const source = sourceSelect.value;
+    submitProfile.disabled = !source;
+    createName.placeholder = source ? languageName(source) : "";
+    const target = source === "en" ? "ja" : "en";
+    fillLanguages(createTarget,languageChoices().filter(code => code !== source),target);
+};
+element("cancel-create").onclick = () => createProfile.close();
+element("create-form").onsubmit = event => {
+    event.preventDefault();
+    if (!sourceSelect.value || submitProfile.disabled) return;
+    let name = createName.value.trim() || createName.placeholder;
+    if (!createName.value.trim()) {
+        const used = new Set(Object.values(profiles).map(p=>p.name || languageName(p.language)));
+        for (let i=2;used.has(name);i++) name = createName.placeholder + " " + i;
+    }
+    submitProfile.disabled = true;
+    send("profile",{id:activeProfile,operation:"new",name,source:sourceSelect.value,target:createTarget.value,
+        lookup:{paddle:sourceSelect.value === "tr" && !!profiles[activeProfile]?.paddleInstalled}});
+};
 const previewLimit = element("previewDefinitions");
 for (let n = 1; n <= 50; n++) previewLimit.add(new Option(String(n), String(n)));
 const displayOptions = [...element("display-options").querySelectorAll("input")];
@@ -595,7 +690,7 @@ function sectionPrefs() {
 }
 function changeProfile(operation) {
     if (operation !== "lookup") { ++revision; pending = null; }
-    send("profile", {id:language.value, operation, name:profileName.value, source:sourceSelect.value, target:target.value,
+    send("profile", {id:language.value, operation, name:profileName.value, source:profiles?.[language.value]?.language || language.value, target:target.value,
         lookup:{refresh:!element("lookup-freeze").checked, selection:element("selection-lookup").checked, automatic:element("automaticSelection").checked, all:element("search-all").checked, paddle:element("ocr-model").value==="paddle"},
         display:{...sectionPrefs(),previewDefinitions:Number(previewLimit.value),appearance:appearance.read(), ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
 }
@@ -610,6 +705,7 @@ element("reset-lookup").onclick = () => {
 };
 function populate(data) {
     profiles = data.profiles;
+    if (data.catalogLanguages) catalogLanguages = data.catalogLanguages;
     activeProfile = data.language;
     appearance.apply(profiles?.[activeProfile]?.display?.appearance);
     const login = element("login");
@@ -644,33 +740,21 @@ element("profile").onclick = () => {
     for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? !["headwordFurigana","pinnedSentence","sentenceAudioButton","copyButton","previewGrammar","pinnedGrammar"].includes(field.id);
     const showJapanese = () => {
         for (const node of profileEditor.querySelectorAll("[data-japanese]"))
-            node.hidden = ![sourceSelect.value, target.value].includes("ja");
+            node.hidden = ![source, target.value].includes("ja");
     };
     element("lookup-freeze").checked = !scanKeys[id]?.refresh;
     element("search-all").checked = Boolean(profiles[id]?.searchAll);
     element("automaticSelection").checked = Boolean(profiles[id]?.automaticSelection);
     element("selection-lookup").checked = Boolean(profiles[id]?.selection);
-    target.replaceChildren();
-    const codes = new Set([partner, "en", "ja", "tr", ...packs.map(pack => pack.language), ...Object.values(profiles).map(p => p.language)]);
-    sourceSelect.replaceChildren();
-    for (const code of codes) {
-        target.add(new Option(code.toUpperCase(), code));
-        sourceSelect.add(new Option(code.toUpperCase(), code));
-    }
+    fillLanguages(target, languageChoices().filter(code => code !== source), partner);
     const model = element("ocr-model");
     model.value = profiles[id]?.paddle ? "paddle" : "system";
     const paddle = model.options[1];
     paddle.disabled = !profiles[id]?.paddleInstalled;
     paddle.text = paddle.disabled ? "PaddleOCR (not installed)" : "PaddleOCR (local)";
     element("ocr-choice").hidden = source !== "tr";
-    sourceSelect.value = source;
     showJapanese();
     target.onchange = showJapanese;
-    sourceSelect.onchange = () => {
-        element("ocr-choice").hidden = sourceSelect.value !== "tr";
-        showJapanese();
-        if (target.value === sourceSelect.value) target.value = sourceSelect.value === "en" ? "ja" : "en";
-    };
     element("profile-error").textContent = "";
     element("profile-reset").open = false;
     resetScope.value = "popup";
@@ -691,7 +775,7 @@ element("delete-profile").onclick = event => {
     if (event.target.textContent === "Delete") event.target.textContent = "Confirm delete";
     else changeProfile("delete");
 };
-for (const op of ["save","new","duplicate"]) {
+for (const op of ["save","duplicate"]) {
     element(op + "-profile").onclick = () => changeProfile(op);
 }
 const keyEditor = element("key-editor");
@@ -971,6 +1055,12 @@ window.receive = data => {
         if (current?.data?.owner === activeProfile) current.data.selectionLookup = profiles[activeProfile].selection;
         if (changed && !pinned && !current?.fromHover) edited();
     } else if (data.type === "profile") {
+        const created = data.operation === "new" && createProfile.open;
+        if (created) {
+            submitProfile.disabled = false;
+            if (data.error) { element("create-error").textContent = data.error; return; }
+            createProfile.close();
+        }
         if (data.error) {
             (profileEditor.open ? element("profile-error") : statusText).textContent = data.error;
             restoredVisit = null;
@@ -991,7 +1081,7 @@ window.receive = data => {
         packs = data.packs;
     navigation.storage({});
         populate(data);
-        navigation.refresh();
+        navigation.refresh(created && !dictionaries.hidden ? "dictionaries" : undefined);
         if (resumeScan) {
             resumeScan = false;
             current = null;

@@ -25,7 +25,7 @@ window.ipc = {postMessage: value => sent.push(JSON.parse(value))};
 window.onload = () => {
     const check = (condition, name) => {if (!condition) throw Error(name)};
     try {
-        receive({version:1,type:"init",tray:true,scan:true,login:false,shortcutPreset:{anki:"Shift+KeyA",back:"Alt+ArrowLeft",next:"Control+PageDown"},scrollKeys:true,language:"ja",languages:["ja","en"],
+        receive({version:1,type:"init",tray:true,scan:true,login:false,catalogLanguages:["ru","tr","ja","ady","en","es"],shortcutPreset:{anki:"Shift+KeyA",back:"Alt+ArrowLeft",next:"Control+PageDown"},scrollKeys:true,language:"ja",languages:["ja","en"],
             profiles:{ja:{language:"ja",target:"en",recommendations:[{id:"jmdict",title:"JMdict"}]},en:{language:"en",target:"ja"}}});
         translations.configure({enabled:true,profile:"compact",provider:"server"});
         translations.models({},true);
@@ -98,6 +98,16 @@ window.onload = () => {
         check(sent.at(-1).action === "login" && sent.at(-1).enabled, "start at login");
         element("preload").click();
         check(sent.at(-1).action === "startup" && !sent.at(-1).preload, "preload preference");
+        element("new-profile").click();
+        check(createProfile.open && submitProfile.disabled && sourceSelect.length === 7, "new profile language choices");
+        sourceSelect.value = "ady";
+        sourceSelect.onchange();
+        check(createName.placeholder === "West Circassian" && createTarget.value === "en", "language defaults");
+        submitProfile.click();
+        check(sent.at(-1).operation === "new" && sent.at(-1).source === "ady" && !sent.at(-1).lookup.all, "independent profile");
+        receive({version:1,type:"profile",operation:"new",error:"Could not save."});
+        check(createProfile.open && !submitProfile.disabled, "retry new profile");
+        element("cancel-create").click();
         element("manage-profile").click();
         check(tools.dataset.page === "switching", "profile manager");
         const meanings = document.createElement("section");
