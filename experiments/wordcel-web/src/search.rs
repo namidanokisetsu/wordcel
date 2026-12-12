@@ -404,8 +404,8 @@ impl Library {
                     let raw: Option<String> = self.databases[i].prepare_cached("SELECT data FROM kanji WHERE character=?")?.query_row([c.to_string()], |r| r.get(0)).optional()?;
                     if let Some(raw) = raw {
                         let data: Value = serde_json::from_str(&raw)?;
-                        let mut row = json!({"character": c, "source": pack.value("title"), "components":[], "examples":[]});
-                        for k in ["onyomi","kunyomi","meanings","tags"] { row[k] = data.get(k).cloned().unwrap_or_else(|| json!([])); }
+                        let mut row = json!({"character": c, "source": pack.value("title")});
+                        for k in ["onyomi","kunyomi","meanings","tags","components","examples"] { row[k] = data.get(k).cloned().unwrap_or_else(|| json!([])); }
                         row["stats"] = json!(data["stats"].as_object().into_iter().flatten().collect::<Vec<_>>());
                         kanji.push(row);
                     }

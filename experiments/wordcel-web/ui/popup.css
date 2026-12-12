@@ -116,8 +116,22 @@ article:lang(ar) { font-family: var(--font, Wordcel), Arabic, Wordcel, sans-seri
 .mora.drop::after { content: ""; position: absolute; inset: 0 0 auto auto; height: .4em; border-right: .07em solid }
 .mora.nasal::before { content: "○"; position: absolute; inset: 0 0 auto auto; color: #c83c28; font-size: .5em }
 .mora.devoiced { outline: .07em dotted #c83c28; outline-offset: -.1em; border-radius: 50% }
+.kanji-cards { display:grid; grid-template-columns:repeat(var(--columns),minmax(0,1fr)); margin-block:8px 4px }
+.kanji-cards > div { padding:1px 2px 4px 1px }
+.compact .kanji-cards { display:none }
+.kanji-cards > div, .kanji-detail { display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:start; gap:.4em }
+.kanji-cards > div { grid-template-columns:36px minmax(0,1fr); gap:0 }
+.kanji-detail { margin-block-start:.5em }
+.kanji-detail > button, .kanji-cards button { padding:0; color:var(--headword,inherit); background:transparent;
+  font-size:clamp(2em,20vw,96px); line-height:1.2 }
+.kanji-cards button { font-size:30px; text-align:start; line-height:inherit }
+.kanji-cards button:hover,.kanji-detail > button:hover { text-decoration:underline }
+.kanji-reading { color:var(--reading,var(--muted)) }
+.kanji-detail p, .kanji-cards p { margin:0 }
+.kanji-detail p:not(:has(.kanji-reading)) { margin-block-end:.5em }
 h2 button.kanji { background: transparent; padding: 0; color: inherit; font: inherit }
-h2 button.kanji:is(:hover, [aria-pressed=true]) { text-decoration: underline }
+h2 button.kanji:hover { text-decoration: underline }
+section[aria-label="Kanji details"] h2 button.kanji:not([aria-pressed=true]) { color:var(--foreground,inherit) }
 h2 { color: var(--headword, inherit); font-size: var(--heading-size, 20px); font-weight: normal; margin: 0 }
 p, ol, ul { margin: 2px 0 }
 ol, ul { padding-inline-start: 0 }

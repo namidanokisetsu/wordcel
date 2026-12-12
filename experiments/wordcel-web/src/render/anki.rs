@@ -331,28 +331,96 @@ fn kanji_entry(out: &mut String, row: &Value) {
             write!(out,r#"<p style="margin:0"><small>{label}</small> <span style="color:inherit">{readings}</span></p>"#).unwrap();
         }
     }
-    let stats = row["stats"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|pair| {
-            let name = match pair[0].as_str()? {
-                "strokes" | "stroke_count" | "stroke-count" => "Strokes",
-                "grade" => "Grade",
-                "jlpt" => "JLPT",
-                "freq" | "frequency" => "Frequency",
-                "radical" => "Radical",
-                "ucs" | "unicode" => "Unicode",
-                name => name,
-            };
-            let value = pair[1].as_str().filter(|s| !s.is_empty())?;
-            Some(format!("{} {}", field(name), field(value)))
-        })
-        .collect::<Vec<_>>()
-        .join(" · ");
+    let mut stats = Vec::new();
+    for pair in row["stats"].as_array().into_iter().flatten() {
+        let Some(key) = pair[0].as_str() else {
+            continue;
+        };
+        let mut add = |name: &str, value: &Value| {
+            let text = kanji_text(value);
+            if !text.is_empty() {
+                stats.push(format!("{} {text}", field(name)))
+            }
+        };
+        if let Some(fields) = pair[1].as_object() {
+            for (subkey, value) in fields {
+                add(&format!("{key}: {subkey}"), value)
+            }
+            continue;
+        }
+        let name = match key {
+            "strokes" | "stroke_count" | "stroke-count" => "Strokes",
+            "grade" => "Grade",
+            "jlpt" => "JLPT",
+            "freq" | "frequency" => "Frequency",
+            "radical" => "Radical",
+            "ucs" | "unicode" => "Unicode",
+            name => name,
+        };
+        add(name, &pair[1]);
+    }
+    let stats = stats.join(" · ");
     for line in [stats, joined("tags")] {
         if !line.is_empty() {
             write!(out, r#"<p style="margin:2px 0"><small>{line}</small></p>"#).unwrap();
         }
     }
+    for (key, label, prefix, separator) in [
+        ("components", "Parts", " ", " · "),
+        ("examples", "Examples", "<br>", "<br>"),
+    ] {
+        let values = row[key]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|value| {
+                if !value.is_object() {
+                    return kanji_text(value);
+                }
+                let example = key == "examples";
+                let mut item = format!(
+                    "<b>{}</b>",
+                    kanji_text(&value[if example { "w" } else { "c" }])
+                );
+                let reading = kanji_text(&value["r"]);
+                if example && !reading.is_empty() {
+                    write!(item, r#" <span style="color:inherit">{reading}</span>"#).unwrap();
+                }
+                let meaning = kanji_text(&value["m"]);
+                if !meaning.is_empty() {
+                    write!(item, " {meaning}").unwrap();
+                }
+                item
+            })
+            .collect::<Vec<_>>();
+        if !values.is_empty() {
+            write!(
+                out,
+                r#"<p style="margin:5px 0 2px"><small>{label}</small>{prefix}{}</p>"#,
+                values.join(separator)
+            )
+            .unwrap();
+        }
+    }
+}
+
+fn kanji_text(value: &Value) -> String {
+    match value {
+        Value::String(s) => field(s),
+        Value::Number(n) => n.to_string(),
+        _ => String::new(),
+    }
+}
+
+#[test]
+fn export_kanji_details() {
+    let mut out = String::new();
+    kanji_entry(
+        &mut out,
+        &json!({"stats":[["strokes",11],["dict",{"id":2}]],
+        "examples":[{"w":"猫","r":"ねこ","m":"<cat>"}],"components":[{"c":"苗","m":"seedling"},"犬"]}),
+    );
+    assert!(out.contains("Strokes 11 · dict: id 2"));
+    assert!(out.contains("<b>苗</b> seedling · 犬"));
+    assert!(out.contains(r#"<b>猫</b> <span style="color:inherit">ねこ</span> &lt;cat&gt;"#));
 }

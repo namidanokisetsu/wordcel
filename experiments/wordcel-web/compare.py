@@ -243,7 +243,11 @@ def inspect_popup(page, proc, output):
     assert page.js("current.article.querySelector('ruby rt').textContent === 'にほん'")
     page.js("togglePin(); lookup('犬', {preview:true, profile:'ja'})")
     assert page.js("current.data.context === '前日本へ' && pinned && !current.preview")
-    until(lambda: page.js("innerHeight === 190"), proc)
+    until(lambda: page.js("""(() => {
+        const chrome = document.body.getBoundingClientRect().height - pages.getBoundingClientRect().height;
+        const height = Math.ceil(current.article.firstElementChild.getBoundingClientRect().height + chrome);
+        return Math.abs(innerHeight - Math.min(340, Math.max(190, height))) <= 1;
+    })()"""), proc)
     capture("pinned")
     page.js("""togglePin(); lookup('犬', {profile:'ja'});
         query.dispatchEvent(new CompositionEvent('compositionstart'))""")

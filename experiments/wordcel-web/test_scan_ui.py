@@ -192,7 +192,7 @@ window.onload = () => {
         element("scan").click();
         check(sent.at(-1).action === "scan" && sent.at(-1).language === "game", "start");
         receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",context:"a test",target:"en",display:{pinnedSentence:true,copyButton:true},recordings:[["猫","ねこ"]],token:1,ankiToken:9,
-            kanji:[{character:"猫", meanings:["cat"],source:"A"}, {character:"猫", meanings:["feline"],source:"B"}],
+            kanji:[{character:"猫", meanings:["cat"],onyomi:["ビョウ"],source:"A"}, {character:"猫", meanings:["cat","feline"],kunyomi:["ねこ"],source:"B",examples:[{w:"子猫",r:"こねこ",m:"kitten"}],components:[{c:"苗",m:"seedling"}]}],
              full:'<section data-group><header class="headword"><h2>猫犬</h2></header></section><p>Preview</p><div class="example">Example</div><details><summary>More</summary></details>' + "<p>Meaning</p>".repeat(100)});
         const example = current.article.querySelector(".example");
         const disclosure = current.article.querySelector("details");
@@ -294,7 +294,9 @@ window.onload = () => {
         check(current.article.scrollTop > 0, "page down");
         const top = current.article.scrollTop;
         current.article.querySelector(".kanji").click();
-        check(current.kanjiPanel.innerText.includes("cat, feline"), "meanings");
+        check(current.kanjiPanel.querySelector('[title="A · B"]').textContent === "cat", "shared meaning");
+        for (const label of ["feline","音 ビョウ","訓 ねこ","子猫 こねこ kitten","苗 seedling"])
+            check(current.kanjiPanel.textContent.includes(label), "kanji " + label);
         back.click();
         check(current.article.scrollTop === top && getSelection().toString() === "Prev", "kanji back");
         const count = sent.length;

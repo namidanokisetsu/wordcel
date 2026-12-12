@@ -185,6 +185,61 @@ function closeKanji() {
     controls();
 }
 
+function kanjiLine(body, label, values, examples = false) {
+    const line = document.createElement("p");
+    if (label) {
+        const small = document.createElement("small");
+        small.textContent = label;
+        line.append(small, " ");
+    }
+    const group = document.createElement("span");
+    if (label === "音" || label === "訓") group.className = "kanji-reading";
+    values.forEach((v,i) => {
+        if (examples) group.append(document.createElement("br"));
+        else if (i) group.append(" · ");
+        group.append(v);
+    });
+    line.append(group);
+    body.append(line);
+}
+
+function kanjiCards(body, rows, characters) {
+    const grid = document.createElement("div");
+    grid.className = "kanji-cards";
+    grid.style.setProperty("--columns",Math.min(3,characters.size));
+    for (const char of characters) {
+        const group = rows.filter(r => r.character === char);
+        const card = document.createElement("div"), info = document.createElement("div");
+        const button = document.createElement("button");
+        button.textContent = char;
+        button.title = "Details";
+        button.onmousedown = e => e.preventDefault();
+        button.onclick = () => {
+            const head = [...body.querySelectorAll("h2 button.kanji")].find(b => b.textContent === char);
+            const heading = head?.closest("h2") || document.createElement("h2");
+            if (!head) heading.textContent = char;
+            showKanji(heading,char);
+        };
+        for (const row of group) {
+            if (group.length > 1 && row.source) {
+                const source = document.createElement("small");
+                source.textContent = row.source;
+                info.append(source);
+            }
+            for (const [key,label,max] of [["meanings","",3],["onyomi","音",4],["kunyomi","訓",4]]) {
+                const values = row[key] || [];
+                if (values.length) {
+                    const text = values.slice(0,max).join(" · ") + (values.length > max ? " …" : "");
+                    kanjiLine(info,label,[text]);
+                }
+            }
+        }
+        card.append(button,info);
+        grid.append(card);
+    }
+    body.append(grid);
+}
+
 function showKanji(heading, character) {
     const page = current;
     if (page.preview) togglePin();
@@ -206,12 +261,53 @@ function showKanji(heading, character) {
         button.setAttribute("aria-pressed", String(button.textContent === character));
     panel.replaceChildren(title);
     const rows = page.data.kanji.filter(row => row.character === character);
-    for (const key of ["meanings", "onyomi", "kunyomi"]) {
-        const values = new Set(rows.flatMap(row => row[key] || []));
-        if (!values.size) continue;
-        const line = document.createElement("p");
-        line.textContent = [...values].join(key === "meanings" ? ", " : "、");
-        panel.append(line);
+    const detail = document.createElement("div"), glyph = document.createElement("button"), body = document.createElement("div");
+    detail.className = "kanji-detail";
+    glyph.textContent = character;
+    glyph.title = "Back";
+    glyph.onclick = closeKanji;
+    detail.append(glyph, body);
+    panel.append(detail);
+    const japanese = /[\u3040-\u30ff\u3400-\u9fff\uff66-\uff9f\u{20000}-\u{323af}]/u;
+    const sources = new Map();
+    for (const row of rows) {
+        for (const field of ["meanings","onyomi","kunyomi","examples","components"]) {
+            for (const value of row[field] || []) {
+                const key = JSON.stringify([field,value]);
+                if (!sources.has(key)) sources.set(key,new Set());
+                if (row.source) sources.get(key).add(row.source);
+            }
+        }
+    }
+    for (const row of rows) {
+        for (const [field, label, filter] of [
+            ["meanings", "", value => !japanese.test(value)],
+            ["onyomi", "音"], ["kunyomi", "訓"], ["meanings", "", value => japanese.test(value)],
+            ["examples","Examples"], ["components","Parts"]
+        ]) {
+            const values = [];
+            for (const value of row[field] || []) {
+                const key = JSON.stringify([field,value]);
+                if (!value || !sources.has(key) || (filter && !filter(value))) continue;
+                const span = document.createElement("span");
+                span.title = [...sources.get(key)].join(" · ");
+                sources.delete(key);
+                if (typeof value === "object") {
+                    const word = document.createElement("b");
+                    word.textContent = value.w || value.c || "";
+                    span.append(word);
+                    if (value.r) {
+                        const reading = document.createElement("span");
+                        reading.className = "kanji-reading";
+                        reading.textContent = " " + value.r;
+                        span.append(reading);
+                    }
+                    if (value.m) span.append(" " + value.m);
+                } else span.textContent = value;
+                values.push(span);
+            }
+            if (values.length) kanjiLine(body, label, values, field === "examples");
+        }
     }
     article.scrollTop = 0;
     controls();
@@ -267,6 +363,7 @@ function display(article, html) {
                 return button;
             }));
         }
+        kanjiCards(body,current.data.kanji,characters);
     }
     if (current.fromHover && current.data.display?.pinnedSentence && current.data.context) {
         const sentence = document.createElement("button");

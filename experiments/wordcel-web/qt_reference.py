@@ -97,7 +97,7 @@ def main():
                 try:
                     raw = "前日本へ"
                     entry, hit = _lookup_hit(engine, ContextHit(raw[1:], raw, 1, 2, "ja", True), "ja", False)
-                    window.show_entries(entry.entries, raw[hit.start:hit.end], peek=True, vertical=True)
+                    window.show_entries(entry.entries, raw[hit.start:hit.end], peek=True, kanji=entry.kanji, vertical=True)
                     capture("hover")
                     window.pin.click()
                     capture("pinned")

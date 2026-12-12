@@ -114,9 +114,6 @@ fn render(pitch: &Value, card: bool) -> Option<String> {
         }
     }
     write!(out, " [{position}]").unwrap();
-    if !card {
-        out.push_str("</span>");
-    }
     for tag in pitch["tags"]
         .as_array()
         .into_iter()
@@ -128,6 +125,9 @@ fn render(pitch: &Value, card: bool) -> Option<String> {
         } else {
             write!(out, " {}", escape(tag)).unwrap();
         }
+    }
+    if !card {
+        out.push_str("</span>");
     }
     Some(out)
 }
@@ -157,7 +157,7 @@ mod tests {
         assert!(
             html.contains("nasal\">きゃ")
                 && html.contains("devoiced\">く")
-                && html.contains("&lt;rare&gt;")
+                && html.ends_with("&lt;rare&gt;</span>")
         );
     }
 }
