@@ -430,6 +430,37 @@ const standardKeys = {hold:"Shift", pin:"Click", dismiss:"Escape"};
 let scanKeys = {}, draftKeys, recording;
 const keyLabel = code => code.split(",").map(group => group.split("+").map(key =>
     key.replace(/^Key/, "").replace(/(Left|Right)$/, " $1")).join("+")).join(" / ");
+let shortcuts = {}, draftShortcuts = {}, shortcutKey = null;
+const shortcutLabels = {search:"Search", scan:"Toggle Scan", next:"Next profile", previous:"Previous profile"};
+function shortcutSettings(data) {
+    element("shortcut-options").hidden = !Object.hasOwn(data,"shortcuts");
+    shortcuts = data.shortcuts || {};
+    if (data.shortcutError) statusText.textContent = data.shortcutError;
+}
+function shortcutRows(active = null) {
+    shortcutKey = active;
+    const list = element("shortcut-list");
+    list.replaceChildren();
+    for (const [name, label] of Object.entries(shortcutLabels)) {
+        const row = document.createElement("label");
+        const record = document.createElement("button"), clear = document.createElement("button");
+        record.textContent = active === name ? "Press keys" : keyLabel(draftShortcuts[name] || "Off");
+        record.onclick = () => {
+            showKeys(draftKeys);
+            shortcutRows(active === name ? null : name);
+        };
+        clear.textContent = "×";
+        clear.title = "Disable";
+        clear.onclick = () => { draftShortcuts[name] = ""; shortcutRows(); };
+        row.append(label + " ", record, " ", clear);
+        list.append(row);
+    }
+}
+element("shortcut-preset").onclick = () => {
+    draftShortcuts = {search:"Control+Shift+KeyD", scan:"Control+Shift+KeyH", next:"Control+PageDown", previous:"Control+PageUp"};
+    shortcutRows();
+};
+element("shortcut-save").onclick = () => send("shortcuts",{bindings:draftShortcuts});
 let modifiers = [], alternative = false;
 function keyHint() {
     const keys = scanKeys[language.value] || standardKeys;
@@ -437,6 +468,7 @@ function keyHint() {
 }
 function showKeys(keys, active = null) {
     draftKeys = {...keys};
+    if (shortcutKey) shortcutRows();
     recording = active;
     modifiers = []; alternative = false;
     element("reserve-keys").checked = Boolean(keys.reserve);
@@ -449,6 +481,8 @@ function showKeys(keys, active = null) {
     }
 }
 element("keys").onclick = () => {
+    draftShortcuts = {...shortcuts};
+    shortcutRows();
     showKeys(scanKeys[language.value] || standardKeys);
     keyEditor.showModal();
 };
@@ -472,6 +506,22 @@ keyEditor.onkeyup = event => {
     }
 };
 keyEditor.onkeydown = event => {
+    if (shortcutKey) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === "Escape") { shortcutRows(); return; }
+        if (/^(Control|Shift|Meta|Alt)/.test(event.code)) return;
+        const mods = ["Control","Shift","Alt","Meta"].filter(key => event.getModifierState(key));
+        if ((!mods.length && !/^F\d+$/.test(event.code)) ||
+            !/^(Key[A-Z]|Digit\d|PageUp|PageDown|Space|F([1-9]|1[0-2]))$/.test(event.code)) {
+            element("key-error").textContent = "Use a modifier or a function key.";
+            return;
+        }
+        draftShortcuts[shortcutKey] = [...mods,event.code].join("+");
+        element("key-error").textContent = "";
+        shortcutRows();
+        return;
+    }
     if (!recording) return;
     event.preventDefault();
     if (event.repeat) return;
@@ -546,6 +596,7 @@ window.pinScan = () => { if (!pinned && current?.fromHover) pin.click(); };
 window.receive = data => {
     if (data.version !== 1) return;
     if (data.type === "init") {
+        shortcutSettings(data);
         cards.configure(data.anki);
         visits.preferences(data.history);
         element("reserve-option").hidden = element("scroll-option").hidden = !data.scrollKeys;
@@ -593,6 +644,7 @@ window.receive = data => {
             }
             return;
         }
+        shortcutSettings(data);
         cards.configure(data.anki);
         profileEditor.close();
         scanKeys = data.scanKeys || {};
@@ -612,6 +664,12 @@ window.receive = data => {
             restoredVisit = null;
             lookup(item.form, false, 0, language.value, false, false, null, item);
         } else edited();
+    } else if (data.type === "shortcuts") {
+        element("key-error").textContent = data.error || data.shortcutError || "";
+        if (!data.error) {
+            shortcutSettings(data);
+            element("shortcut-options").open = false;
+        }
     } else if (data.type === "keys") {
         if (data.error) element("key-error").textContent = data.error;
         else {

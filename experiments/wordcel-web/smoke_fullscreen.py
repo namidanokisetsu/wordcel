@@ -67,6 +67,7 @@ def main():
         root = Path(temp)
         create_library(root / "dictionaries")
         settings = {"scanKeys": {"en": {"hold":"F8", "pin":"F9", "dismiss":"F10", "reserve":True}},
+                    "shortcuts": {"en": {"search":"F7"}},
                     "history": {"enabled":True, "pinned":True, "hover":False}}
         (root / "settings.json").write_text(json.dumps(settings))
         proc = subprocess.Popen([exe.resolve(), "--data-dir", root, "--profile", "en", "--scan", "--exit-on-close"], cwd=root)
@@ -122,7 +123,11 @@ def main():
             assert wait(lambda: not visible()) and focused(), "Dismissal failed"
             app.processEvents()
             assert not received.intersection({0x77, 0x78, 0x79}), "Reserved key reached fixture"
-            print("Borderless capture, pointed run, preview, pin, dismissal and focus passed", flush=True)
+            key(0x76, True)
+            key(0x76, False)
+            assert wait(lambda: visible() and user.GetForegroundWindow() == hwnd.value), "Search shortcut failed"
+            assert 0x76 not in received, "Search shortcut reached fixture"
+            print("Borderless capture, pointed run, preview, pin, dismissal, focus and Search shortcut passed", flush=True)
         finally:
             user.SetCursorPos(cursor.x, cursor.y)
             if windows:

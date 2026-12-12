@@ -33,9 +33,18 @@ window.onload = () => {
         element("selection-lookup").click();
         element("duplicate-profile").click();
         check(sent.at(-1).selection && sent.at(-1).operation === "duplicate" && sent.at(-1).target === "en", "duplicate");
-        receive({version:1,type:"profile",language:"game",languages:["game","ja"],packs:[],
+        receive({version:1,type:"profile",language:"game",shortcuts:{},languages:["game","ja"],packs:[],
             profiles:{game:{language:"ja",name:"Game",target:"en"},ja:{language:"ja"}}});
         element("keys").click();
+        element("shortcut-options").open = true;
+        element("shortcut-preset").click();
+        element("shortcut-list").querySelector("button").click();
+        keyEditor.dispatchEvent(new KeyboardEvent("keydown",{code:"KeyS",ctrlKey:true,bubbles:true}));
+        element("shortcut-list").querySelector("label:last-child button:last-child").click();
+        element("shortcut-save").click();
+        const bindings = sent.at(-1).bindings;
+        check(bindings.search === "Control+KeyS" && bindings.previous === "" && bindings.next === "Control+PageDown", "shortcuts");
+        receive({version:1,type:"shortcuts",shortcuts:bindings});
         element("hold-key").click();
         for (const key of ["Control","Shift"])
             keyEditor.dispatchEvent(new KeyboardEvent("keydown",{key, code:key + "Left",bubbles:true}));

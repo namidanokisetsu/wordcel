@@ -6,6 +6,8 @@ mod popup_window;
 #[cfg(any(windows, target_os = "macos"))]
 mod scan;
 #[cfg(any(windows, target_os = "macos"))]
+mod shortcuts;
+#[cfg(any(windows, target_os = "macos"))]
 mod tray;
 
 use popup_window::{HoverAnchor, PopupWindow};
@@ -88,6 +90,10 @@ struct DictionaryStyle {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
 enum Action {
+    #[cfg(any(windows, target_os = "macos"))]
+    Shortcuts {
+        bindings: shortcuts::Bindings,
+    },
     #[cfg(any(windows, target_os = "macos"))]
     ScanKeys {
         language: String,
@@ -200,6 +206,10 @@ enum Action {
 enum Message {
     Activate(instance::Launch),
     #[cfg(any(windows, target_os = "macos"))]
+    Shortcut(u32),
+    #[cfg(any(windows, target_os = "macos"))]
+    Bind(shortcuts::Bindings),
+    #[cfg(any(windows, target_os = "macos"))]
     Tray(String),
     #[cfg(any(windows, target_os = "macos"))]
     Live(u64, scan::live::Event),
@@ -299,6 +309,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let _ = actions.send_event(Message::PickArchives(Some(id)));
                 }
                 #[cfg(any(windows, target_os = "macos"))]
+                Action::Shortcuts { bindings } if !bridge => {
+                    let _ = actions.send_event(Message::Bind(bindings));
+                }
+                #[cfg(any(windows, target_os = "macos"))]
                 Action::Close if enable_tray => {
                     let _ = actions.send_event(Message::Tray("hide".into()));
                 }
@@ -347,6 +361,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let activation = event_loop.create_proxy();
     #[cfg(any(windows, target_os = "macos"))]
     let mut tray: Option<tray::Tray> = None;
+    #[cfg(any(windows, target_os = "macos"))]
+    let mut shortcuts = shortcuts::Owner::start(activation.clone());
     let mut popup = PopupWindow::default();
     #[cfg(any(windows, target_os = "macos"))]
     let live_proxy = event_loop.create_proxy();
@@ -443,6 +459,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Event::Reopen { .. } if tray.is_some() => {
                 let _ = activation.send_event(Message::Tray("search".into()));
             }
+            #[cfg(any(windows, target_os = "macos"))]
+            Event::UserEvent(Message::Shortcut(id)) => {
+                if let Some(action) = shortcuts.command(id) {
+                    if let Some(session) = live.as_ref().filter(|_| action == "scan") {
+                        let _ = activation
+                            .send_event(Message::Live(session.id, scan::live::Event::End(None)));
+                    } else {
+                        let _ = activation.send_event(Message::Tray(action));
+                    }
+                }
+            }
+            #[cfg(any(windows, target_os = "macos"))]
+            Event::UserEvent(Message::Bind(bindings)) => match shortcuts.apply(&bindings) {
+                Ok(()) => {
+                    let _ = commands.send(Action::Shortcuts { bindings });
+                }
+                Err(error) => {
+                    let _ = view.evaluate_script(&format!(
+                        "window.receive({})",
+                        serde_json::json!({"version":1,"type":"shortcuts","error":error})
+                    ));
+                }
+            },
             #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(Message::Tray(action)) => match action.as_str() {
                 id if id.starts_with("select:") => {
@@ -603,6 +642,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     shown = 0;
                 }
+                #[cfg(any(windows, target_os = "macos"))]
+                let data = if !bridge && data.get("shortcuts").is_some() {
+                    let mut data = data;
+                    if let Err(error) = shortcuts.restore(&data) {
+                        data["shortcutError"] = error.into();
+                    }
+                    data
+                } else {
+                    data
+                };
                 #[cfg(any(windows, target_os = "macos"))]
                 if data["type"] == "init" && enable_tray {
                     match tray::build(activation.clone()) {

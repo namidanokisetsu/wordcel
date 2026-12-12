@@ -585,6 +585,18 @@ pub fn serve(
                 data
             }
             #[cfg(any(windows, target_os = "macos"))]
+            Action::Shortcuts { bindings } => {
+                let mut next = app.settings.clone();
+                next["shortcuts"][&app.active] = json!(bindings);
+                let error = if save(&app.settings_path, &next).is_err() {
+                    Some("Could not save shortcuts.")
+                } else {
+                    app.settings = next;
+                    None
+                };
+                json!({"version":1,"type":"shortcuts","shortcuts":app.settings["shortcuts"][&app.active],"error":error})
+            }
+            #[cfg(any(windows, target_os = "macos"))]
             Action::ScanKeys { language, keys } => {
                 let mut next = app.settings.clone();
                 next["scanKeys"][&language] = json!(keys);
@@ -749,7 +761,7 @@ pub fn serve(
                     )
                     .err()
                     .map(|e| e.to_string());
-                json!({"version":1,"type":"profile","anki":app.anki_settings(),"error":error,"language":app.active,"startup":app.settings["startup"],"profiles":app.descriptions(),
+                json!({"version":1,"type":"profile","shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings(),"error":error,"language":app.active,"startup":app.settings["startup"],"profiles":app.descriptions(),
                     "languages":app.profiles.iter().collect::<Vec<_>>(),"packs":app.dictionaries(),"layouts":app.settings["layouts"],"scanKeys":app.settings["scanKeys"]})
             }
             Action::Ready => {
@@ -771,7 +783,7 @@ pub fn serve(
                         })
                         .map_err(|_| "Import queue closed")?;
                 }
-                json!({"version":1,"type":"init","anki":app.anki_settings(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
+                json!({"version":1,"type":"init","shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"],"layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "vertical":options.vertical,"probe":options.report.is_some(),
                 "timing":options.report.is_some() || std::env::var("WORDCEL_TIMING").as_deref()==Ok("1")})
