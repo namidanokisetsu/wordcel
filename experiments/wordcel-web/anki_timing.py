@@ -1,5 +1,6 @@
 """Time actual WebView2 save clicks against a delayed, disposable AnkiConnect endpoint."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import argparse
 import base64
 import io
 from PIL import Image
@@ -16,7 +17,7 @@ from compare import Page, child, create_library, until, ROOT
 
 def exercise(executable, delay, media=False, screenshot=False):
     blocked, release, finished = Event(), Event(), Event()
-    notes, calls = [], []
+    notes, calls, uploads = [], [], []
 
     class Service(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -28,13 +29,7 @@ def exercise(executable, delay, media=False, screenshot=False):
             action = request["action"]
             calls.append(action)
             if action == "storeMediaFile":
-                data = base64.b64decode(request["params"]["data"])
-                if screenshot:
-                    assert request["params"]["filename"] == media_value(data, "png")["filename"]
-                    with Image.open(io.BytesIO(data)) as uploaded, Image.open(image) as original:
-                        assert uploaded.size == original.size and uploaded.tobytes() == original.tobytes()
-                else:
-                    assert request["params"]["filename"] == filename and data == wav
+                uploads.append(request["params"])
             if action == "version":
                 blocked.set()
                 release.wait(4)
@@ -76,6 +71,10 @@ def exercise(executable, delay, media=False, screenshot=False):
             from smoke_standalone import native_ocr_cases
             from wordcel.anki import media_value
             image = next(path for code, _, _, path in native_ocr_cases(root) if code == "en")
+            with Image.open(image) as sample:
+                frame = Image.effect_noise((1920,1080),50).convert("RGBA")
+                frame.paste(sample, (0,0))
+                frame.save(image)
             settings["fields"]["Image"] = "picture"
         config["profiles"] = {profile:{"anki":settings}}
         path.write_text(json.dumps(config))
@@ -126,7 +125,16 @@ def exercise(executable, delay, media=False, screenshot=False):
                 page.socket.close()
                 server.shutdown()
         if media or screenshot:
-            kind = "OCR screenshot" if screenshot else "Played WAV"
+            # Keep the independent hash and pixel comparisons outside the confirmation timing.
+            upload, = uploads
+            data = base64.b64decode(upload["data"])
+            if screenshot:
+                assert upload["filename"] == media_value(data, "png")["filename"]
+                with Image.open(io.BytesIO(data)) as uploaded:
+                    assert uploaded.size == frame.size and uploaded.tobytes() == frame.tobytes()
+            else:
+                assert upload["filename"] == filename and data == wav
+            kind = "1080p OCR screenshot" if screenshot else "Played WAV"
             print(f"{kind} upload, duplicate recheck and save in {timings[0]:.1f} ms")
             return
         print(f"service delay {delay*1000:g} ms per request, first {timings[0]:.1f} ms, "
@@ -134,7 +142,10 @@ def exercise(executable, delay, media=False, screenshot=False):
 
 
 if __name__ == "__main__":
-    exercise(ROOT / "target/release/wordcel-web.exe", 0, screenshot=True)
-    exercise(ROOT / "target/release/wordcel-web.exe", 0, media=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--standalone", type=Path, default=ROOT / "target/release/wordcel-web.exe")
+    app = parser.parse_args().standalone.resolve(strict=True)
+    exercise(app, 0, screenshot=True)
+    exercise(app, 0, media=True)
     for delay in (0, .025):
-        exercise(ROOT / "target/release/wordcel-web.exe", delay)
+        exercise(app, delay)
