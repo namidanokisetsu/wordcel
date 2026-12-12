@@ -1,5 +1,7 @@
 from contextlib import closing
 import json
+import os
+import sys
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -11,7 +13,7 @@ from PIL import Image
 
 from fixtures import create_library, term
 from rust_library import READER
-from wordcel.dictionary.library import import_yomitan
+from test_standalone_library import REFERENCE_DIR
 
 
 def snapshot(path):
@@ -45,7 +47,12 @@ class ImportTests(unittest.TestCase):
             dest = root / "rust"
 
             def compare(path, directory):
-                expected = import_yomitan(path, directory)
+                name = subprocess.check_output([
+                    sys.executable, "-c",
+                    "from pathlib import Path; import sys; from wordcel.dictionary.library import import_yomitan; "
+                    "print(import_yomitan(*map(Path,sys.argv[1:])).name)",
+                    path, directory], env=dict(os.environ, PYTHONPATH=str(REFERENCE_DIR / "src")), text=True)
+                expected = directory / name.strip()
                 actual = dest / expected.name
                 command = [READER, "--import", dest, path]
                 subprocess.check_output(command)
