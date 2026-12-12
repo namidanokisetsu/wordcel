@@ -49,23 +49,8 @@ fn labels(form: &Form) -> Vec<String> {
 
 fn priority(group: &[(Entry, usize)], prefix: &str, prefer_spelling: bool) -> (f64, bool) {
     let cost = group.iter().map(|(_, c)| *c).min().unwrap();
-    let mut ranks: IndexMap<&str, f64> = IndexMap::new();
-    for (entry, _) in group {
-        for frequency in &entry.frequencies {
-            if frequency.mode != "rank-based" {
-                continue;
-            }
-            if let Some(rank) = frequency.rank.filter(|r| r.is_finite() && *r > 0.) {
-                ranks
-                    .entry(&frequency.source)
-                    .and_modify(|v| *v = v.min(rank))
-                    .or_insert(rank);
-            }
-        }
-    }
     let mut score = -(cost as f64);
-    if let Some(min) = ranks.values().copied().reduce(f64::min) {
-        let rank = min * (ranks.len() as f64 / ranks.values().map(|n| min / n).sum::<f64>());
+    if let Some(rank) = crate::lookup::harmonic_rank(group.iter().map(|(e, _)| e)) {
         if rank < 999_999. {
             score += 10. * (1. - rank.max(1.).ln() / 999_999f64.ln())
         }

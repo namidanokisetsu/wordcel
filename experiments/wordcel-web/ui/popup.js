@@ -58,6 +58,7 @@ function content(html, images = {}) {
         if (["headword", "dictionaries"].includes(node.dataset?.slot)) result.dataset.slot = node.dataset.slot;
         if (["rtl", "ltr", "auto"].includes(node.dir)) result.dir = node.dir;
         if (node.className && typeof node.className === "string") result.className = node.className;
+        if (tag === "span" && node.className === "frequency") result.title = node.title;
         if (tag === "details") result.open = node.open;
         if (tag === "ol" && node.hasAttribute("start")) result.start = node.start;
         for (const key of styles) {

@@ -57,6 +57,7 @@ def create_library(directory, importer=import_yomitan):
                      "term_bank_1.json": entries}
             if source == "ja":
                 files["term_meta_bank_1.json"] = [
+                    ["日本", "freq", 1234],
                     ["日本", "pitch", {"reading": "にほん", "pitches": [{"position": 2}]}]]
             with ZipFile(path, "w") as archive:
                 for name, value in files.items():

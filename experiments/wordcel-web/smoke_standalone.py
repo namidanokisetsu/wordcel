@@ -26,7 +26,7 @@ def smoke(app):
         create_library(packs, prepare)
         report = root / "paint.json"
         for language, text, visible in [
-                ("tr", "kitaplar", ["kitap", "TDK", "book", "Masada bir kitap var."]),
+                ("tr", "kitaplar", ["kitap", "plural", "TDK", "book", "Masada bir kitap var."]),
                 ("tr", "kitabımızdan", ["kitap", "TDK", "book"]),
                 ("tr", "resim", ["picture"]),
                 ("ar", "كتاب", ["كِتَاب", "book (English)", "هذا كتاب. Example."]),
@@ -58,7 +58,7 @@ def smoke(app):
             assert page["ids"] == [e["id"] for e in expected["entries"]], page
             if language == "ja":
                 assert page["pitch"] == [["に", "mora"], ["ほ", "mora high drop"], ["ん", "mora"]], page
-                assert "にほん [2]" in page["text"], page
+                assert "#1,234" in page["text"] and "にほん [2]" in page["text"], page
             if language == "ar":
                 assert page["headings"] == [["كِتَاب", "rtl"]], page
                 assert page["senses"] == ["ltr", "rtl"], page

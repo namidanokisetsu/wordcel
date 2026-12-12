@@ -1,3 +1,4 @@
+mod metadata;
 mod pitch;
 use crate::{lookup::Entry, search::SearchResult};
 use indexmap::IndexMap;
@@ -141,6 +142,7 @@ pub fn render(result: &SearchResult, preview: bool, images: &mut HashSet<String>
             });
         }
         metadata.extend(pitches.into_iter().filter_map(pitch::notation));
+        metadata.extend(metadata::frequency(sources.values().flatten().copied()));
         if !metadata.is_empty() {
             write!(
                 html,
@@ -149,6 +151,7 @@ pub fn render(result: &SearchResult, preview: bool, images: &mut HashSet<String>
             )
             .unwrap();
         }
+        html.push_str(&metadata::inflections(sources.values().flatten().copied()));
         html.push_str("</header><div class=\"dictionaries\" data-slot=\"dictionaries\">");
         for (source, entries) in sources {
             let name = escape(source);
