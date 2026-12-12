@@ -1,7 +1,7 @@
 "use strict";
 function ankiCards(element, send, status) {
     const panel = element("anki-panel"), rows = element("anki-fields");
-    const sources = {expression:"Word", reading:"Reading", glossary:"Definitions", "glossary-first":"First definition group",
+    const sources = {"":"Skip", expression:"Word", reading:"Reading", glossary:"Definitions", "glossary-first":"First definition group",
         encountered_form:"Encountered form", dictionary_term:"Dictionary form", sentence:"Sentence", sentence_translation:"Translation",
         "popup-selection-text":"Selection", source:"Dictionary", language:"Language", frequency:"Frequency",
         pitch_positions:"Pitch positions", pitch_categories:"Pitch categories"};
@@ -60,7 +60,7 @@ function ankiCards(element, send, status) {
         input.value = name;
         input.placeholder = "Anki field";
         for (const [value, label] of Object.entries(sources)) select.add(new Option(label, value));
-        select.value = source;
+        select.value = Object.hasOwn(sources, source) ? source : "";
         remove.textContent = "×";
         remove.title = "Remove field";
         remove.onclick = () => line.remove();
@@ -112,7 +112,11 @@ function ankiCards(element, send, status) {
             refresh.disabled = false;
             if (error) element("anki-error").textContent = error;
             else if (catalog.fields) {
-                if (model.value === catalog.model) fill(names, catalog.fields);
+                if (model.value !== catalog.model) return;
+                fill(names, catalog.fields);
+                const previous = new Map(Array.from(rows.children, line => [line.firstChild.value, line.children[1].value]));
+                rows.replaceChildren();
+                catalog.fields.forEach((name, i) => row(name, previous.get(name) ?? catalog.suggestions[i]));
             } else {
                 fill(decks, catalog.decks);
                 fill(models, catalog.models);

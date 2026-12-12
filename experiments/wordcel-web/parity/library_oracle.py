@@ -38,7 +38,9 @@ with closing(SearchEngine(sys.argv[1])) as engine:
             from wordcel.anki import AnkiClient, AnkiSettings
             client = AnkiClient(AnkiSettings(endpoint=request["endpoint"], api_key=request["key"]))
             if model := request.get("model"):
-                result = dict(model=model, fields=client.names("modelFieldNames", modelName=model))
+                from wordcel.anki import suggest_fields
+                names = client.names("modelFieldNames", modelName=model)
+                result = dict(model=model, fields=names, suggestions=list(suggest_fields(names).values()))
             else:
                 decks, models = client.catalog()
                 result = dict(decks=decks, models=models)

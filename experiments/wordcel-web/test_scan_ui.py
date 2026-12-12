@@ -38,8 +38,10 @@ window.onload = () => {
         check(sent.at(-1).action === "ankibrowse" && !("key" in sent.at(-1)), "refresh");
         reply({decks:["Default","Japanese"],models:["Basic","Custom"]});
         check(element("anki-deck").value === "Japanese" && sent.at(-1).model === "Basic", "preserve deck");
-        reply({model:"Basic",fields:["Front","Back"]});
-        check(element("anki-fields").querySelector("input").list.options.length === 2, "field list");
+        reply({model:"Basic",fields:["Front","Back","Word Reading","Unknown"],suggestions:["reading","glossary","reading",""]});
+        const fields = element("anki-fields").querySelectorAll("select");
+        check(fields[0].value === "expression" && fields[2].value === "reading" && !fields[3].value, "field suggestions");
+        check(element("anki-fields").querySelector("input").list.options.length === 4, "field list");
         refresh.click();
         key.dispatchEvent(new Event("input"));
         reply({decks:["Stale"],models:["Basic"]});
@@ -51,6 +53,7 @@ window.onload = () => {
         element("anki-other").value = "A\\nB::Sub\\n A ";
         element("anki-all-models").click();
         element("anki-apply").click();
+        check(sent.at(-1).settings.fields.Unknown === "", "remember skipped fields");
         const duplicates = sent.at(-1).settings.duplicates;
         check(duplicates.all_models && duplicates.scope === "decks" && duplicates.decks.join() === "A,B::Sub", "duplicates");
         check(!("key" in sent.at(-1).settings), "preserve API key");

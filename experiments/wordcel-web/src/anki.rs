@@ -1,3 +1,4 @@
+mod suggest;
 use crate::Result;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -72,7 +73,8 @@ impl Client {
     pub fn discover(&self, model: Option<&str>) -> Result<Value> {
         if let Some(model) = model {
             let names = self.names("modelFieldNames", json!({"modelName":model}))?;
-            return Ok(json!({"model":model, "fields":names}));
+            let suggestions: Vec<_> = names.iter().map(|name| suggest::suggest(name)).collect();
+            return Ok(json!({"model":model, "fields":names,"suggestions":suggestions}));
         }
         if self
             .call("version", json!({}))?

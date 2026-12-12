@@ -92,6 +92,9 @@ fn send(job: Job, timeout: Duration) -> Result<()> {
     )?;
     let mut fields = json!({});
     for (target, source) in s.fields {
+        if source.is_empty() {
+            continue;
+        }
         fields[target] = values.get(&source).ok_or("Unknown Anki field.")?.clone();
     }
     let note = json!({"deckName":s.deck,"modelName":s.model,"fields":fields,"tags":s.tags,

@@ -71,7 +71,9 @@ class StandaloneLibraryTests(unittest.TestCase):
         from threading import Thread
         received = []
         values = dict(version=6, deckNames=["Default", "日本語::単語"], modelNames=["Basic", "Vocabulary"],
-                      modelFieldNames=["Expression", "Reading", "Meaning"])
+                      modelFieldNames=["Expression", "Reading", "Meaning", "Ｄｅｆｉｎｉｔｉｏｎ", "Pronunciaton",
+                                       "Word Audio", "Pitch Positions", "Unknown", "SENTENCE-TRANSLATION",
+                                       "Pitch Categoris", "Frequncy", "Word readin", "Chosen definition", "Sentance"])
         values.update(modelNamesAndIds={"Basic":42,"Vocabulary":19},
                       deckNamesAndIds={"A":1,"A::B":2,"A::C":3,"AB":4,"Another":5}, findNotes=[])
 
