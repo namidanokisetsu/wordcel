@@ -66,7 +66,8 @@ def main():
     with TemporaryDirectory(ignore_cleanup_errors=True) as temp:
         root = Path(temp)
         create_library(root / "dictionaries")
-        settings = {"scanKeys": {"en": {"hold":"F8", "pin":"F9", "dismiss":"F10", "reserve":True}},
+        settings = {"profiles":{"en":{"automaticSelection":True}},
+                    "scanKeys": {"en": {"hold":"F8", "pin":"F9", "dismiss":"F10", "reserve":True}},
                     "shortcuts": {"en": {"search":"F7", "grab":"F6", "hover":"F5", "copyHover":"F4"}},
                     "history": {"enabled":True, "pinned":True, "hover":True, "delay":0.6}}
         (root / "settings.json").write_text(json.dumps(settings))
@@ -200,6 +201,21 @@ def main():
             user.SetCursorPos(x + 240, y)
             assert wait(lambda: not visible()), "Leaving hover area did not hide preview"
             print("Stationary hover refresh, delayed history, copy and pointer exit passed", flush=True)
+            key(0x74, True)
+            key(0x74, False)
+            sequence = user.GetClipboardSequenceNumber()
+            user.SetFocus(field)
+            user.SetCursorPos(rect.left + 2, rect.top + 10)
+            user.mouse_event(2, 0, 0, 0, 0)
+            try:
+                wait(lambda: False, .1)
+                user.SetCursorPos(rect.left + 150, rect.top + 10)
+                wait(lambda: False, .1)
+            finally:
+                user.mouse_event(4, 0, 0, 0, 0)
+            assert wait(visible) and focused(), "Automatic selection changed focus or did not open"
+            assert sequence == user.GetClipboardSequenceNumber(), "Automatic lookup changed clipboard"
+            print("Passive selection opened without activation or clipboard mutation", flush=True)
         finally:
             user.SetCursorPos(cursor.x, cursor.y)
             if windows:

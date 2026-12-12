@@ -167,6 +167,8 @@ enum Action {
         source: String,
         selection: bool,
         #[serde(default)]
+        automatic: bool,
+        #[serde(default)]
         display: desktop::DisplayPrefs,
         operation: String,
         name: String,
@@ -445,6 +447,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut shortcuts = shortcuts::Owner::start(activation.clone());
     #[cfg(any(windows, target_os = "macos"))]
     let mut selection = selection::Capture::default();
+    #[cfg(any(windows, target_os = "macos"))]
+    let mut gestures: Option<selection::Gestures> = None;
     let mut popup = PopupWindow::default();
     let mut settings_window = None;
     #[cfg(any(windows, target_os = "macos"))]
@@ -459,6 +463,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut language = String::new();
     event_loop.run(move |event, target, control| {
         *control = ControlFlow::Wait;
+        #[cfg(any(windows, target_os = "macos"))]
+        if let Some(listener) = &mut gestures {
+            *control = ControlFlow::WaitUntil(
+                std::time::Instant::now() + std::time::Duration::from_millis(12),
+            );
+            if matches!(event, Event::NewEvents(_)) {
+                let action = listener.poll(|| {
+                    settings_window.is_none()
+                        && live.is_none()
+                        && !area.busy()
+                        && (!window.is_visible()
+                            || (!window.is_focused() && !popup_window::contains_cursor(&window)))
+                });
+                match action {
+                    Some(selection::Action::Press) => {
+                        selection.generation += 1;
+                        if window.is_visible() {
+                            scan::live::visible(&window, false);
+                            window.set_visible(false);
+                        }
+                    }
+                    Some(selection::Action::Read) => {
+                        selection.start(activation.clone(), false, true)
+                    }
+                    None => {}
+                }
+            }
+        }
         #[cfg(any(windows, target_os = "macos"))]
         let sync_hover = matches!(
             &event,
@@ -614,6 +646,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(Message::Selected(id, text, translate)) => {
                 if selection.generation == id && !window.is_focused() {
+                    if selection.passive {
+                        if !text.is_empty()
+                            && live.is_none()
+                            && !area.busy()
+                            && settings_window.is_none()
+                            && !window.is_visible()
+                            && HoverAnchor::place_selection(&window, corner_size).is_some()
+                        {
+                            let _ = view.evaluate_script(&format!(
+                                "window.activateSearch({},false,true)",
+                                serde_json::json!(text)
+                            ));
+                            scan::live::visible(&window, true);
+                        }
+                        return;
+                    }
                     let _ = activation.send_event(Message::Activate(
                         instance::Launch { text, scan: false },
                         translate,
@@ -627,7 +675,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 if let Some(action) = shortcuts.command(id) {
                     if matches!(action.as_str(), "search" | "translate") && !window.is_focused() {
-                        selection.start(activation.clone(), action == "translate");
+                        selection.start(activation.clone(), action == "translate", false);
                     } else if action == "search" && live.is_none() && window.is_visible() {
                         let _ = view.evaluate_script("window.toggleSearch()");
                     } else if action == "translate" {
@@ -699,6 +747,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 scan::live::Event::End(None),
                             ));
                         } else {
+                            scan::live::visible(&window, false);
                             window.set_visible(false);
                         }
                     }
@@ -978,6 +1027,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .as_str()
                     .filter(|_| data["profiles"].is_object())
                 {
+                    selection.generation += 1;
+                    gestures = (enable_tray && data["profiles"][id]["automaticSelection"] == true)
+                        .then(selection::Gestures::default);
                     language = data["profiles"][id]["language"]
                         .as_str()
                         .unwrap_or(id)
@@ -990,6 +1042,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         area.saved = serde_json::from_value(data["hoverRegion"].take()).ok();
                         if data["startHover"] == true && area.restore(&window) {
                             data["startScan"] = true.into();
+                        }
+                    }
+                    #[cfg(target_os = "macos")]
+                    if gestures.is_some() {
+                        if let Some(error) = selection::permission_error() {
+                            data["shortcutError"] = error.into();
+                            gestures = None;
                         }
                     }
                     if let Err(error) = shortcuts.restore(&data) {

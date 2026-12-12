@@ -10,7 +10,7 @@ use windows as platform;
 mod windows;
 use crate::Action;
 use image::DynamicImage;
-pub(crate) use platform::{disable_transitions, place_search};
+pub(crate) use platform::{disable_transitions, left_button, place_search, Display};
 use std::{
     path::PathBuf,
     sync::{mpsc::Sender, Arc},

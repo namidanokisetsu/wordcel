@@ -950,6 +950,7 @@ pub fn serve(
                 id,
                 source,
                 selection,
+                automatic,
                 display,
                 operation,
                 name,
@@ -964,6 +965,7 @@ pub fn serve(
                         &target,
                         &source,
                         selection,
+                        automatic,
                         display,
                     )
                     .err()
@@ -1129,6 +1131,7 @@ mod tests {
             "tr",
             "ja",
             true,
+            true,
             Default::default(),
         )?;
         let copy = app.active.clone();
@@ -1147,6 +1150,7 @@ mod tests {
             ["tr", "ja", "en", copy.as_str()]
         );
         assert_eq!(app.descriptions()[&copy]["selection"], true);
+        assert_eq!(app.descriptions()[&copy]["automaticSelection"], true);
         assert_eq!(app.descriptions()["ja"]["selection"], false);
         assert!(app.search.library.active("ja", None).len() == 2);
         app.change_profile(
@@ -1156,6 +1160,7 @@ mod tests {
             "",
             "",
             "ja",
+            false,
             false,
             Default::default(),
         )?;
@@ -1174,6 +1179,7 @@ mod tests {
             "",
             "ja",
             false,
+            false,
             Default::default(),
         )?;
         let mut app = Desktop::open(&options)?;
@@ -1187,6 +1193,7 @@ mod tests {
             "",
             "ja",
             false,
+            false,
             Default::default(),
         )?;
         app.change_profile(
@@ -1196,6 +1203,7 @@ mod tests {
             "",
             "",
             "ja",
+            false,
             false,
             Default::default(),
         )?;
@@ -1207,6 +1215,7 @@ mod tests {
                 "",
                 "",
                 "ja",
+                false,
                 false,
                 Default::default()
             )

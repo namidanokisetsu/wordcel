@@ -108,7 +108,7 @@ fn convert(ini: &Ini) -> Result<Value> {
         }) {
             return Err("Invalid profile identifier.".into());
         }
-        let mut profile = json!({"language":language,"selection":enabled("selected_text")});
+        let mut profile = json!({"language":language,"selection":enabled("selection_lookup"),"automaticSelection":enabled("selected_text")});
         for key in ["name", "target"] {
             if let Some(value) = get(key).filter(|v| !v.is_empty()) {
                 profile[key] = value.into();

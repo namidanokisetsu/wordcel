@@ -98,7 +98,7 @@ def check_settings(command, root, library, env):
     assert (keys["search"],keys["grab"],keys["translate"],keys["hover"],keys["copyHover"]) == (
         "Control+Shift+KeyD","Control+Shift+KeyX","","F8","F9")
     game = data["profiles"]["game"]
-    assert game["selection"] and game["name"] == name
+    assert not game["selection"] and game["automaticSelection"] and game["name"] == name
     a = load_settings(settings,"game")
     assert game["anki"] == dict(enabled=a.enabled, endpoint=a.endpoint, key=a.api_key, deck=a.deck,
         model=a.model, fields=a.fields, tags=list(a.tags), allow=a.duplicate_action=="allow",

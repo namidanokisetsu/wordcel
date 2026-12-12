@@ -460,7 +460,7 @@ function sectionPrefs() {
 }
 function changeProfile(operation) {
     ++revision; pending = null;
-    send("profile", {id:language.value, operation, name:profileName.value, source:sourceSelect.value, target:target.value, selection:element("selection-lookup").checked,
+    send("profile", {id:language.value, operation, name:profileName.value, source:sourceSelect.value, target:target.value, selection:element("selection-lookup").checked, automatic:element("automaticSelection").checked,
         display:{...sectionPrefs(),appearance:appearance.read(), ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
 }
 function populate(data) {
@@ -491,6 +491,7 @@ element("profile").onclick = () => {
         for (const node of profileEditor.querySelectorAll("[data-japanese]"))
             node.hidden = ![sourceSelect.value, target.value].includes("ja");
     };
+    element("automaticSelection").checked = Boolean(profiles[id]?.automaticSelection);
     element("selection-lookup").checked = Boolean(profiles[id]?.selection);
     target.replaceChildren();
     const codes = new Set([partner, "en", "ja", "tr", ...packs.map(pack => pack.language), ...Object.values(profiles).map(p => p.language)]);
@@ -840,13 +841,14 @@ window.openPanel = id => {
 window.translateCurrent = () => {
     if (!document.querySelector("dialog[open]") && !element("translate").hidden && !element("translate").disabled) element("translate").click();
 };
-window.activateSearch = (text, translate = false) => {
+window.activateSearch = (text, translate = false, passive = false) => {
     if (document.querySelector("dialog[open]")) return;
     if (pinned) pin.click();
     if (current?.fromHover) element("open").click();
     query.value = text;
     edited();
     if (pending && translate) pending.translate = true;
+    if (passive) return;
     query.focus();
     query.select();
 };

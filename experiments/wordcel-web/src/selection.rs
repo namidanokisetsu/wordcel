@@ -1,4 +1,6 @@
+mod gestures;
 use crate::Message;
+pub use gestures::{Action, Gestures};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc, Arc,
@@ -10,10 +12,12 @@ use tao::event_loop::EventLoopProxy;
 pub struct Capture {
     busy: Arc<AtomicBool>,
     pub generation: u64,
+    pub passive: bool,
 }
 
 impl Capture {
-    pub fn start(&mut self, proxy: EventLoopProxy<Message>, translate: bool) {
+    pub fn start(&mut self, proxy: EventLoopProxy<Message>, translate: bool, passive: bool) {
+        self.passive = passive;
         self.generation += 1;
         let id = self.generation;
         if self.busy.swap(true, Ordering::SeqCst) {
@@ -131,12 +135,27 @@ fn selected() -> Option<String> {
 }
 
 #[cfg(target_os = "macos")]
+#[link(name = "ApplicationServices", kind = "framework")]
+extern "C" {
+    fn AXIsProcessTrusted() -> bool;
+}
+
+#[cfg(target_os = "macos")]
+pub fn permission_error() -> Option<&'static str> {
+    use objc2_core_graphics::{CGPreflightListenEventAccess, CGRequestListenEventAccess};
+    if !CGPreflightListenEventAccess() && !CGRequestListenEventAccess() {
+        return Some("Allow Input Monitoring for Wordcel in System Settings.");
+    }
+    (!unsafe { AXIsProcessTrusted() })
+        .then_some("Allow Accessibility for Wordcel in System Settings.")
+}
+
+#[cfg(target_os = "macos")]
 fn selected() -> Option<String> {
     use objc2_core_foundation::{CFRetained, CFString, CFType};
     use std::ptr::NonNull;
     #[link(name = "ApplicationServices", kind = "framework")]
     extern "C" {
-        fn AXIsProcessTrusted() -> bool;
         fn AXUIElementCreateSystemWide() -> *mut CFType;
         fn AXUIElementCopyAttributeValue(
             element: *const CFType,
