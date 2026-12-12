@@ -627,6 +627,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if let Some(action) = shortcuts.command(id) {
                     if matches!(action.as_str(), "search" | "translate") && !window.is_focused() {
                         selection.start(activation.clone(), action == "translate");
+                    } else if action == "search" && live.is_none() && window.is_visible() {
+                        let _ = view.evaluate_script("window.toggleSearch()");
                     } else if action == "translate" {
                         let _ = view.evaluate_script("window.translateCurrent()");
                     } else if let Some(session) = live.as_ref().filter(|_| action == "scan") {

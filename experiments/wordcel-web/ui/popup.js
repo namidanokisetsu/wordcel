@@ -927,8 +927,21 @@ function lookupSelection() {
     const selection = getSelection();
     if (!current?.article.contains(selection.anchorNode) || !current.article.contains(selection.focusNode)) return;
     const word = selection.toString().trim();
-    if (word && Array.from(word).length <= 2000) lookup(word, {nested:true});
+    if (!word || Array.from(word).length > 2000) return false;
+    lookup(word, {nested:true});
+    return true;
 }
+window.toggleSearch = () => {
+    if (document.querySelector("dialog[open]")) return;
+    if (document.activeElement === query) {
+        const part = query.value.slice(query.selectionStart, query.selectionEnd).trim();
+        if (part && part !== query.value.trim()) {
+            lookup(part, {nested:true});
+            return;
+        }
+    }
+    if (!lookupSelection()) send("close");
+};
 pages.onmouseup = event => {
     if (event.button === 0 && current?.data.selectionLookup && !event.target.closest("button,summary"))
         lookupSelection();
