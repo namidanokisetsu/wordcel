@@ -1,3 +1,4 @@
+mod duplication;
 use image::{DynamicImage, RgbaImage};
 use serde_json::{json, Value};
 use windows::Win32::{
@@ -13,8 +14,20 @@ use wordcel_web::Result;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Display {
     pub bounds: [i32; 4],
+    pub fullscreen: Option<isize>,
     pub work: [i32; 4],
     pub scale: f64,
+}
+
+fn fullscreen(
+    foreground: isize,
+    desktop: isize,
+    shell: isize,
+    rect: Option<[i32; 4]>,
+    bounds: [i32; 4],
+) -> Option<isize> {
+    (foreground != 0 && foreground != desktop && foreground != shell && rect == Some(bounds))
+        .then_some(foreground)
 }
 
 impl Display {
@@ -34,7 +47,22 @@ impl Display {
             let rect = |r: windows::Win32::Foundation::RECT| {
                 [r.left, r.top, r.right - r.left, r.bottom - r.top]
             };
+            use windows::Win32::UI::WindowsAndMessaging::{
+                GetDesktopWindow, GetForegroundWindow, GetShellWindow, GetWindowRect,
+            };
+            let foreground = GetForegroundWindow();
+            let mut window = windows::Win32::Foundation::RECT::default();
+            let bounds = GetWindowRect(foreground, &mut window)
+                .ok()
+                .map(|_| rect(window));
             let screen = Self {
+                fullscreen: fullscreen(
+                    foreground.0 as isize,
+                    GetDesktopWindow().0 as isize,
+                    GetShellWindow().0 as isize,
+                    bounds,
+                    rect(info.rcMonitor),
+                ),
                 bounds: rect(info.rcMonitor),
                 work: rect(info.rcWork),
                 scale: dpi as f64 / 96.,
@@ -51,7 +79,11 @@ impl Display {
 
     pub fn anchor(&self, point: [i32; 2], vertical: bool) -> Value {
         let [x, y, _, _] = self.bounds;
-        let [a, b, w, h] = self.work;
+        let [a, b, w, h] = if self.fullscreen.is_some() {
+            self.bounds
+        } else {
+            self.work
+        };
         let logical = |n: i32| (n as f64 / self.scale).round() as i32;
         json!({"point":[x+logical(point[0]),y+logical(point[1])],
             "area":[x+logical(a-x),y+logical(b-y),logical(w),logical(h)],
@@ -60,6 +92,13 @@ impl Display {
     }
 
     pub fn capture(&self) -> Result<DynamicImage> {
+        if self.fullscreen.is_some() {
+            match duplication::capture(self.bounds) {
+                Ok(Some(image)) => return Ok(image),
+                Ok(None) => return Err("Protected content cannot be captured.".into()),
+                Err(error) => eprintln!("Desktop duplication unavailable: {error}"),
+            }
+        }
         unsafe {
             let screen = GetDC(None);
             if screen.is_invalid() {
@@ -168,6 +207,21 @@ fn copy(source: HDC, [x, y, w, h]: [i32; 4]) -> Result<DynamicImage> {
 mod tests {
     use super::*;
     #[test]
+    fn fullscreen_matches_reference_monitor_bounds() {
+        let bounds = [-2560, 0, 2560, 1440];
+        assert_eq!(fullscreen(42, 1, 2, Some(bounds), bounds), Some(42));
+        for other in [
+            None,
+            Some([-2560, 0, 2560, 1400]),
+            Some([-2568, -8, 2576, 1456]),
+        ] {
+            assert_eq!(fullscreen(42, 1, 2, other, bounds), None)
+        }
+        for fg in [0, 1, 2] {
+            assert_eq!(fullscreen(fg, 1, 2, Some(bounds), bounds), None)
+        }
+    }
+    #[test]
     fn crop_dimensions_channels_and_origin() -> Result<()> {
         unsafe {
             let dc = GetDC(None);
@@ -191,6 +245,7 @@ mod tests {
             assert_eq!(out[(2, 1)].0, [68, 85, 102, 255]);
         }
         let display = Display {
+            fullscreen: None,
             bounds: [-1920, 0, 1920, 1080],
             work: [-1920, 0, 1920, 1050],
             scale: 1.5,
