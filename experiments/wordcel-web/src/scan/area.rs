@@ -152,24 +152,33 @@ fn draw(buffer: &mut [u32], width: usize, lit: &[u32], dim: &[u32], rect: Option
     }
 }
 
+fn selector(monitor: &MonitorHandle) -> WindowBuilder {
+    let builder = WindowBuilder::new();
+    #[cfg(windows)]
+    let builder = {
+        use tao::platform::windows::WindowBuilderExtWindows;
+        builder
+            .with_undecorated_shadow(false)
+            .with_skip_taskbar(true)
+    };
+    builder
+        .with_title("Wordcel · Grab text")
+        .with_visible(false)
+        .with_decorations(false)
+        .with_resizable(false)
+        .with_always_on_top(true)
+        .with_visible_on_all_workspaces(true)
+        .with_position(monitor.position())
+        .with_inner_size(monitor.size())
+}
+
 impl Overlay {
     fn new(
         target: &EventLoopWindowTarget<Message>,
         monitor: &MonitorHandle,
         snapshot: Snapshot,
     ) -> Result<Self> {
-        let window = Arc::new(
-            WindowBuilder::new()
-                .with_title("Wordcel · Grab text")
-                .with_visible(false)
-                .with_decorations(false)
-                .with_resizable(false)
-                .with_always_on_top(true)
-                .with_visible_on_all_workspaces(true)
-                .with_position(monitor.position())
-                .with_inner_size(monitor.size())
-                .build(target)?,
-        );
+        let window = Arc::new(selector(monitor).build(target)?);
         window.set_cursor_icon(CursorIcon::Crosshair);
         let context = Context::new(window.clone())?;
         let mut surface = Surface::new(&context, window.clone())?;
@@ -440,4 +449,30 @@ fn persisted_rect_must_fit_the_original_frame() {
         saved.crop = crop;
         assert!(!saved.valid());
     }
+}
+
+#[cfg(windows)]
+#[test]
+fn selector_matches_monitor_without_activation() -> Result<()> {
+    use tao::{event_loop::EventLoopBuilder, platform::windows::EventLoopBuilderExtWindows};
+    let target = EventLoopBuilder::new().with_any_thread(true).build();
+    for monitor in target.available_monitors() {
+        let window = selector(&monitor).build(&target)?;
+        assert!(!window.is_visible());
+        assert_eq!(
+            (
+                window.outer_position()?,
+                window.inner_position()?,
+                window.outer_size(),
+                window.inner_size()
+            ),
+            (
+                monitor.position(),
+                monitor.position(),
+                monitor.size(),
+                monitor.size()
+            )
+        );
+    }
+    Ok(())
 }
