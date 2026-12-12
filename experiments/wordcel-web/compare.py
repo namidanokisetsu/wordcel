@@ -185,9 +185,15 @@ def inspect_popup(page, proc, output):
                 const range = document.createRange();
                 range.selectNodeContents(current.article.querySelector('h2'));
                 getSelection().removeAllRanges(); getSelection().addRange(range);
-                lookupSelection()""")
+                current.article.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}))""")
+            assert page.js("!history.length && !pending")
+            page.js("""current.data.selectionLookup=true;
+                current.article.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}))""")
             until(lambda: page.js("history.length === 1"), proc)
-            page.js("back.click()")
+            page.js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',altKey:true}))")
+            assert page.js("history.length === 1")
+            page.js("""current.data.backShortcut=['left',false,false,true,false];
+                document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',altKey:true}))""")
             assert page.js("current.article.scrollTop > 0 && getSelection().toString()==='yazmak'")
         if word == "كِتَاب":
             assert page.js("current.layout !== 'Reading' && !current.article.querySelector('.top')")

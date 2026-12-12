@@ -58,6 +58,14 @@ class TrialEngineTests(unittest.TestCase):
                 self.worker.select(identity)
                 self.assertEqual(self.worker.appearance["font"], expected)
 
+    def test_selected_text_and_keyboard_back_follow_each_profile(self):
+        self.settings.setValue("profiles/tr/selection_lookup", True)
+        self.settings.setValue("profiles/tr/popup/back_shortcut", "Alt+Left")
+        for profile in ("tr", "ja"):
+            result = self.lookup(profile, "kitap" if profile == "tr" else "日本")
+            self.assertEqual(result["backShortcut"], ["left", False, False, True, False] if profile == "tr" else None)
+            self.assertEqual(result["selectionLookup"], profile == "tr")
+
     def test_named_profiles_apply_order_disabled_appearance_and_render_settings_read_only(self):
         ids = {meta["title"]: meta["resource_id"] for _, meta, _ in self.engine.library.packs}
         order = [ids["Turkish Wiktionary"], ids["TDK"]]

@@ -4,12 +4,17 @@ from functools import lru_cache
 from io import BytesIO
 import json
 import re
+import sys
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QKeySequence
 
 from wordcel.config.config import config
 from wordcel.config.profiles import dictionary_preferences, profile_ids, profile_language, profile_name
 from wordcel.dictionary.media import IMAGE_URI, resolve_image
 from wordcel.gui.lookup_render import render_result
 from wordcel.gui.popup_style import surface_colors
+from wordcel.gui.popup_shortcuts import popup_bindings
 from wordcel.gui.profile_appearance import load_appearance
 from wordcel.gui.profile_preferences import dictionary_display_titles, lookup_render_options
 from wordcel.gui.typography import bundled_family
@@ -42,6 +47,21 @@ def _appearance():
                 headword=config.color_highlight_word, reading=config.color_highlight_reading,
                 font=config.font_family, muted=colors["muted"], border=colors["border"],
                 bodySize=config.font_size_definitions, headingSize=config.font_size_header)
+
+
+def _browser_shortcut(binding):
+    sequence = QKeySequence(binding)
+    if sequence.isEmpty():
+        return None
+    chord = sequence[0]
+    modifiers = chord.keyboardModifiers()
+    ctrl = bool(modifiers & Qt.KeyboardModifier.ControlModifier)
+    meta = bool(modifiers & Qt.KeyboardModifier.MetaModifier)
+    if sys.platform == "darwin":
+        ctrl, meta = meta, ctrl
+    key = QKeySequence(chord.key().value).toString(QKeySequence.SequenceFormat.PortableText)
+    return [key.lower(), ctrl, meta, bool(modifiers & Qt.KeyboardModifier.AltModifier),
+            bool(modifiers & Qt.KeyboardModifier.ShiftModifier)]
 
 
 @lru_cache(maxsize=2)
@@ -109,6 +129,8 @@ class PopupLookup:
                 self.engine.cache.clear()
             load_appearance(self.settings, identity, default_font=bundled_family)
             self.appearance = _appearance()
+            self.back_shortcut = _browser_shortcut(popup_bindings(self.settings, identity)["back"])
+            self.selection_lookup = self.settings.value(f"profiles/{identity}/selection_lookup", False, bool)
             self.profile = identity
 
     def lookup(self, request):
@@ -155,7 +177,8 @@ class PopupLookup:
         payload = dict(version=1, type="result", id=request["id"], text=raw[start:end] if preview else result.text,
                        source=result.source, target=result.target, context=raw, span=[start, end],
                        entries=[dict(id=e.id, source=e.source, term=e.term, reading=e.reading) for e in result.entries],
-                       full=render(False), appearance=self.appearance)
+                       full=render(False), appearance=self.appearance, backShortcut=self.back_shortcut,
+                       selectionLookup=self.selection_lookup)
         if preview:
             payload.update(preview=render(True), anchor=anchor)
         markup = payload["full"]

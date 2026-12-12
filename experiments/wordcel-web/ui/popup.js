@@ -246,10 +246,15 @@ back.onclick = () => {
     controls();
 };
 function lookupSelection() {
-    const word = getSelection().toString().trim();
+    const selection = getSelection();
+    if (!current?.article.contains(selection.anchorNode) || !current.article.contains(selection.focusNode)) return;
+    const word = selection.toString().trim();
     if (word) lookup(word, false, 0, language.value, true);
 }
-pages.ondblclick = lookupSelection;
+pages.onmouseup = event => {
+    if (event.button === 0 && current?.data.selectionLookup && !event.target.closest("button,summary"))
+        lookupSelection();
+};
 pages.onkeydown = event => {
     if (event.key === "Enter" && event.target.tagName === "ARTICLE") lookupSelection();
 };
@@ -257,6 +262,12 @@ element("dismiss").onclick = () => send("close");
 document.onkeydown = event => {
     if (event.isComposing || element("editor").open) return;
     if (event.key === "Escape") send("close");
-    if (event.altKey && event.key === "ArrowLeft") { event.preventDefault(); back.click(); }
+    const binding = current?.data.backShortcut;
+    if (!history.length || !binding) return;
+    const names = {Enter:event.location === 3 ? "enter" : "return", " ":"space", Delete:"del",
+                   Insert:"ins", PageUp:"pgup", PageDown:"pgdown", Escape:"esc"};
+    const key = names[event.key] || event.key.replace(/^Arrow/, "").toLowerCase();
+    const chord = [key, event.ctrlKey, event.metaKey, event.altKey, event.shiftKey];
+    if (chord.every((part, i) => part === binding[i])) { event.preventDefault(); back.click(); }
 };
 send("ready");
