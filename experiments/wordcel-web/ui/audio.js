@@ -52,7 +52,7 @@ function localAudio(element, send, page, status) {
             const [term,reading] = pair;
             const button = document.createElement("button");
             button.className = "play-clip";
-            button.textContent = "▶";
+            button.append(element("audio-mark").content.cloneNode(true));
             button.title = "Play recording";
             const play = source => {
                 stop();

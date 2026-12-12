@@ -154,6 +154,9 @@ window.onload = () => {
         receive({version:1,type:"clip",request:latest.request,data:{uri:"data:audio/wav;base64,AQ=="}});
         check(played.endsWith("AQ=="), "play current clip");
         const translate = element("translate");
+        check(element("actions").getBoundingClientRect().top >= pages.getBoundingClientRect().bottom, "footer placement");
+        element("copy").click();
+        check(sent.at(-1).action === "copy" && sent.at(-1).text === "a test", "copy sentence");
         check(current.sentence.innerText === "a test" && current.sentence.offsetHeight, "pinned sentence");
         current.sentence.click();
         const firstJob = sent.at(-1);

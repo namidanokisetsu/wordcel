@@ -124,6 +124,9 @@ enum Action {
     #[cfg(any(windows, target_os = "macos"))]
     #[serde(skip)]
     Scanned(std::result::Result<scan::Selection, String>),
+    Copy {
+        text: String,
+    },
     Import,
     Replace {
         id: String,

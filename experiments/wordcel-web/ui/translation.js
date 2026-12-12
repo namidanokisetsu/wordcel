@@ -6,14 +6,16 @@ function localTranslation(element, send, page) {
     function cancel() {
         if (active) send("canceltranslation");
         active = null;
-        button.textContent = "Translate";
+        button.title = "Translate";
     }
     function display() {
         if (active && page() !== active) cancel();
-        button.hidden = !settings?.enabled || !page() || page().preview;
+        button.hidden = !settings || !!page()?.preview;
+        button.disabled = !page();
+        if (!active) button.title = settings?.enabled ? "Translate" : "Translation settings";
         if (page()?.sentence) {
-            page().sentence.disabled = button.hidden;
-            page().sentence.title = button.hidden ? "" : active ? "Stop translation" : "Translate sentence";
+            page().sentence.disabled = button.hidden || !settings?.enabled;
+            page().sentence.title = page().sentence.disabled ? "" : active ? "Stop translation" : "Translate sentence";
         }
         if (!active) {
             output.textContent = page()?.translation || "";
@@ -45,11 +47,12 @@ function localTranslation(element, send, page) {
         display();
     };
     button.onclick = () => {
+        if (!settings?.enabled) { element("translation-options").click(); return; }
         if (active) { cancel(); display(); return; }
         active = page();
         if (!active) return;
         const {source,target,context,text} = active.data;
-        button.textContent = "Stop";
+        button.title = "Stop translation";
         box.hidden = false;
         output.textContent = "…";
         send("translate", {id:++id, source,target,profile:active.profile,text:context || text});
@@ -73,7 +76,7 @@ function localTranslation(element, send, page) {
             if (data.done) {
                 if (!data.error) active.translation = data.value;
                 active = null;
-                button.textContent = "Translate";
+                button.title = "Translate";
             }
         }
     };

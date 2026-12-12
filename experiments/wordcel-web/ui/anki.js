@@ -139,7 +139,7 @@ function ankiCards(element, send, status, recordings) {
                 const button = document.createElement("button");
                 button.className = "save-note";
                 button.title = "Save to Anki";
-                button.textContent = "+";
+                button.append(element("anki-mark").content.cloneNode(true));
                 button.onmousedown = e => e.preventDefault();
                 button.onclick = e => {
                     e.stopPropagation();

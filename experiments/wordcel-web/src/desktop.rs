@@ -467,6 +467,14 @@ pub fn serve(
             }
         }
         let data = match action {
+            Action::Copy { text } => {
+                if !text.is_empty() {
+                    if let Err(e) = arboard::Clipboard::new().and_then(|mut c| c.set_text(text)) {
+                        eprintln!("Copy: {e}");
+                    }
+                }
+                continue;
+            }
             Action::Close | Action::CancelJob => {
                 closing |= matches!(action, Action::Close);
                 if let Some(cancel) = &job {

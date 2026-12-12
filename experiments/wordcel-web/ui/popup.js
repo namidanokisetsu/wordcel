@@ -9,7 +9,16 @@ let revision = 0, pinned = false, current = null, pending = null;
 let inFlight = null, composing = false;
 let timing = false, probe = false;
 const history = [];
-const tools = element("tools");
+const tools = element("tools"), actions = element("actions");
+const copy = element("copy");
+copy.onclick = () => {
+    const text = current?.data.context || query.value;
+    if (text) send("copy", {text});
+};
+for (const svg of [...actions.querySelectorAll("svg"), ...["anki-mark","audio-mark"].map(id => element(id).content.firstChild)]) {
+    svg.setAttribute("viewBox","0 0 24 24");
+    svg.setAttribute("aria-hidden","true");
+}
 element("more").onclick = () => tools.showModal();
 tools.addEventListener("click", event => {
     if (event.target === tools || event.target.closest("button")) tools.close();
@@ -113,7 +122,10 @@ function controls() {
     pin.disabled = !current;
     element("scan").disabled = pinned || Boolean(dictionaries.dataset.busy);
     pin.setAttribute("aria-pressed", String(pinned));
-    pin.textContent = pinned ? "Unpin" : "Pin";
+    pin.title = pinned ? "Unpin" : "Pin";
+    pin.setAttribute("aria-label",pin.title);
+    copy.disabled = !current;
+    copy.title = current ? "Copy sentence\n\n" + (current.data.context || current.data.text) : "Copy sentence";
     back.hidden = !history.length && !current?.kanjiPanel;
     element("open").hidden = !current?.fromHover;
     document.body.classList.toggle("from-hover", Boolean(current?.fromHover));
@@ -128,14 +140,14 @@ function controls() {
 
 new ResizeObserver(([entry]) => {
     document.body.style.setProperty("--compact-actions", entry.target.offsetWidth + "px");
-}).observe(element("search"));
+}).observe(actions);
 
 async function fit(placeAtSource = false) {
     const page = current;
     if (!page?.fromHover) { send("fit", {height:null}); return; }
     await document.fonts.ready;
     if (page !== current || !page.fromHover) return;
-    if (page.preview) document.body.style.setProperty("--compact-actions", element("search").offsetWidth + "px");
+    if (page.preview) document.body.style.setProperty("--compact-actions", actions.offsetWidth + "px");
     const chrome = document.body.offsetHeight - pages.clientHeight;
     const height = Math.ceil(page.article.firstElementChild.offsetHeight + chrome);
     // Use the same compact and pinned bounds as QuickLookupWindow.
@@ -225,8 +237,21 @@ function display(article, html) {
         body.prepend(sentence);
         current.sentence = sentence;
     }
-    recordings.attach(body, current);
     cards.attach(body, current.data.ankiToken, current);
+    recordings.attach(body, current);
+    for (const header of body.querySelectorAll("[data-group] > .headword")) {
+        const icons = document.createElement("span");
+        icons.className = "entry-actions";
+        for (const button of header.querySelectorAll(".save-note,.play-clip")) icons.append(button);
+        if (!icons.querySelector(".play-clip") && !element("audio-options").hidden) {
+            const button = document.createElement("button");
+            button.title = "Audio settings";
+            button.append(element("audio-mark").content.cloneNode(true));
+            button.onclick = () => element("audio-options").click();
+            icons.append(button);
+        }
+        if (icons.childElementCount) header.prepend(icons);
+    }
     article.replaceChildren(body);
 }
 
@@ -756,7 +781,7 @@ window.openPanel = id => {
     if (!document.querySelector("dialog[open]")) element(id).click();
 };
 window.translateCurrent = () => {
-    if (!document.querySelector("dialog[open]") && !element("translate").hidden) element("translate").click();
+    if (!document.querySelector("dialog[open]") && !element("translate").hidden && !element("translate").disabled) element("translate").click();
 };
 window.activateSearch = (text, translate = false) => {
     if (document.querySelector("dialog[open]")) return;
@@ -789,6 +814,7 @@ query.addEventListener("compositionstart", () => { composing = true; ++revision;
 query.addEventListener("compositionend", () => { composing = false; edited(); });
 query.oninput = event => { if (!event.isComposing) edited(); };
 language.onchange = () => {
+    if (tools.open) tools.close();
     if (profiles) return changeProfile("select");
     keyHint();
     ++revision; pending = null;

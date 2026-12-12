@@ -8,15 +8,25 @@
   --hover: color-mix(in srgb, var(--background, black) 85%, var(--foreground, white)) }
 * { box-sizing: border-box }
 body { margin: 0; height: 100vh; display: flex; flex-direction: column; padding: 4px 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border); border-radius: 8px;
   background: var(--background, black); color: var(--foreground, white);
   font: 15px Wordcel, Japanese, Arabic, sans-serif }
 article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Wordcel, Japanese, Arabic, sans-serif }
-form { display: flex; gap: .25em; align-items: center; border-bottom: 1px solid var(--border) }
-#search :is(button, select) { font-size: .86em; background: transparent; padding: .2em .3em }
-#search :is(button, select):hover { background: var(--hover) }
-#search select { max-width: 22% }
-#query { font-size: 1.07em; min-width: 1em; background: transparent; border: 0; padding: .15em .3em }
+#search { display:flex; border-bottom:1px solid var(--border) }
+#query { font:inherit; font-family:var(--font,Wordcel), Wordcel, Japanese, Arabic, sans-serif;
+  font-size:var(--body-size,15px); line-height:1.4; background:transparent; border:0; padding: .25em .33em }
+#actions, .entry-actions { display:flex; align-items:center; gap:2px }
+#actions { margin-top:3px }
+.spacer { flex:1 }
+.entry-actions { float:right; margin-inline-start:.35em }
+.headword { display:flow-root }
+:is(#actions,.entry-actions) button { width:25px; height:25px; padding:4px; background:transparent;
+  border-radius:4px; line-height:1; vertical-align:middle }
+:is(#actions,.entry-actions) button:enabled:hover, #actions button[aria-pressed=true] { background:var(--hover) }
+:is(#actions,.entry-actions) button:disabled { opacity:.5 }
+:is(#actions,.entry-actions) svg { width:100%; height:100%; stroke:currentColor; stroke-width:1.5;
+  stroke-linecap:round; stroke-linejoin:round; fill:none; display:block; pointer-events:none }
+#tools select { width:100%; padding:.4em }
 #query:focus-visible { outline: none }
 #tools { width: min(16em, 95vw); padding: .4em }
 #tools button:not([hidden]) { display: block; width: 100%; padding: .4em .6em; text-align: start }
@@ -27,14 +37,12 @@ button, select, summary { cursor: pointer }
 button:disabled { color: var(--muted); cursor: default }
 button:hover:enabled, button[aria-pressed=true], summary:hover { background: var(--hover) }
 :focus-visible { outline: 1px solid currentColor; outline-offset: -1px }
-main { flex: 1; min-height: 0; margin-top: 4px }
-article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-width: thin }
-.from-hover form { order: 2; justify-content: flex-end; border: 0 }
-.from-hover #more { display:none }
-.from-hover main { margin: 0 }
-.from-hover form input, .from-hover form select, .from-hover #visits, .from-hover #scan, .from-hover #keys, .from-hover #profile, .from-hover #dictionaries, .from-hover #layouts { display: none }
-.compact form { position: absolute; inset-block-start: 4px; inset-inline-end: 6px; z-index: 1 }
-.compact #dismiss, .compact #open { display: none }
+main { flex: 1; min-height: 0; margin-top: 3px }
+article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-width: thin; scrollbar-color: var(--border) transparent }
+.from-hover :is(#search,#more), body:not(.from-hover) #pin { display:none }
+.from-hover main { margin:0 }
+.compact #actions { position:absolute; inset-block-start:4px; inset-inline-end:6px; margin:0; z-index:1 }
+.compact :is(#dismiss,#open,#copy,.entry-actions) { display:none }
 .compact article :is(.example, .grammar-label) { display: none !important }
 .compact .headword { margin-inline-end: var(--compact-actions) }
 article:lang(ja) { font-family: var(--font, Japanese), Japanese, Wordcel, sans-serif }
@@ -101,15 +109,11 @@ dialog textarea { display: block; width: 100%; min-height: 4em; resize: vertical
 dialog::backdrop { background: rgb(0 0 0 / 55%) }
 .buttons { display: flex; flex-wrap: wrap; gap: .3em }
 
-.compact .save-note { display: none }
-.save-note { margin-inline-start: .5em }
 #anki-fields > div { display: flex; gap: .3em; margin-block: .3em }
 #anki-fields :is(input, select) { flex: 1; min-width: 0 }
 
 #translated { white-space: pre-wrap; max-height: 35%; overflow: auto; overflow-wrap: anywhere; border-top: 1px solid var(--border); padding-block: .4em }
 #translation-close { float: right }
 
-.compact .play-clip { display: none }
-.play-clip { margin-inline-start: .5em }
 #audio-list > div { display: flex; align-items: center; gap: .4em }
 #audio-list input { min-width: 0 }
