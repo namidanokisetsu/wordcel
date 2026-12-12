@@ -121,6 +121,7 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
             let class = match kind {
                 "related-words" | "synonyms" | "antonyms" | "references" => "related",
                 "sense" => "sense",
+                "explanation" => "explanation",
                 "details-entry-Grammar" => "grammar-section",
                 "details-entry-Etymology" => "etymology-section",
                 "details-entry-examples" => "examples-section example",
@@ -151,8 +152,15 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
                 if let Some(dir @ ("rtl" | "ltr")) = node["dir"].as_str() {
                     write!(out, " dir=\"{dir}\"").unwrap();
                 }
-                if kind == "example-sentence-a" || style["fontStyle"] == "italic" {
-                    out.push_str(r#" style="font-style:italic""#);
+                let italic = kind == "example-sentence-a" || style["fontStyle"] == "italic";
+                let bold = style["fontWeight"] == "bold"
+                    || style["fontWeight"] == "700"
+                    || style["fontWeight"] == 700;
+                match (bold, italic) {
+                    (true, true) => out.push_str(r#" style="font-weight:bold;font-style:italic""#),
+                    (true, false) => out.push_str(r#" style="font-weight:bold""#),
+                    (false, true) => out.push_str(r#" style="font-style:italic""#),
+                    _ => {}
                 }
                 out.push('>');
             }
@@ -419,6 +427,20 @@ fn stressed_reading_and_related_words() {
     content(&nodes, &mut html, "", &mut HashSet::new());
     assert!(html.contains("[inanimate · masculine]"));
     assert!(html.contains("Synonyms</small></p>ито́г"));
+}
+
+#[test]
+fn bilingual_gloss_keeps_dictionary_weight() {
+    let source = serde_json::json!({"tag":"div","data":{"content":"sense"},"content":[
+        {"tag":"span","data":{"content":"gloss"},"content":"to go","style":{"fontWeight":"bold"}},
+        {"tag":"div","data":{"content":"explanation"},"content":"Bir yere doğru yönelmek"}
+    ]});
+    let mut html = String::new();
+    content(&source, &mut html, "", &mut HashSet::new());
+    assert_eq!(
+        html,
+        r#"<div class="sense"><span style="font-weight:bold">to go</span><div class="explanation">Bir yere doğru yönelmek</div></div>"#
+    );
 }
 
 #[test]

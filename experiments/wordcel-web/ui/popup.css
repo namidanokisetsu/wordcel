@@ -150,6 +150,13 @@ body:not(.compact) .definitions > li[dir=rtl] { display:flex; gap:inherit }
 body:not(.compact) .definitions > li::before { content:counter(definition) "."; direction:ltr;
   text-align:right; color:var(--muted) }
 .meaning { min-width:0 }
+/* Keep bilingual explanations and examples flush with the dictionary heading. */
+body:not(.compact) .definitions:has(> li > .meaning > .sense > .explanation) {
+  display:block;
+  & > li { display:list-item }
+  & > li::before { content:none }
+  & > li > .meaning, & > li > .meaning > .sense { display:contents }
+}
 article::-webkit-scrollbar { width:var(--scrollbar); height:3px }
 article::-webkit-scrollbar-button { display:none }
 article::-webkit-scrollbar-track { background:transparent }
