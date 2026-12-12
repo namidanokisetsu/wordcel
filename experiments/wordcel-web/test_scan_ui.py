@@ -36,6 +36,13 @@ window.onload = () => {
         receive({version:1,type:"profile",language:"game",languages:["game","ja"],packs:[],
             profiles:{game:{language:"ja",name:"Game",target:"en"},ja:{language:"ja"}}});
         element("keys").click();
+        element("hold-key").click();
+        for (const key of ["Control","Shift"])
+            keyEditor.dispatchEvent(new KeyboardEvent("keydown",{key, code:key + "Left",bubbles:true}));
+        keyEditor.dispatchEvent(new KeyboardEvent("keyup",{key:"Shift",bubbles:true}));
+        element("add-hold").click();
+        keyEditor.dispatchEvent(new MouseEvent("mousedown",{button:1,bubbles:true}));
+        check(draftKeys.hold === "Control+Shift,Middle", "alternative binding");
         element("game-keys").click();
         element("scroll-keys").click();
         element("hold-key").click();

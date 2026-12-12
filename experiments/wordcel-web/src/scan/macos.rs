@@ -16,6 +16,9 @@ const STATE: CGEventSourceStateID = CGEventSourceStateID::CombinedSessionState;
 pub fn pressed(_win: u16, mac: u16) -> bool {
     CGEventSource::key_state(STATE, mac)
 }
+pub fn mouse_button(index: u32) -> bool {
+    CGEventSource::button_state(STATE, CGMouseButton(index))
+}
 pub fn left_button() -> bool {
     CGEventSource::button_state(STATE, CGMouseButton::Left)
 }

@@ -423,7 +423,9 @@ for (const op of ["save","new","duplicate"]) {
 const keyEditor = element("key-editor");
 const standardKeys = {hold:"Shift", pin:"Click", dismiss:"Escape"};
 let scanKeys = {}, draftKeys, recording;
-const keyLabel = code => code.replace(/^Key/, "").replace(/(Left|Right)$/, " $1");
+const keyLabel = code => code.split(",").map(group => group.split("+").map(key =>
+    key.replace(/^Key/, "").replace(/(Left|Right)$/, " $1")).join("+")).join(" / ");
+let modifiers = [], alternative = false;
 function keyHint() {
     const keys = scanKeys[language.value] || standardKeys;
     element("scan").title = `Hold ${keyLabel(keys.hold)} to scan · ${keyLabel(keys.pin)} to pin · ${keyLabel(keys.dismiss)} to return`;
@@ -431,6 +433,7 @@ function keyHint() {
 function showKeys(keys, active = null) {
     draftKeys = {...keys};
     recording = active;
+    modifiers = []; alternative = false;
     element("scroll-keys").checked = Boolean(keys.scroll);
     element("key-error").textContent = "";
     for (const name of Object.keys(standardKeys)) {
@@ -443,18 +446,43 @@ element("keys").onclick = () => {
     showKeys(scanKeys[language.value] || standardKeys);
     keyEditor.showModal();
 };
+element("add-hold").onclick = () => {
+    showKeys(draftKeys, "hold");
+    alternative = true;
+};
+function captureKey(code) {
+    const value = alternative ? [...new Set([...draftKeys.hold.split(","), code])].join(",") : code;
+    showKeys({...draftKeys, [recording]:value});
+}
+keyEditor.onmousedown = event => {
+    if (recording !== "hold" || ![1,3,4].includes(event.button)) return;
+    event.preventDefault();
+    captureKey(({1:"Middle", 3:"Mouse4", 4:"Mouse5"})[event.button]);
+};
+keyEditor.onkeyup = event => {
+    if (recording === "hold" && modifiers.length && modifiers.includes(event.key)) {
+        event.preventDefault();
+        captureKey(modifiers.join("+"));
+    }
+};
 keyEditor.onkeydown = event => {
     if (!recording) return;
     event.preventDefault();
     if (event.repeat) return;
+    if (recording === "hold" && ["Control","Shift","Alt","Meta"].includes(event.key)) {
+        if (!modifiers.includes(event.key)) modifiers.push(event.key);
+        element("hold-key").textContent = modifiers.join("+");
+        return;
+    }
     if (!/^(Key[A-Z]|F([1-9]|1[0-2])|Escape|Space|Tab|(Shift|Control|Alt)(Left|Right))$/.test(event.code)) {
         element("key-error").textContent = "Unsupported key.";
         return;
     }
-    showKeys({...draftKeys, [recording]:event.code});
+    captureKey([...modifiers, event.code].join("+"));
 };
 element("scroll-keys").onchange = event => draftKeys.scroll = event.target.checked;
 element("default-keys").onclick = () => showKeys(standardKeys);
+element("middle-key").onclick = () => showKeys({...draftKeys, hold:"Middle"});
 element("game-keys").onclick = () => showKeys({hold:"F8", pin:"F9", dismiss:"F10"});
 element("cancel-keys").onclick = () => keyEditor.close();
 element("save-keys").onclick = () => send("scankeys", {language:language.value, keys:draftKeys});

@@ -70,20 +70,86 @@ fn codes(name: &str) -> Option<(u16, u16)> {
 fn is_pressed(name: &str) -> bool {
     match name {
         "Shift" => pressed(160, 56) || pressed(161, 60),
+        "Control" => pressed(162, 59) || pressed(163, 62),
+        "Alt" => pressed(164, 58) || pressed(165, 61),
+        "Meta" => pressed(91, 55) || pressed(92, 54),
+        "Middle" => super::platform::mouse_button(2),
+        "Mouse4" => super::platform::mouse_button(3),
+        "Mouse5" => super::platform::mouse_button(4),
         "Click" => left_button(),
         _ => codes(name).is_some_and(|(win, mac)| pressed(win, mac)),
     }
 }
+
+fn held(binding: &str, mut down: impl FnMut(&str) -> bool) -> bool {
+    binding
+        .split(',')
+        .any(|group| group.split('+').all(&mut down))
+}
+
 impl Keys {
     pub fn valid(&self) -> bool {
-        let keys = [&self.hold, &self.pin, &self.dismiss];
-        keys.iter().enumerate().all(|(i, k)| {
-            (codes(k).is_some() || (i == 0 && *k == "Shift") || (i == 1 && *k == "Click"))
-                && !keys[..i].contains(k)
-                && !(self.hold == "Shift" && i > 0 && k.starts_with("Shift"))
+        if self.pin == self.dismiss
+            || codes(&self.dismiss).is_none()
+            || (self.pin != "Click" && codes(&self.pin).is_none())
+        {
+            return false;
+        }
+        self.hold.split(',').all(|group| {
+            let mut used = std::collections::HashSet::new();
+            group.split('+').all(|key| {
+                let valid = match key {
+                    "Shift" | "Alt" | "Control" | "Meta" => true,
+                    "Middle" | "Mouse4" | "Mouse5" => key == group,
+                    _ => codes(key).is_some(),
+                };
+                valid
+                    && used.insert(key)
+                    && [&self.pin, &self.dismiss].iter().all(|other| {
+                        *other != key
+                            && !(matches!(key, "Shift" | "Alt" | "Control")
+                                && other.starts_with(key))
+                    })
+            })
         })
     }
 }
+#[test]
+fn overlapping_scan_bindings() {
+    let mut keys = Keys {
+        hold: "Control+Shift,Middle".into(),
+        ..Default::default()
+    };
+    assert!(keys.valid());
+    let mut previous = false;
+    let mut starts = 0;
+    for active in [
+        &["Control"][..],
+        &["Control", "Shift"],
+        &["Middle", "Shift", "Control"],
+        &["Middle"],
+        &[],
+    ] {
+        let now = held(&keys.hold, |key| active.contains(&key));
+        starts += usize::from(now && !previous);
+        previous = now;
+    }
+    assert_eq!(starts, 1);
+    assert!(!previous);
+    for value in [
+        "Shift+Middle",
+        "Mouse4+Mouse5",
+        "Control+",
+        "Shift+Shift",
+        "Foo",
+        "Escape",
+        "",
+    ] {
+        keys.hold = value.into();
+        assert!(!keys.valid());
+    }
+}
+
 #[test]
 fn scan_bindings() {
     let mut keys = Keys::default();
@@ -223,7 +289,7 @@ impl Session {
                         }
                     }
                 }
-                if !is_pressed(&keys.hold) {
+                if !held(&keys.hold, is_pressed) {
                     if display.take().is_some() {
                         generation.store(0, SeqCst);
                         ticket = 0;

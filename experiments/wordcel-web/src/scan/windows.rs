@@ -262,6 +262,15 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
 pub fn pressed(win: u16, _mac: u16) -> bool {
     unsafe { GetAsyncKeyState(win.into()) < 0 }
 }
+pub fn mouse_button(index: u32) -> bool {
+    let code = match index {
+        2 => 4,
+        3 => 5,
+        4 => 6,
+        _ => return false,
+    };
+    unsafe { GetAsyncKeyState(code) < 0 }
+}
 pub fn left_button() -> bool {
     unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) < 0 }
 }
