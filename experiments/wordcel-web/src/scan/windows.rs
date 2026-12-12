@@ -62,6 +62,21 @@ impl Display {
             let mut cursor = POINT::default();
             GetCursorPos(&mut cursor)?;
             let monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
+            let screen = Self::monitor(monitor)?;
+            Ok((
+                screen,
+                [cursor.x - screen.bounds[0], cursor.y - screen.bounds[1]],
+            ))
+        }
+    }
+
+    pub fn from_handle(handle: &tao::monitor::MonitorHandle) -> Result<Self> {
+        use tao::platform::windows::MonitorHandleExtWindows;
+        Self::monitor(HMONITOR(handle.hmonitor() as *mut _))
+    }
+
+    fn monitor(monitor: HMONITOR) -> Result<Self> {
+        unsafe {
             let mut info = MONITORINFO {
                 cbSize: size_of::<MONITORINFO>() as u32,
                 ..Default::default()
@@ -93,13 +108,7 @@ impl Display {
                 work: rect(info.rcWork),
                 scale: dpi as f64 / 96.,
             };
-            Ok((
-                screen,
-                [
-                    cursor.x - info.rcMonitor.left,
-                    cursor.y - info.rcMonitor.top,
-                ],
-            ))
+            Ok(screen)
         }
     }
 

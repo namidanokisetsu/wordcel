@@ -58,6 +58,7 @@ pub fn build(proxy: EventLoopProxy<Message>) -> Result<Tray> {
     for (id, title) in [
         ("search", "Search"),
         ("scan", "Scan"),
+        ("grab", "Grab text"),
         ("visits", "History"),
         ("profile", "Profiles"),
         ("quit", "Quit"),

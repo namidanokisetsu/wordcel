@@ -12,7 +12,7 @@ fn parse(bindings: &Bindings) -> Result<Map, &'static str> {
     for (name, chord) in bindings {
         if !matches!(
             name.as_str(),
-            "search" | "translate" | "scan" | "next" | "previous"
+            "search" | "translate" | "grab" | "scan" | "next" | "previous"
         ) {
             return Err("Unknown shortcut.");
         }

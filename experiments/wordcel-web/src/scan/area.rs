@@ -1,0 +1,314 @@
+use super::platform::Display;
+use crate::Message;
+use image::{DynamicImage, GenericImageView};
+use softbuffer::{Context, Surface};
+use std::sync::Arc;
+use tao::{
+    event::{ElementState, MouseButton, WindowEvent},
+    event_loop::{EventLoopProxy, EventLoopWindowTarget},
+    keyboard::KeyCode,
+    monitor::MonitorHandle,
+    window::{CursorIcon, Window, WindowBuilder, WindowId},
+};
+use wordcel_web::{
+    ocr::Recognizer,
+    region::{passage, Drag},
+    Result,
+};
+
+pub enum Event {
+    Frozen(u64, std::result::Result<Vec<Snapshot>, String>),
+    Text(u64, std::result::Result<String, String>),
+}
+pub struct Snapshot {
+    screen: Display,
+    image: DynamicImage,
+    lit: Vec<u32>,
+    dim: Vec<u32>,
+}
+impl Snapshot {
+    fn new(screen: Display) -> Result<Self> {
+        let image = screen.capture()?;
+        let (lit, dim) = image
+            .pixels()
+            .map(|(_, _, p)| {
+                let [r, g, b, _] = p.0;
+                let pack = |v: u32| {
+                    ((r as u32 * v / 255) << 16)
+                        | ((g as u32 * v / 255) << 8)
+                        | (b as u32 * v / 255)
+                };
+                (pack(255), pack(155))
+            })
+            .unzip();
+        Ok(Self {
+            screen,
+            image,
+            lit,
+            dim,
+        })
+    }
+}
+
+struct Overlay {
+    surface: Surface<Arc<Window>, Arc<Window>>,
+    window: Arc<Window>,
+    snapshot: Snapshot,
+    point: [f64; 2],
+    start: Option<[f64; 2]>,
+}
+
+fn draw(buffer: &mut [u32], width: usize, lit: &[u32], dim: &[u32], rect: Option<[u32; 4]>) {
+    buffer.copy_from_slice(dim);
+    if let Some([x, y, w, h]) = rect {
+        for row in y..y + h {
+            let i = row as usize * width + x as usize;
+            let j = i + w as usize;
+            if row == y || row + 1 == y + h {
+                buffer[i..j].fill(0xffffff);
+            } else {
+                buffer[i..j].copy_from_slice(&lit[i..j]);
+                buffer[i] = 0xffffff;
+                buffer[j - 1] = 0xffffff;
+            }
+        }
+    }
+}
+
+impl Overlay {
+    fn new(
+        target: &EventLoopWindowTarget<Message>,
+        monitor: &MonitorHandle,
+        snapshot: Snapshot,
+    ) -> Result<Self> {
+        let window = Arc::new(
+            WindowBuilder::new()
+                .with_title("Wordcel · Grab text")
+                .with_visible(false)
+                .with_decorations(false)
+                .with_resizable(false)
+                .with_always_on_top(true)
+                .with_visible_on_all_workspaces(true)
+                .with_position(monitor.position())
+                .with_inner_size(monitor.size())
+                .build(target)?,
+        );
+        window.set_cursor_icon(CursorIcon::Crosshair);
+        let context = Context::new(window.clone())?;
+        let mut surface = Surface::new(&context, window.clone())?;
+        let (w, h) = snapshot.image.dimensions();
+        surface.resize(w.try_into()?, h.try_into()?)?;
+        let mut overlay = Self {
+            surface,
+            window,
+            snapshot,
+            point: [0.; 2],
+            start: None,
+        };
+        overlay.paint()?;
+        Ok(overlay)
+    }
+    fn crop(&self) -> Option<[u32; 4]> {
+        let w = self
+            .window
+            .inner_size()
+            .to_logical::<u32>(self.window.scale_factor());
+        let drag = Drag {
+            start: self.start?,
+            end: self.point,
+            size: [w.width, w.height],
+        };
+        drag.crop(self.snapshot.image.dimensions().into())
+    }
+    fn paint(&mut self) -> Result<()> {
+        let rect = self.crop();
+        let s = &self.snapshot;
+        let mut buffer = self.surface.buffer_mut()?;
+        draw(&mut buffer, s.image.width() as usize, &s.lit, &s.dim, rect);
+        buffer.present()?;
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub struct Area {
+    generation: u64,
+    monitors: Vec<MonitorHandle>,
+    overlays: Vec<Overlay>,
+    restore: bool,
+    language: String,
+    busy: bool,
+}
+impl Area {
+    pub fn start(
+        &mut self,
+        window: &Window,
+        language: String,
+        proxy: EventLoopProxy<Message>,
+    ) -> Result<()> {
+        if self.busy {
+            return Ok(());
+        }
+        #[cfg(target_os = "macos")]
+        if !objc2_core_graphics::CGPreflightScreenCaptureAccess()
+            && !objc2_core_graphics::CGRequestScreenCaptureAccess()
+        {
+            return Err("Allow Screen Recording for Wordcel in System Settings.".into());
+        }
+        self.monitors = window.available_monitors().collect();
+        if self.monitors.is_empty() {
+            return Err("No display available.".into());
+        }
+        self.restore = window.is_visible();
+        self.language = language;
+        self.generation += 1;
+        self.busy = true;
+        window.set_visible(false);
+        let id = self.generation;
+        let monitors = self.monitors.clone();
+        std::thread::spawn(move || {
+            let result = monitors
+                .iter()
+                .map(|m| Display::from_handle(m).and_then(Snapshot::new))
+                .collect::<Result<Vec<_>>>()
+                .map_err(|e| e.to_string());
+            let _ = proxy.send_event(Message::Area(Event::Frozen(id, result)));
+        });
+        Ok(())
+    }
+
+    pub fn cancel(&mut self, window: &Window) {
+        if !self.busy {
+            return;
+        }
+        self.generation += 1;
+        self.overlays.clear();
+        self.monitors.clear();
+        self.busy = false;
+        if self.restore {
+            window.set_visible(true);
+        }
+    }
+
+    pub fn handle(
+        &mut self,
+        target: &EventLoopWindowTarget<Message>,
+        window: &Window,
+        event: Event,
+    ) -> Result<()> {
+        match event {
+            Event::Frozen(id, result) if self.generation == id => {
+                let frames = result?;
+                if !window
+                    .available_monitors()
+                    .eq(self.monitors.iter().cloned())
+                {
+                    return Err("Displays changed.".into());
+                }
+                self.overlays = self
+                    .monitors
+                    .iter()
+                    .zip(frames)
+                    .map(|(m, s)| Overlay::new(target, m, s))
+                    .collect::<Result<_>>()?;
+                let (pointer, _) = Display::pointer()?;
+                for overlay in &self.overlays {
+                    overlay.window.set_visible(true);
+                    overlay.window.request_redraw();
+                }
+                if let Some(active) = self
+                    .overlays
+                    .iter()
+                    .find(|o| o.snapshot.screen.bounds == pointer.bounds)
+                {
+                    active.window.set_focus();
+                }
+            }
+            Event::Text(id, result) if self.generation == id => {
+                self.cancel(window);
+                let text = result?;
+                if text.is_empty() {
+                    return Err("No text found.".into());
+                }
+                arboard::Clipboard::new()?.set_text(text)?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    pub fn redraw(&mut self, id: WindowId) -> Result<()> {
+        if let Some(overlay) = self.overlays.iter_mut().find(|o| o.window.id() == id) {
+            overlay.paint()?;
+        }
+        Ok(())
+    }
+    pub fn input(
+        &mut self,
+        window: &Window,
+        id: WindowId,
+        event: WindowEvent,
+        proxy: EventLoopProxy<Message>,
+    ) {
+        let Some(overlay) = self.overlays.iter_mut().find(|o| o.window.id() == id) else {
+            return;
+        };
+        match event {
+            WindowEvent::ScaleFactorChanged { .. } => self.cancel(window),
+            WindowEvent::CloseRequested
+            | WindowEvent::MouseInput {
+                button: MouseButton::Right,
+                state: ElementState::Pressed,
+                ..
+            } => self.cancel(window),
+            WindowEvent::KeyboardInput { event, .. } if event.physical_key == KeyCode::Escape => {
+                self.cancel(window)
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                let p = position.to_logical::<f64>(overlay.window.scale_factor());
+                overlay.point = [p.x, p.y];
+                if overlay.start.is_some() {
+                    overlay.window.request_redraw();
+                }
+            }
+            WindowEvent::MouseInput {
+                button: MouseButton::Left,
+                state: ElementState::Pressed,
+                ..
+            } => {
+                overlay.start = Some(overlay.point);
+            }
+            WindowEvent::MouseInput {
+                button: MouseButton::Left,
+                state: ElementState::Released,
+                ..
+            } => {
+                let Some([x, y, w, h]) = overlay.crop() else {
+                    overlay.start = None;
+                    overlay.window.request_redraw();
+                    return;
+                };
+                let crop = overlay.snapshot.image.crop_imm(x, y, w, h);
+                self.overlays.clear();
+                let generation = self.generation;
+                let language = self.language.clone();
+                std::thread::spawn(move || {
+                    let text = Recognizer::new(&language)
+                        .and_then(|engine| engine.scan(crop))
+                        .map(|blocks| passage(&blocks))
+                        .map_err(|e| e.to_string());
+                    let _ = proxy.send_event(Message::Area(Event::Text(generation, text)));
+                });
+            }
+            _ => {}
+        }
+    }
+}
+#[test]
+fn overlay_shades_only_outside_drag() {
+    let mut buf = [0; 25];
+    draw(&mut buf, 5, &[22; 25], &[11; 25], Some([1, 1, 3, 3]));
+    assert_eq!(buf[10..15], [11, 0xffffff, 22, 0xffffff, 11]);
+    assert_eq!(buf[0..5], [11; 5]);
+    assert_eq!(buf[6..9], [0xffffff; 3]);
+}

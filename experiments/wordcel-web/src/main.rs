@@ -248,6 +248,8 @@ enum Message {
     #[cfg(any(windows, target_os = "macos"))]
     Bind(shortcuts::Bindings),
     #[cfg(any(windows, target_os = "macos"))]
+    Area(scan::area::Event),
+    #[cfg(any(windows, target_os = "macos"))]
     Tray(String),
     #[cfg(any(windows, target_os = "macos"))]
     Live(u64, scan::live::Event),
@@ -415,9 +417,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut live: Option<scan::live::Session> = None;
     #[cfg(any(windows, target_os = "macos"))]
     let mut shown = 0;
-    event_loop.run(move |event, _, control| {
+    #[cfg(any(windows, target_os = "macos"))]
+    let mut area = scan::area::Area::default();
+    #[cfg(any(windows, target_os = "macos"))]
+    let mut language = String::new();
+    event_loop.run(move |event, target, control| {
         *control = ControlFlow::Wait;
         match event {
+            #[cfg(any(windows, target_os = "macos"))]
+            Event::UserEvent(Message::Area(event)) => {
+                if let Err(e) = area.handle(target, &window, event) {
+                    area.cancel(&window);
+                    window.set_visible(true);
+                    let _ = view.evaluate_script(&format!(
+                        "statusText.textContent={}",
+                        serde_json::json!(e.to_string())
+                    ));
+                }
+            }
+            #[cfg(any(windows, target_os = "macos"))]
+            Event::WindowEvent {
+                window_id, event, ..
+            } if window_id != window.id() => {
+                area.input(&window, window_id, event, activation.clone())
+            }
+            #[cfg(any(windows, target_os = "macos"))]
+            Event::RedrawRequested(id) if id != window.id() => {
+                if area.redraw(id).is_err() {
+                    area.cancel(&window);
+                }
+            }
             #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(Message::Live(id, action)) => {
                 use scan::live::Event as Control;
@@ -542,6 +571,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             },
             #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(Message::Tray(action)) => {
+                if action != "grab" {
+                    area.cancel(&window);
+                }
                 selection.generation += 1;
                 match action.as_str() {
                     id if id.starts_with("select:") => {
@@ -566,6 +598,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             ));
                         } else {
                             window.set_visible(false);
+                        }
+                    }
+                    "grab" => {
+                        if live.take().is_some() {
+                            shown = 0;
+                            popup.end_scan(&window);
+                            let _ = view.evaluate_script("window.endScan()");
+                        }
+                        if let Err(e) = area.start(&window, language.clone(), activation.clone()) {
+                            window.set_visible(true);
+                            let _ = view.evaluate_script(&format!(
+                                "statusText.textContent={}",
+                                serde_json::json!(e.to_string())
+                            ));
                         }
                     }
                     "search" | "scan" => {
@@ -593,6 +639,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             Event::UserEvent(Message::Activate(request, translate)) => {
+                #[cfg(any(windows, target_os = "macos"))]
+                area.cancel(&window);
                 #[cfg(any(windows, target_os = "macos"))]
                 {
                     selection.generation += 1;
@@ -719,6 +767,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         return;
                     }
                     shown = 0;
+                }
+                #[cfg(any(windows, target_os = "macos"))]
+                if let Some(id) = data["language"]
+                    .as_str()
+                    .filter(|_| data["profiles"].is_object())
+                {
+                    language = data["profiles"][id]["language"]
+                        .as_str()
+                        .unwrap_or(id)
+                        .to_string();
                 }
                 #[cfg(any(windows, target_os = "macos"))]
                 let data = if !bridge && data.get("shortcuts").is_some() {

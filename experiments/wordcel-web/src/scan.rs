@@ -1,3 +1,4 @@
+pub mod area;
 pub mod live;
 #[cfg(target_os = "macos")]
 pub mod macos;

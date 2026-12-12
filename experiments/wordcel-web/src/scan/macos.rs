@@ -69,7 +69,7 @@ pub fn visible(window: &Window, show: bool) {
 #[derive(Clone, Copy, PartialEq)]
 pub struct Display {
     id: u32,
-    bounds: [i32; 4],
+    pub bounds: [i32; 4],
 }
 
 impl Display {
@@ -82,6 +82,20 @@ impl Display {
         {
             return Err("Display unavailable.".into());
         }
+        let screen = Self::monitor(id);
+        Ok((
+            screen,
+            [
+                location.x as i32 - screen.bounds[0],
+                location.y as i32 - screen.bounds[1],
+            ],
+        ))
+    }
+    pub fn from_handle(handle: &tao::monitor::MonitorHandle) -> Result<Self> {
+        use tao::platform::macos::MonitorHandleExtMacOS;
+        Ok(Self::monitor(handle.native_id()))
+    }
+    fn monitor(id: u32) -> Self {
         let r = CGDisplayBounds(id);
         let bounds = [
             r.origin.x as i32,
@@ -89,13 +103,7 @@ impl Display {
             r.size.width as i32,
             r.size.height as i32,
         ];
-        Ok((
-            Self { id, bounds },
-            [
-                (location.x - r.origin.x) as i32,
-                (location.y - r.origin.y) as i32,
-            ],
-        ))
+        Self { id, bounds }
     }
     pub fn pixel(self, point: [i32; 2], size: [u32; 2]) -> [i32; 2] {
         std::array::from_fn(|i| {
