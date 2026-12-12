@@ -202,3 +202,51 @@ fn interrupted_removal_restores_media_and_database() -> Result<()> {
     assert_eq!(fs::read(assets.join("one.png"))?, b"fixture");
     Ok(())
 }
+
+#[test]
+fn media_requires_a_declared_local_png_in_an_enabled_pack() -> Result<()> {
+    use wordcel_web::media::Images;
+    let root = tempfile::tempdir()?;
+    let dir = root.path().join("packs");
+    let source = root.path().join("test.zip");
+    archive(&source, "first")?;
+    let db = import(&source, &dir, None, || false)?;
+    let assets = db.with_extension("assets");
+    fs::create_dir(&assets)?;
+    let name = format!("{}.png", "0".repeat(64));
+    let image = assets.join(&name);
+    image::RgbaImage::new(48, 32).save(&image)?;
+    let uri = format!(
+        "wordcel-image:/{}/{name}",
+        db.file_stem().unwrap().to_string_lossy()
+    );
+    let mut library = Library::open(&dir, None)?;
+    let mut resolver = Images::default();
+    let mut resolve = |lib: &Library| {
+        resolver.resolve(
+            lib,
+            [
+                uri.clone(),
+                "file:///private.png".into(),
+                "https://invalid/img".into(),
+                "wordcel-image:/../outside.png".into(),
+            ]
+            .into(),
+        )
+    };
+    assert!(resolve(&library).is_empty());
+    let pack = &mut library.packs[0];
+    pack.metadata
+        .insert("image_files".into(), serde_json::json!([name]).to_string());
+    let images = resolve(&library);
+    assert_eq!(images.len(), 1);
+    assert!(images[&uri].starts_with("data:image/png;base64,"));
+    library.packs[0].enabled = false;
+    assert!(resolve(&library).is_empty());
+    library.packs[0].enabled = true;
+    fs::write(&image, b"broken")?;
+    assert!(resolve(&library).is_empty());
+    fs::remove_file(image)?;
+    assert!(resolve(&library).is_empty());
+    Ok(())
+}

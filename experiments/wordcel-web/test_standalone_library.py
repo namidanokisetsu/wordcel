@@ -10,8 +10,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from fixtures import PACKS, REFERENCE, create_library, term
-from rust_library import READER
+from fixtures import READER, PACKS, REFERENCE, create_library, term
 from wordcel.dictionary.library import import_yomitan
 
 

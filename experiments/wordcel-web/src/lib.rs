@@ -18,9 +18,8 @@ pub mod search;
 pub mod translation;
 pub mod turkish;
 
-use rusqlite::{Connection, OpenFlags, ToSql};
+use rusqlite::{Connection, ToSql};
 use serde::Serialize;
-use std::path::PathBuf;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -32,18 +31,6 @@ pub struct EntryRow {
     pub reading: String,
     pub rules: String,
     pub definitions: String,
-}
-
-pub fn open_packs(paths: Vec<PathBuf>) -> Result<Vec<Connection>> {
-    paths
-        .into_iter()
-        .map(|path| {
-            Ok(Connection::open_with_flags(
-                path,
-                OpenFlags::SQLITE_OPEN_READ_ONLY,
-            )?)
-        })
-        .collect()
 }
 
 const EXACT: &str = "SELECT id,term,reading,rules,definitions FROM terms

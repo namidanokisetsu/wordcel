@@ -5,8 +5,7 @@ import subprocess
 import sys
 import unittest
 
-from fixtures import REFERENCE
-from rust_library import READER
+from fixtures import READER, REFERENCE
 
 
 class DeconjugatorTests(unittest.TestCase):
@@ -33,11 +32,10 @@ json.dump({q: [asdict(f) for f in engine.deconjugate(q)] for q in sorted(cases)}
         output = subprocess.check_output([sys.executable, "-c", oracle], cwd=reference, encoding="utf-8",
                                          env=dict(os.environ, PYTHONPATH=str(reference / "src")))
         expected = json.loads(output)
-        requests = [json.dumps(dict(kind="deconjugate", text=text, packs=[], limit=0)) for text in expected]
-        result = subprocess.run([READER], input="\n".join(["[]", *requests]) + "\n",
+        requests = "".join(json.dumps(text) + "\n" for text in expected)
+        result = subprocess.run([READER, "--deconjugate"], input=requests,
                                 capture_output=True, check=True, encoding="utf-8")
-        ready, *results = result.stdout.splitlines()
-        self.assertIsNone(json.loads(ready))
+        results = result.stdout.splitlines()
         for (text, forms), line in zip(expected.items(), results, strict=True):
             with self.subTest(text=text):
                 order = lambda f: (f["text"], f["tags"], f["process"])

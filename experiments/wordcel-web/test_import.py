@@ -11,8 +11,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from PIL import Image
 
-from fixtures import create_library, term
-from rust_library import READER
+from fixtures import READER, create_library, term
 from test_standalone_library import REFERENCE_DIR
 
 
