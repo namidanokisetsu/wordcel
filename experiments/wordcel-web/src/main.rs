@@ -35,6 +35,10 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
             "application/javascript",
             include_bytes!("../ui/translation.js"),
         ),
+        "/appearance.js" => (
+            "application/javascript",
+            include_bytes!("../ui/appearance.js"),
+        ),
         "/audio.js" => ("application/javascript", include_bytes!("../ui/audio.js")),
         "/anki.js" => ("application/javascript", include_bytes!("../ui/anki.js")),
         "/history.js" => ("application/javascript", include_bytes!("../ui/history.js")),

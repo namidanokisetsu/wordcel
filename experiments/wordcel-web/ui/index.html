@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Wordcel</title><link rel="stylesheet" href="/popup.css"><script defer src="/layouts.js"></script><script defer src="/history.js"></script><script defer src="/anki.js"></script><script defer src="/translation.js"></script><script defer src="/audio.js"></script><script defer src="/popup.js"></script></head>
+<title>Wordcel</title><link rel="stylesheet" href="/popup.css"><script defer src="/layouts.js"></script><script defer src="/history.js"></script><script defer src="/anki.js"></script><script defer src="/translation.js"></script><script defer src="/audio.js"></script><script defer src="/appearance.js"></script><script defer src="/popup.js"></script></head>
 <body>
 <form id="search"><button id="back" type="button" aria-label="Back" title="Back" hidden>←</button>
 <input id="query" dir="auto" aria-label="Search" placeholder="Search" autocomplete="off" disabled>
@@ -83,6 +83,21 @@
 <button id="audio-options" hidden>Audio</button>
 <button id="translation-options" hidden>Translation</button>
 <button id="anki-options" hidden>Anki</button>
+<details id="appearance"><summary>Appearance</summary>
+<label>Theme <select id="theme"></select></label>
+<div id="custom-colors" hidden>
+<label>Background <input type="color"></label><label>Text <input type="color"></label>
+<label>Word <input type="color"></label><label>Reading <input type="color"></label></div>
+<label>Font <input id="font" list="fonts" placeholder="Default" maxlength="128"></label>
+<datalist id="fonts"><option>Noto Sans</option><option>Noto Sans JP</option><option>Noto Naskh Arabic</option></datalist>
+<div id="font-sizes">
+<label>Text scale <input id="scale" type="number" min="70" max="200" value="100">%</label>
+<label>Definitions <input id="bodySize" type="number" min="10" max="48" value="15"></label>
+<label>Word <input id="headingSize" type="number" min="10" max="72" value="20"></label>
+<label>Reading <input id="readingSize" type="number" min="10" max="48" value="16"></label>
+<label>Sentence <input id="sentenceSize" type="number" min="10" max="48" value="15"></label>
+<label data-japanese>Furigana <input id="ruby" type="number" min="30" max="100" value="50">%</label></div>
+</details>
 <details id="display-options"><summary>Readings and frequency</summary>
 <label data-japanese><input type="checkbox" id="headwordFurigana"> Headword furigana</label>
 <label data-japanese><input type="checkbox" id="definitionFurigana"> Definition furigana</label>

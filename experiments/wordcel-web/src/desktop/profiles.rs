@@ -3,6 +3,7 @@ use super::*;
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 #[serde(default, rename_all = "camelCase")]
 pub struct DisplayPrefs {
+    pub appearance: Appearance,
     pub headword_furigana: bool,
     pub definition_furigana: bool,
     pub preview_pitch: bool,
@@ -13,12 +14,41 @@ pub struct DisplayPrefs {
 impl Default for DisplayPrefs {
     fn default() -> Self {
         Self {
+            appearance: Default::default(),
             headword_furigana: false,
             definition_furigana: true,
             preview_pitch: true,
             pinned_pitch: true,
             preview_frequency: true,
             pinned_frequency: true,
+        }
+    }
+}
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Appearance {
+    theme: String,
+    custom: [String; 4],
+    font: String,
+    body_size: u16,
+    heading_size: u16,
+    reading_size: u16,
+    sentence_size: u16,
+    scale: u16,
+    ruby: u16,
+}
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            theme: "Dark".into(),
+            custom: ["#000000", "#ffffff", "#ffffff", "#b8b8b8"].map(str::to_owned),
+            font: String::new(),
+            body_size: 15,
+            heading_size: 20,
+            reading_size: 16,
+            sentence_size: 15,
+            scale: 100,
+            ruby: 50,
         }
     }
 }

@@ -2,14 +2,16 @@
 @font-face { font-family: Wordcel; src: url(/italic.ttf); font-weight: 100 900; font-style: italic }
 @font-face { font-family: Japanese; src: url(/japanese.ttf); font-weight: 100 900 }
 @font-face { font-family: Arabic; src: url(/arabic.ttf); font-weight: 400 700 }
-:root { color-scheme: dark; --muted: #b3b3b3; --border: #404040;
+:root { color-scheme: dark; --muted: color-mix(in srgb,var(--foreground,white) 70%,var(--background,black));
+  --border: color-mix(in srgb,var(--foreground,white) 25%,var(--background,black));
   --control: color-mix(in srgb, var(--background, black) 93%, var(--foreground, white));
   --hover: color-mix(in srgb, var(--background, black) 85%, var(--foreground, white)) }
 * { box-sizing: border-box }
 body { margin: 0; height: 100vh; display: flex; flex-direction: column; padding: 4px 6px;
   border: 1px solid var(--border);
   background: var(--background, black); color: var(--foreground, white);
-  font: var(--body-size, 15px) var(--font, Wordcel), Wordcel, Japanese, Arabic, sans-serif }
+  font: 15px Wordcel, Japanese, Arabic, sans-serif }
+article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Wordcel, Japanese, Arabic, sans-serif }
 form { display: flex; gap: .25em; align-items: center; border-bottom: 1px solid var(--border) }
 #search :is(button, select) { font-size: .86em; background: transparent; padding: .2em .3em }
 #search :is(button, select):hover { background: var(--hover) }
@@ -67,7 +69,12 @@ article .headword:has(h2[dir="rtl"]) { text-align:right }
 .source::marker { font-size: .65em }
 .source { margin: 4px 0 1px; line-height:1.2 }
 summary { width: fit-content }
-rt { font-size: 50% }
+rt { font-size: var(--ruby,50%) }
+.headword :is(.reading,.pitch-reading,.pitch) { font-size: var(--reading-size,16px) }
+.headword :is(.reading,.pitch-reading) { color:var(--reading,var(--muted)) }
+#translated { font-size:var(--sentence-size,15px) }
+#font-sizes, #custom-colors:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit,minmax(11em,1fr)); gap:0 .6em }
+#font-sizes input { width:5em }
 article.hideRuby .dictionary rt, article.hidePitch .pitch, article:not(.hidePitch) .pitch-reading,
 article.hideFrequency .frequency { display: none }
 #display-options td { text-align: center }

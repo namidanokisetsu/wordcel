@@ -72,10 +72,21 @@ window.onload = () => {
         element("reset-profile").click();
         element("reset-profile").click();
         check(sent.at(-1).operation === "reset-anki", "reset Anki page");
+        element("theme").value = "Tokyo Night";
+        element("font").value = "Noto Sans JP";
+        element("bodySize").value = "17";
+        element("scale").value = "150";
         element("profile-name").value = "Game";
         element("selection-lookup").click();
         element("duplicate-profile").click();
         check(sent.at(-1).selection && sent.at(-1).operation === "duplicate" && sent.at(-1).target === "en", "duplicate");
+        const style = sent.at(-1).display.appearance;
+        appearance.apply(style);
+        const css = document.documentElement.style;
+        check(css.getPropertyValue("--background") === "#0B0E18" && css.getPropertyValue("--font") === "Japanese", "profile theme");
+        check(css.getPropertyValue("--body-size") === "26px" && css.getPropertyValue("--heading-size") === "30px", "profile zoom");
+        appearance.apply({bodySize:15,scale:150});
+        check(css.getPropertyValue("--body-size") === "22px" && !css.getPropertyValue("--font"), "restore defaults");
         receive({version:1,type:"profile",language:"game",shortcuts:{},translation:{enabled:true},audio:{file:"android.db",names:["B","A"],enabled:["B"]},languages:["game","ja"],packs:[],
             profiles:{game:{language:"ja",name:"Game",target:"en"},ja:{language:"ja"}}});
         element("keys").click();

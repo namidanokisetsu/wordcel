@@ -16,6 +16,7 @@ tools.addEventListener("click", event => {
 }, true);
 const recordings = localAudio(element, send, () => current, statusText);
 const translations = localTranslation(element, send, () => current);
+const appearance = profileAppearance(element);
 const cards = ankiCards(element, send, statusText, recordings);
 const editor = layoutEditor(() => current, () => language.value, (language, name, layout) =>
     send("preset", {language, name, layout}));
@@ -276,7 +277,7 @@ function show(data) {
     display(article, data.full);
     pages.append(article);
     editor.render(current);
-    applyAppearance(data.appearance);
+    appearance.apply(data.display?.appearance);
     if (preview || nested || query.value.trim() !== data.text) query.value = data.text;
     language.value = profile;
     controls();
@@ -284,17 +285,6 @@ function show(data) {
     visits.display(current, preview ? "hover" : "manual", Boolean(restored));
     if (translate) window.translateCurrent();
     painted(data.id, start);
-}
-
-function applyAppearance(palette) {
-    if (!palette) return;
-    const root = document.documentElement.style;
-    for (const key of ["background", "foreground", "headword", "reading", "muted", "border"])
-        root.setProperty("--" + key, palette[key]);
-    root.setProperty("--body-size", palette.bodySize + "px");
-    root.setProperty("--heading-size", palette.headingSize + "px");
-    const bundled = {"Noto Sans":"Wordcel", "Noto Sans JP":"Japanese", "Noto Naskh Arabic":"Arabic"};
-    root.setProperty("--font", CSS.escape(bundled[palette.font] || palette.font || "Wordcel"));
 }
 
 const dictionaries = element("dictionaries"), packDialog = element("packs"), packList = element("pack-list");
@@ -382,11 +372,12 @@ const displayOptions = [...element("display-options").querySelectorAll("input")]
 function changeProfile(operation) {
     ++revision; pending = null;
     send("profile", {id:language.value, operation, name:profileName.value, source:sourceSelect.value, target:target.value, selection:element("selection-lookup").checked,
-        display:Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))});
+        display:{appearance:appearance.read(), ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
 }
 function populate(data) {
     profiles = data.profiles;
     activeProfile = data.language;
+    appearance.apply(profiles?.[activeProfile]?.display?.appearance);
     const startup = element("startup");
     startup.replaceChildren(new Option("Last used", ""));
     for (const id of data.languages) startup.add(new Option(profiles?.[id]?.name || id.toUpperCase(), id));
@@ -403,6 +394,7 @@ element("profile").onclick = () => {
     const id = language.value;
     const source = profiles[id]?.language || id;
     const partner = profiles[id]?.target || (source === "en" ? "ja" : "en");
+    appearance.load(profiles[id]?.display?.appearance);
     profileName.value = language.selectedOptions[0].text;
     for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? (field.id !== "headwordFurigana");
     const showJapanese = () => {
@@ -604,7 +596,7 @@ window.endScan = error => {
     if (current) {
         pages.append(current.article);
         current.article.scrollTop = beforeScan.scroll;
-        applyAppearance(current.data.appearance);
+        appearance.apply(current.data.display?.appearance);
     }
     query.value = beforeScan.text;
     const refresh = beforeScan.refresh;
@@ -829,7 +821,7 @@ back.onclick = () => {
     current.article.remove();
     current = history.pop();
     current.article.hidden = false;
-    applyAppearance(current.data.appearance);
+    appearance.apply(current.data.display?.appearance);
     editor.render(current);
     current.article.scrollTop = current.scroll;
     query.value = current.data.text;
