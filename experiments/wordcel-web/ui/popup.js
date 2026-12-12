@@ -21,6 +21,8 @@ function painted(id, start) {
     }
     requestAnimationFrame(() => Promise.all(ready).then(() => requestAnimationFrame(() => {
         const page = probe && id && current ? {text: current.article.innerText,
+            headings: [...current.article.querySelectorAll("h2")].map(h => [h.textContent, h.dir]),
+            senses: [...current.article.querySelectorAll("li")].map(li => getComputedStyle(li).direction),
             images: [...current.article.querySelectorAll("img")].map(i => [i.alt, i.naturalWidth, i.naturalHeight]), span: current.data.span,
             ids: current.data.entries.map(entry => entry.id), language: current.profile, query: query.value} : undefined;
         send("painted", {id, elapsed: performance.now() - start, layout, probe:page || undefined});
@@ -53,7 +55,7 @@ function content(html, images = {}) {
         if (tag === "section" && node.hasAttribute("data-dictionary")) result.dataset.dictionary = node.dataset.dictionary;
         if (tag === "section" && node.hasAttribute("data-group")) result.dataset.group = "";
         if (["headword", "dictionaries"].includes(node.dataset?.slot)) result.dataset.slot = node.dataset.slot;
-        if (["rtl", "ltr"].includes(node.dir)) result.dir = node.dir;
+        if (["rtl", "ltr", "auto"].includes(node.dir)) result.dir = node.dir;
         if (node.className && typeof node.className === "string") result.className = node.className;
         if (tag === "details") result.open = node.open;
         if (tag === "ol" && node.hasAttribute("start")) result.start = node.start;

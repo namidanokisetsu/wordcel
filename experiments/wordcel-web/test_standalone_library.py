@@ -59,8 +59,13 @@ class StandaloneLibraryTests(unittest.TestCase):
                                             ("ar", ["سَيَكتب", "وسيكتب", "فسيكتب", "سيد"]),
                                             ("fa", ["كتاب", "مي\u200cكنم", "می\u200cکنم"])]
                         for t in words for exact in (False, True)]
+            requests += [dict(kind="pointed", language=lang, text=text, offset=1, limit=25,
+                              vertical=False, morphology=False)
+                         for lang, text in [("fa", "مي‌كنم"), ("ru", "пошел"), ("ar", "وسيكتب")]]
             for request, expected, actual in compare(directory, requests):
                 with self.subTest(request=request):
+                    if request["kind"] == "pointed":
+                        self.assertTrue(expected[1]["entries"])
                     self.assertEqual(expected, actual)
 
     def test_arabic_form_paths(self):

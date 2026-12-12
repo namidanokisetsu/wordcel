@@ -16,6 +16,14 @@ fn letters(s: &str) -> impl Iterator<Item = char> + '_ {
 pub fn spelling(s: &str) -> String {
     letters(s).filter(|c| !vowel(*c)).collect()
 }
+pub(crate) fn headword<'a>(term: &'a str, reading: &'a str) -> &'a str {
+    if reading.chars().any(vowel) && spelling(term) == spelling(reading) {
+        reading
+    } else {
+        term
+    }
+}
+
 fn clusters(s: &str) -> Vec<(char, u32)> {
     let mut result = Vec::new();
     for c in letters(s) {

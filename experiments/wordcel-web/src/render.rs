@@ -106,8 +106,13 @@ pub fn render(result: &SearchResult, preview: bool, images: &mut HashSet<String>
     let mut html = String::new();
     let mut groups = IndexMap::<_, IndexMap<_, Vec<&Entry>>>::new();
     for e in &result.entries {
+        let heading = if e.language == "ar" {
+            (crate::arabic::headword(&e.term, &e.reading), "")
+        } else {
+            (e.term.as_str(), e.reading.as_str())
+        };
         groups
-            .entry((&e.term, &e.reading))
+            .entry(heading)
             .or_default()
             .entry(&e.source)
             .or_default()
@@ -146,7 +151,7 @@ pub fn render(result: &SearchResult, preview: bool, images: &mut HashSet<String>
                 write!(
                     html,
                     "<{tag} dir=\"{}\">",
-                    direction(definition.as_str().unwrap_or(""))
+                    definition.as_str().map(direction).unwrap_or("auto")
                 )
                 .unwrap();
                 content(definition, preview, &mut html, owner, images);
