@@ -34,6 +34,20 @@ def compare(directory, requests):
 
 
 class StandaloneLibraryTests(unittest.TestCase):
+    def test_anki_fields(self):
+        packs = [("A & B", "ja", "en", [term("猫", ["cat <pet>", "kitten & cat"], "ねこ")]),
+                 ("Other", "ja", "en", [term("猫", ["feline"], "ねこ")]),
+                 ("Arabic", "ar", "en", [term("كتب", ["write"], "كَتَبَ", "v")])]
+        with TemporaryDirectory() as temp:
+            directory = Path(temp)
+            with patch("fixtures.PACKS", packs):
+                create_library(directory)
+            requests = [dict(kind="anki", text=text, language=language, sentence="a & b\n<test>",
+                             encountered=form, selection="it's\nhere", translation='"<x>"')
+                        for text, language, form in [("猫", "ja", "猫たち"), ("كتب", "ar", "")]]
+            for request, expected, actual in compare(directory, requests):
+                self.assertEqual(expected, actual, request)
+
     def test_romaji_table_and_long_vowels(self):
         from romkan2 import ROMKAN_H
         words = ["Tōkyō", "ŌSAKA", "gakkō", "shin'you", "konnichiha", "んna", "新 kan sen", "run!", "１２"]

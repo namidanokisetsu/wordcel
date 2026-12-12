@@ -20,6 +20,14 @@ enum Request {
         points: Vec<[f64; 2]>,
         language: String,
     },
+    Anki {
+        text: String,
+        language: String,
+        sentence: String,
+        encountered: String,
+        selection: String,
+        translation: String,
+    },
     Turkish {
         text: String,
     },
@@ -184,6 +192,25 @@ pub fn serve(path: &Path) -> Result<()> {
             Request::Preferences { preferences } => {
                 engine.library = Library::open(path, Some(&preferences))?;
                 Value::Null
+            }
+            Request::Anki {
+                text,
+                language,
+                sentence,
+                encountered,
+                selection,
+                translation,
+            } => {
+                let entries = library.lookup(&text, &language, None, None, false)?;
+                wordcel_web::render::anki::values(
+                    &entries,
+                    0,
+                    &sentence,
+                    &encountered,
+                    &selection,
+                    &translation,
+                )
+                .unwrap_or_default()
             }
             Request::Lookup {
                 text,

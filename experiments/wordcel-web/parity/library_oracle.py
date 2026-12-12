@@ -25,6 +25,12 @@ with closing(SearchEngine(sys.argv[1])) as engine:
                 for path, meta, _ in db.packs])
         elif kind == "preferences":
             result = db.set_preferences(request["preferences"])
+        elif kind == "anki":
+            from wordcel.anki import note_values
+            entries = db.lookup(request.pop("text"), request.pop("language"))
+            result = note_values(entries, **request, furigana="")
+            for field in ("pitch", "sentence_furigana"):
+                result.pop(field)
         elif kind == "lookup":
             request["target_language"] = request.pop("target", None)
             result = [asdict(e) for e in db.lookup(**request)]

@@ -1,3 +1,4 @@
+pub mod anki;
 mod metadata;
 mod pitch;
 use crate::{lookup::Entry, search::SearchResult};
@@ -101,20 +102,7 @@ pub fn render(
     headword_furigana: bool,
 ) -> String {
     let mut html = String::new();
-    let mut groups = IndexMap::<_, IndexMap<_, Vec<&Entry>>>::new();
-    for e in &result.entries {
-        let heading = if e.language == "ar" {
-            (crate::arabic::headword(&e.term, &e.reading), "")
-        } else {
-            (e.term.as_str(), e.reading.as_str())
-        };
-        groups
-            .entry(heading)
-            .or_default()
-            .entry(&e.source)
-            .or_default()
-            .push(e);
-    }
+    let groups = groups(&result.entries);
     for ((word, reading), sources) in groups {
         write!(html, "<section class=\"word-group\" data-group><header class=\"headword\" data-slot=\"headword\"><h2 dir=\"{}\">", direction(word)).unwrap();
         let ruby =
@@ -204,4 +192,23 @@ pub fn render(
         }
     }
     html
+}
+
+type Groups<'a> = IndexMap<(&'a str, &'a str), IndexMap<&'a String, Vec<&'a Entry>>>;
+fn groups(entries: &[Entry]) -> Groups<'_> {
+    let mut groups = IndexMap::<_, IndexMap<_, Vec<&Entry>>>::new();
+    for e in entries {
+        let heading = if e.language == "ar" {
+            (crate::arabic::headword(&e.term, &e.reading), "")
+        } else {
+            (e.term.as_str(), e.reading.as_str())
+        };
+        groups
+            .entry(heading)
+            .or_default()
+            .entry(&e.source)
+            .or_default()
+            .push(e);
+    }
+    groups
 }

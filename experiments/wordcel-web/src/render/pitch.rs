@@ -4,7 +4,7 @@ use serde_json::Value;
 use std::fmt::Write;
 use unicode_normalization::UnicodeNormalization;
 
-fn morae(reading: &str) -> Vec<String> {
+pub(super) fn morae(reading: &str) -> Vec<String> {
     let mut parts: Vec<String> = vec![];
     for c in reading.nfc() {
         if let Some(last) = parts
