@@ -36,7 +36,8 @@ impl Client {
         })
     }
     fn action(&self, action: &str, params: Value) -> Value {
-        let mut body = json!({"action":action,"version":6,"params":params});
+        let mut body = json!({"action":action,"version":6});
+        body["params"] = params;
         if let Some(key) = &self.key {
             body["key"] = key.as_str().into();
         }

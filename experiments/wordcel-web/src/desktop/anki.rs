@@ -73,38 +73,30 @@ fn send(job: Job, timeout: Duration) -> Result<()> {
     let s = job.settings;
     let client = Client::new(&s.endpoint, s.key, timeout)?;
     let page = job.page;
-    let values = render::anki::values(
-        &page.entries,
-        job.group,
-        &page.sentence,
-        &page.form,
-        &job.selection,
-        &job.translation,
-    )
-    .ok_or("Entry unavailable.")?;
+    let note = render::anki::Note::new(&page.entries, job.group).ok_or("Entry unavailable.")?;
     let options = client.check(
         &s.deck,
         &s.model,
         &s.fields,
-        values["expression"].as_str().unwrap_or_default(),
+        &note.expression,
         s.allow,
         &s.duplicates,
     )?;
-    let mut fields = json!({});
-    for (target, source) in s.fields {
-        if source.is_empty() {
-            continue;
+    let values = note.values(
+        &page.sentence,
+        &page.form,
+        &job.selection,
+        &job.translation,
+        |name| s.fields.values().any(|v| v == name),
+    );
+    let mut fields = BTreeMap::new();
+    for (target, source) in &s.fields {
+        if !source.is_empty() {
+            fields.insert(target, values.get(source).ok_or("Unknown Anki field.")?);
         }
-        fields[target] = values.get(&source).ok_or("Unknown Anki field.")?.clone();
     }
-    let note = json!({"deckName":s.deck,"modelName":s.model,"fields":fields,"tags":s.tags,
- "options":options});
-    if client
-        .call("addNote", json!({"note":note}))?
-        .as_u64()
-        .unwrap_or_default()
-        == 0
-    {
+    let params = json!({"note":{"deckName":s.deck,"modelName":s.model,"fields":fields,"tags":s.tags,"options":options}});
+    if client.call("addNote", params)?.as_u64().unwrap_or_default() == 0 {
         return Err("Anki did not confirm the save.".into());
     }
     Ok(())

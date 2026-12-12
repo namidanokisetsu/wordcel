@@ -260,15 +260,11 @@ pub fn serve(path: &Path) -> Result<()> {
                 translation,
             } => {
                 let entries = library.lookup(&text, &language, None, None, false)?;
-                wordcel_web::render::anki::values(
-                    &entries,
-                    0,
-                    &sentence,
-                    &encountered,
-                    &selection,
-                    &translation,
-                )
-                .unwrap_or_default()
+                wordcel_web::render::anki::Note::new(&entries, 0)
+                    .map(|note| {
+                        note.values(&sentence, &encountered, &selection, &translation, |_| true)
+                    })
+                    .unwrap_or_default()
             }
             Request::Translation {
                 text,
