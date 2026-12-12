@@ -33,9 +33,9 @@ class PreviewSenseTests(unittest.TestCase):
         self.browser.deleteLater()
         self.app.processEvents()
 
-    def render(self, definitions, **options):
-        value = SearchResult("word", "en", "en", (
-            Entry("fixture", "word", "", "Fixture", "en", tuple(definitions)),))
+    def render(self, definitions, language="en", **options):
+        value = SearchResult("word", language, "en", (
+            Entry("fixture", "word", "", "Fixture", language, tuple(definitions)),))
         self.browser.setHtml(render_result(value, **options))
         self.app.processEvents()
         return self.browser.toPlainText()
@@ -101,7 +101,8 @@ class PreviewSenseTests(unittest.TestCase):
                     text = self.render([definition(content)], preview=True, preview_definitions=maximum)
                     for i in range(1, 4):
                         self.assertEqual(f"Meaning {i}" in text, maximum == 0 or i <= maximum)
-                    self.assertNotIn("1. Meaning", text)
+                    self.assertEqual("1. Meaning 1" in text, maximum != 1)
+                    self.assertNotIn("1. 1. Meaning", text)
 
     def test_related_list_without_a_wrapper_is_excluded(self):
         for kind in ("synonyms-list", "antonyms-list", "related-words"):
@@ -138,7 +139,7 @@ class PreviewSenseTests(unittest.TestCase):
                            named("div", "用例G", "Example sentence")]) for i in range(1, 4)])]
             original = copy.deepcopy(content)
             with self.subTest(name=name):
-                text = self.render([definition(content)], preview=True, preview_definitions=2)
+                text = self.render([definition(content)], language="ja", preview=True, preview_definitions=2)
                 self.assertIn("Meaning 1", text)
                 self.assertIn("Meaning 2", text)
                 for hidden in ("Meaning 3", "Example sentence", "Repeated heading", "1."):

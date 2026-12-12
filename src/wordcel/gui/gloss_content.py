@@ -268,6 +268,13 @@ class _GlossConverter(StructuredContentConverter):
                     index += 1
                 if tags:
                     parts.append(self._tags_to_html(tags))
+                elif (self.compact and self.language != "ja" and not self._sense_depth
+                      and self._is_sense_node(child)):
+                    end = index + 1
+                    while end < len(node) and self._is_sense_node(node[end]):
+                        end += 1
+                    parts.append(self._node_to_html({"tag": "ol", "content": node[index:end]}))
+                    index = end
                 else:
                     parts.append(self._node_to_html(child))
                     index += 1
@@ -456,6 +463,11 @@ class _GlossConverter(StructuredContentConverter):
             node["data"] = {}
             return super()._node_to_html(node)
         return super()._node_to_html(node)
+
+    @staticmethod
+    def _is_sense_node(node):
+        return (isinstance(node, dict) and isinstance(node.get("data"), dict)
+                and node["data"].get("content") == "sense")
 
     def glosses(self, definitions):
         if self.language != "ja":
