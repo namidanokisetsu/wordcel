@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import QApplication
 from fixtures import PACKS, REFERENCE, create_library, node, term
 from rust_library import RustLibrary
 from trial_engine import PopupLookup
+from wordcel.dictionary.library import Library
 from wordcel.dictionary.search import SearchEngine
 
 
@@ -41,7 +42,20 @@ class RustLookupTests(unittest.TestCase):
             term("sürat", [{"type": "structured-content", "content": node("span", "foot race; sprint")}]),
             term("yarış", ["foot race (sport)"]), term("koşu", ["to foot race (rare)"]),
             term("müsabaka", ["foot race, sprint"])]),
-            ("Other direction", "en", "ja", [term("run", ["wrong target"])])]
+            ("Verb forms", "en", "tr", [
+                term("saw", ["a cutting tool", ["see", ["past"]], ["see", ["preterite"]]]),
+                term("see", ["perceive", ["saw", ["cycle"]]]),
+                term("sawn", [["saw", []]]), term("unsawn", [["sawn", ["negative"]]]),
+                term("unwitnessed", [["unsawn", ["outer"]]]),
+                term("missingform", [["missingbase", []]])]),
+            ("Other direction", "en", "ja", [term("run", ["wrong target"]), term("ran", [["saw", []]])]),
+            ("Noun forms", "tr", "en", [
+                term("kitaplar", [["kitap", ["nominative plural"]]]),
+                term("bugün", [["bu gün", ["joined spelling"]], ["geçen gün", ["unrelated"]]]),
+                term("bu gün", ["today"]), term("geçen gün", ["the other day"]),
+                term("yönler", [["yön", ["plural"]]]), term("yön", ["direction"]),
+                term("çıkış", [["ara", ["first"]]]), term("ara", [["cag", ["second"]]]),
+                term("cikis", [["cag", ["direct folded"]]]), term("çağ", ["era"])])]
         with patch("fixtures.PACKS", packs):
             create_library(self.directory)
         for path in self.directory.glob("*.sqlite3"):
@@ -112,7 +126,7 @@ class RustLookupTests(unittest.TestCase):
         self.assertTrue({"日本", "كِتَاب"}.isdisjoint(keys))
 
     def test_reverse_english_gloss_in_turkish_search(self):
-        with patch.object(self.library, "_native_rows", wraps=self.library._native_rows) as reader:
+        with patch.object(self.library, "_native_query", wraps=self.library._native_query) as reader:
             sources = self.compare_search([
                 ("tr", "race"), ("ordered", "race"), ("disabled", "race"),
                 ("tr", 'FOOT_"race"'), ("tr", "contender"), ("tr", "run")])
@@ -120,6 +134,33 @@ class RustLookupTests(unittest.TestCase):
             ["Older", "TDK", "TDK"], ["TDK", "TDK", "Older"], [], ["Older"] * 4, [], ["English Wiktionary"]])
         queries = {kwargs["plain"] for _, kwargs in reader.call_args_list if kwargs["kind"] == "exact_gloss"}
         self.assertEqual(queries, {"race", "foot race", "contender"})
+
+    def test_imported_forms_through_search(self):
+        cases = [
+            ("tr", "ran"), ("tr", "saw"), ("tr", "sawn"), ("tr", "unsawn"),
+            ("tr", "unwitnessed"), ("tr", "missingform"), ("tr", "kitaplar"),
+            ("ordered", "kitaplar"), ("disabled", "kitaplar"), ("tr", "izler"),
+            ("tr", "bugün"), ("tr", "yonler"), ("tr", "çıkış")]
+        with patch.object(Library, "_exact_forms", side_effect=AssertionError("Python traversed exact forms")):
+            sources = self.compare_search(cases)
+        self.assertEqual(sources, [
+            ["English Wiktionary"], ["Verb forms"] * 2, ["Verb forms"] * 2,
+            ["Verb forms"] * 2, ["Verb forms"], [],
+            ["Older", "TDK", "Turkish Wiktionary"], ["Turkish Wiktionary", "TDK", "Older"],
+            ["Turkish Wiktionary"], ["Older"] * 3, ["Noun forms"], ["Noun forms"], ["Noun forms"]])
+
+    def test_form_traversal_limits_match_reference(self):
+        forms = [term("fanout", [[f"node{i:02}", []] for i in range(65)]),
+                 term("node00", [[f"leaf{i:02}", []] for i in range(64)]),
+                 term("analyses", [["analysis", [f"reading {i}"]] for i in range(10)])]
+        words = [term(key, [key]) for key in ("node63", "node64", "leaf62", "leaf63", "analysis")]
+        with patch("fixtures.PACKS", [("Bounds", "en", "tr", forms + words)]):
+            create_library(self.directory)
+        self.engine.refresh()
+        self.before = self.pack_bytes()
+        with patch.object(Library, "_exact_forms", side_effect=AssertionError("Python traversed exact forms")):
+            self.assertEqual(self.compare_search([("tr", "fanout"), ("tr", "analyses")]),
+                             [["Bounds", "Bounds"], ["Bounds"]])
 
     def test_reader_exit_replays_query_in_python_until_inventory_refresh(self):
         self.library.reader.kill()

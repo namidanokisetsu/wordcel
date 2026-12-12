@@ -33,6 +33,8 @@ RUN = {"type": "structured-content", "content": node("ol", [
 
 PACKS = [
     ("English Wiktionary", "en", "tr", [term("run", [RUN], rules="v")]),
+    ("English Forms", "en", "tr", [term("ran", [["run", ["past"]]])]),
+    ("Turkish Forms", "tr", "en", [term("kitaplar", [["kitap", ["plural"]]])]),
     ("TDK", "tr", "en", [term("kitap", [book("Ciltli veya ciltsiz sayfalar.", "Masada bir kitap var.")], rules="n"),
                         term("koşmak", ["race"]), term("yarışmak", ["race"]),
                         term("resim", [{"type": "structured-content", "content": [

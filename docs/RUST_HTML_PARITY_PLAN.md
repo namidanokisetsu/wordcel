@@ -35,7 +35,15 @@ python experiments/wordcel-web/run.py --profile ja --hover --vertical --query å‰
 
 The default launcher imports disposable sample dictionaries. `--installed` reads desktop profiles and dictionaries. Both modes save layouts in the trial's own settings. The hover command replays recognized text at a character offset. Windows uses WebView2 and macOS uses WKWebView.
 
-The Cargo build also produces `wordcel-lookup`. The trial's Python Search worker opens this reader for enabled English and Turkish packs and closes it on inventory refresh or exit. Rust reads single exact term or reading keys and searches Turkish definitions for exact English glosses. Python selects the packs, normalizes keys, resolves imported forms, attaches metadata and renders results. Japanese lookup, Turkish accent recovery and offline morphology, suggestions, broader gloss searches and dictionary writes still use the desktop Python environment. The trial requires that environment and both Rust binaries. Lookup uses local packs and any previously installed analysis resources.
+The trial requires the desktop Python environment and both Cargo binaries. Its Python Search worker starts `wordcel-lookup` for enabled English and Turkish packs and closes it on inventory refresh or exit. Lookup uses local packs and previously installed analysis resources.
+
+| Lookup or data path | Current implementation |
+| --- | --- |
+| English and Turkish headwords, readings and imported form chains | Rust reads the exact indexes and resolves redirects across selected packs. |
+| English glosses in Turkish definitions | Rust handles exact-gloss queries. Python handles broader gloss searches. |
+| Turkish accent recovery, suggestions and offline morphology | Python uses the folded indexes, typo candidates and installed analyzer. |
+| Japanese, Arabic and remaining languages | Python handles dictionary reads, spelling variants, prefix lookup, deconjugation and optional analysis as applicable. |
+| Shared Search and data | Python selects packs and direction, normalizes keys, merges results, attaches frequency, pitch and kanji data, and renders the entry. Imports, indexing and pack updates also use Python. |
 
 Look up a word, open **Layout**, then **Duplicate**. Choose a dictionary under **Style for** to change grammar labels, examples or CSS. **Template and styles** accepts layout elements around the `headword` and `dictionaries` slots. Use `:scope` to style the selected dictionary container. **Preview** uses the current entry. **Apply** saves the preset for the selected profile.
 

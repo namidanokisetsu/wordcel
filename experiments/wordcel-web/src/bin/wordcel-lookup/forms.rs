@@ -1,0 +1,100 @@
+use crate::{read_entries, EntryRow, Result, EXACT};
+use rusqlite::Connection;
+use serde::Serialize;
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+#[derive(Default, Serialize)]
+pub struct FormMatches {
+    groups: Vec<(String, Vec<EntryRow>)>,
+    depths: HashMap<String, usize>,
+    paths: HashMap<String, Vec<Vec<String>>>,
+}
+
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    // Python str.split also treats the four ASCII information separators as spaces.
+    text.split(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
+        .filter(|word| !word.is_empty())
+}
+
+fn compound_matches(surface: &str, target: &str) -> bool {
+    words(target).nth(1).is_none() || words(target).collect::<String>() == surface
+}
+
+impl FormMatches {
+    fn remember(&mut self, parent: &str, target: &str, depth: usize, raw: &str) -> Result<()> {
+        if self.depths.get(target).is_some_and(|&seen| seen < depth) {
+            return Ok(());
+        }
+        // Breadth-first traversal visits shortest paths first, including across packs.
+        self.depths.insert(target.to_owned(), depth);
+        let mut labels: Vec<String> = serde_json::from_str(raw)?;
+        if labels.is_empty() {
+            labels.push("inflected form".into());
+        }
+        let parents = self
+            .paths
+            .get(parent)
+            .cloned()
+            .unwrap_or_else(|| vec![vec![]]);
+        let paths = self.paths.entry(target.to_owned()).or_default();
+        for mut path in parents {
+            if paths.len() == 8 {
+                break;
+            }
+            path.extend_from_slice(&labels);
+            if !paths.contains(&path) {
+                paths.push(path);
+            }
+        }
+        Ok(())
+    }
+}
+
+pub fn lookup(
+    packs: &[Connection],
+    selected: &[usize],
+    key: String,
+    turkish: bool,
+    limit: i64,
+) -> Result<FormMatches> {
+    let mut keys = vec![key.clone()];
+    let mut selected_keys = HashSet::from([key.clone()]);
+    let mut frontier = BTreeSet::from([key.clone()]);
+    let mut result = FormMatches::default();
+    result.depths.insert(key, 0);
+    for depth in 1..=3 {
+        let mut following = BTreeSet::new();
+        for &pack in selected {
+            let db = packs.get(pack).ok_or("Unknown dictionary pack")?;
+            let mut stmt =
+                db.prepare_cached("SELECT target,labels FROM forms WHERE key=? LIMIT 64")?;
+            for candidate in &frontier {
+                let single = turkish && words(candidate).count() == 1;
+                let mut rows = stmt.query([candidate])?;
+                while let Some(row) = rows.next()? {
+                    let target: String = row.get(0)?;
+                    if single && !compound_matches(candidate, &target) {
+                        continue;
+                    }
+                    result.remember(candidate, &target, depth, row.get_ref(1)?.as_str()?)?;
+                    if keys.len() < 128 && selected_keys.insert(target.clone()) {
+                        keys.push(target.clone());
+                        following.insert(target);
+                    }
+                }
+            }
+        }
+        if following.is_empty() {
+            break;
+        }
+        frontier = following;
+    }
+    // Fetch in discovery order, keeping the direct spelling ahead of redirects.
+    for key in keys {
+        let rows = read_entries(packs, selected, EXACT, &[&key, &limit])?;
+        if !rows.is_empty() {
+            result.groups.push((key, rows));
+        }
+    }
+    Ok(result)
+}

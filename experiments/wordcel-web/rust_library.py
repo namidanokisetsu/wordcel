@@ -1,5 +1,6 @@
 """Use the native pack reader for compared Search paths in the web trial."""
 import json
+from dataclasses import replace
 import logging
 import os
 from pathlib import Path
@@ -51,26 +52,35 @@ class RustLibrary(Library):
         self._close_reader()
         super().close()
 
-    def _native_rows(self, packs, route, limit, **query):
+    def _native_query(self, packs, limit, **query):
         try:
-            rows = self._request(dict(query, limit=-1 if limit is None else limit,
+            return self._request(dict(query, limit=-1 if limit is None else limit,
                                       packs=[self.pack_indices[path] for path, _, _ in packs]))
-            return [self._entry(*self.native_packs[row["pack"]], row, route) for row in rows]
         except (OSError, ValueError) as error:
             self._fallback(error)
             return None
 
-    def _lookup_keys(self, packs, keys, limit, fold=False, inflections=None):
-        if (self.reader is not None and packs and not fold and len(keys) == 1
-                and next(iter(keys.values())) == "exact" and packs[0][0] in self.pack_indices):
-            rows = self._native_rows(packs, "exact", limit, kind="exact", key=next(iter(keys)))
-            if rows is not None:
-                return rows
-        return super()._lookup_keys(packs, keys, limit, fold, inflections)
+    def _exact_forms(self, packs, keys, language, limit, forms):
+        if self.reader is not None and packs and language in {"en", "tr"}:
+            term, = keys
+            matches = self._native_query(packs, limit, kind="forms", key=term, language=language)
+            if matches is not None:
+                # Folded Turkish redirects can add a shorter or equally short analysis.
+                forms.depths = matches["depths"]
+                forms.paths = {key: [tuple(path) for path in paths] for key, paths in matches["paths"].items()}
+                inflections = forms.inflections()
+                entries = []
+                for key, rows in matches["groups"]:
+                    route = "exact" if key == term else "form"
+                    for row in rows:
+                        entry = self._entry(*self.native_packs[row["pack"]], row, route)
+                        entries.append(replace(entry, inflection=inflections[key]) if route == "form" else entry)
+                return entries
+        return super()._exact_forms(packs, keys, language, limit, forms)
 
     def _reverse_rows(self, packs, query, plain, limit, exact_gloss):
         if self.reader is not None and exact_gloss and packs and packs[0][1]["language"] == "tr":
-            rows = self._native_rows(packs, "English gloss", limit, kind="exact_gloss", query=query, plain=plain)
+            rows = self._native_query(packs, limit, kind="exact_gloss", query=query, plain=plain)
             if rows is not None:
-                return rows
+                return [self._entry(*self.native_packs[row["pack"]], row, "English gloss") for row in rows]
         return super()._reverse_rows(packs, query, plain, limit, exact_gloss)
