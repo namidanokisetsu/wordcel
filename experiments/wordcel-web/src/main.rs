@@ -169,6 +169,8 @@ enum Action {
         #[serde(default)]
         automatic: bool,
         #[serde(default)]
+        all: bool,
+        #[serde(default)]
         display: desktop::DisplayPrefs,
         operation: String,
         name: String,
@@ -197,6 +199,7 @@ enum Action {
         enabled: Option<Vec<String>>,
     },
     Play {
+        profile: Option<String>,
         request: u64,
         term: String,
         reading: String,
@@ -245,6 +248,7 @@ enum Action {
         probe: Option<Value>,
     },
     Lookup {
+        preferred: Option<String>,
         id: u64,
         text: String,
         language: String,

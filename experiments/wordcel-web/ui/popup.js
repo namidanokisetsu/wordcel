@@ -69,7 +69,7 @@ function painted(id, start) {
             headings: [...current.article.querySelectorAll("h2")].map(h => [h.textContent, h.dir]),
             senses: [...current.article.querySelectorAll("li")].map(li => getComputedStyle(li).direction),
             images: [...current.article.querySelectorAll("img")].map(i => [i.alt, i.naturalWidth, i.naturalHeight]), span: current.data.span,
-            ids: current.data.entries.map(entry => entry.id), language: current.profile, query: query.value} : undefined;
+            ids: current.data.entries.map(entry => entry.id), language: current.profile, active:language.value, matches:current.data.matches, query: query.value} : undefined;
         send("painted", {id, elapsed: performance.now() - start, probe:page});
     })));
 }
@@ -124,7 +124,26 @@ function content(html, images = {}) {
     return output;
 }
 
+function matchTabs() {
+    const nav = element("matches");
+    const choices = current?.data.matches;
+    nav.hidden = !choices?.length || current.fromHover;
+    nav.replaceChildren();
+    if (nav.hidden) return;
+    for (const id of choices) {
+        const tab = document.createElement("button");
+        const profile = profiles[id];
+        const code = (profile.language || id).toUpperCase();
+        tab.textContent = profile.name ? code + " · " + profile.name : code;
+        tab.setAttribute("aria-current", String(id === current.profile));
+        tab.onclick = () => {
+            if (id !== current.profile) lookup(current.data.context, {preferred:id});
+        };
+        nav.append(tab);
+    }
+}
 function controls() {
+    matchTabs();
     recordings.display();
     translations.display();
     if (current?.sentence) current.sentence.hidden = !pinned || !current.fromHover;
@@ -263,7 +282,7 @@ function display(article, html) {
         const icons = document.createElement("span");
         icons.className = "entry-actions";
         for (const button of header.querySelectorAll(".save-note,.play-clip")) icons.append(button);
-        if (!icons.querySelector(".play-clip") && !element("audio-options").hidden) {
+        if (!current.data.otherAudio && !icons.querySelector(".play-clip") && !element("audio-options").hidden) {
             const button = document.createElement("button");
             button.title = "Audio settings";
             button.append(element("audio-mark").content.cloneNode(true));
@@ -275,11 +294,11 @@ function display(article, html) {
     article.replaceChildren(body);
 }
 
-function lookup(text, {preview = false, offset = 0, profile = language.value, nested = false, vertical = false, restored = null} = {}) {
+function lookup(text, {preview = false, offset = 0, profile = language.value, nested = false, vertical = false, restored = null, preferred = null} = {}) {
     if (preview && pinned) return;
     if (pending && pending.text === text && pending.preview === preview && pending.offset === offset
-        && pending.profile === profile && pending.nested === nested && pending.vertical === vertical && pending.restored === restored) return;
-    pending = {id: ++revision, text, preview, offset, profile, nested, vertical, restored, start: performance.now()};
+        && pending.profile === profile && pending.nested === nested && pending.vertical === vertical && pending.restored === restored && pending.preferred === preferred) return;
+    pending = {id: ++revision, text, preview, offset, profile, nested, vertical, restored, preferred, start: performance.now()};
     statusText.textContent = "";
     dispatch();
 }
@@ -291,7 +310,7 @@ function dispatch() {
     const visit = pending.restored;
     const restored = visit && Number.isInteger(visit.start) && Number.isInteger(visit.end)
         ? [visit.context, visit.start, visit.end] : undefined;
-    send("lookup", {id, text, language: profile, preview, offset, vertical, restored});
+    send("lookup", {id, text, language: profile, preview, offset, vertical, restored, preferred:pending.preferred});
 }
 
 function remember() {
@@ -328,7 +347,7 @@ function show(data) {
         data.context = restored.context;
         data.span = [restored.start, restored.end];
     }
-    current = {article, data, preview, profile, fromHover:preview || Boolean(nested && beforeScan)};
+    current = {article, data, preview, profile:data.owner || profile, fromHover:preview || Boolean(nested && beforeScan)};
     display(article, data.full);
     pages.append(article);
     editor.render(current);
@@ -460,7 +479,7 @@ function sectionPrefs() {
 }
 function changeProfile(operation) {
     ++revision; pending = null;
-    send("profile", {id:language.value, operation, name:profileName.value, source:sourceSelect.value, target:target.value, selection:element("selection-lookup").checked, automatic:element("automaticSelection").checked,
+    send("profile", {id:language.value, operation, name:profileName.value, source:sourceSelect.value, target:target.value, selection:element("selection-lookup").checked, automatic:element("automaticSelection").checked, all:element("search-all").checked,
         display:{...sectionPrefs(),appearance:appearance.read(), ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
 }
 function populate(data) {
@@ -491,6 +510,7 @@ element("profile").onclick = () => {
         for (const node of profileEditor.querySelectorAll("[data-japanese]"))
             node.hidden = ![sourceSelect.value, target.value].includes("ja");
     };
+    element("search-all").checked = Boolean(profiles[id]?.searchAll);
     element("automaticSelection").checked = Boolean(profiles[id]?.automaticSelection);
     element("selection-lookup").checked = Boolean(profiles[id]?.selection);
     target.replaceChildren();
@@ -919,7 +939,7 @@ back.onclick = () => {
     editor.render(current);
     current.article.scrollTop = current.scroll;
     query.value = current.data.text;
-    language.value = current.profile;
+    language.value = activeProfile || current.profile;
     statusText.textContent = "";
     controls();
     visits.display(current, "manual", true);

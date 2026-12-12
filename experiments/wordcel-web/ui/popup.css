@@ -21,6 +21,10 @@ article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Word
 .grip[data-edge=se] { width:10px; height:10px; clip-path:polygon(100% 0,100% 100%,0 100%);
   background:radial-gradient(var(--muted) 1px,transparent 1px) 0 0/3px 3px }
 #search { display:flex; border-bottom:1px solid var(--border) }
+#matches:not([hidden]) { display:flex; gap:.3em; padding-block:.2em; overflow-x:auto; flex:none }
+#matches button { font-size:.86em; white-space:nowrap; border-radius:4px; background:transparent }
+#matches button:hover { background:var(--hover) }
+#matches button[aria-current=true] { background:var(--border) }
 #query { font:inherit; font-family:var(--font,Wordcel), Wordcel, Japanese, Arabic, sans-serif;
   font-size:var(--body-size,15px); line-height:1.4; background:transparent; border:0; padding: .25em .33em }
 #actions, .entry-actions { display:flex; align-items:center; gap:2px }

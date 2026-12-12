@@ -45,7 +45,8 @@ function localAudio(element, send, page, status) {
     });
     function attach(body, item) {
         body.querySelectorAll(".play-clip").forEach(button => button.remove());
-        if (!settings?.enabled.length) return;
+        const sources = item.data.otherAudio || settings;
+        if (!sources?.enabled.length) return;
         body.querySelectorAll("[data-group] > .headword").forEach((header, i) => {
             const pair = item.data.recordings?.[i];
             if (!pair) return;
@@ -58,7 +59,7 @@ function localAudio(element, send, page, status) {
                 stop();
                 entry = item;
                 status.textContent = "";
-                send("play", {request,term,reading,source});
+                send("play", {request,term,reading,source,profile:item.profile});
             };
             button.onmousedown = e => e.preventDefault();
             button.onclick = e => { e.stopPropagation(); play(null); };
@@ -66,7 +67,7 @@ function localAudio(element, send, page, status) {
                 e.preventDefault();
                 const select = document.createElement("select");
                 select.add(new Option("Source",""));
-                for (const name of settings.enabled) select.add(new Option(name,name));
+                for (const name of sources.enabled) select.add(new Option(name,name));
                 select.onchange = () => { if (select.selectedIndex) play(select.value); select.remove(); };
                 select.onblur = () => select.remove();
                 button.after(select);

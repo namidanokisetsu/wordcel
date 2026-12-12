@@ -196,7 +196,7 @@ impl Desktop {
     pub(super) fn descriptions(&self) -> Value {
         let mut out = json!({});
         for id in &self.profiles {
-            out[id] = json!({"display":self.display_prefs(id),"language":self.language(id),"target":self.partner(id),"name":self.settings["profiles"][id]["name"],"automaticSelection":self.settings["profiles"][id]["automaticSelection"]==true,"selection":self.settings["profiles"][id]["selection"]==true});
+            out[id] = json!({"display":self.display_prefs(id),"language":self.language(id),"target":self.partner(id),"name":self.settings["profiles"][id]["name"],"searchAll":self.settings["profiles"][id]["searchAll"]==true,"automaticSelection":self.settings["profiles"][id]["automaticSelection"]==true,"selection":self.settings["profiles"][id]["selection"]==true});
         }
         out
     }
@@ -219,6 +219,7 @@ impl Desktop {
         source: &str,
         selection: bool,
         automatic: bool,
+        all: bool,
         display: DisplayPrefs,
     ) -> Result<()> {
         let index = self.profiles.get_index_of(id).ok_or("Unknown profile.")?;
@@ -299,7 +300,7 @@ impl Desktop {
                 } else {
                     self.settings["profiles"][id]["anki"].clone()
                 };
-                next["profiles"][&active] = json!({"anki":anki,"language":language,"name":name,"target":target,"selection":selection,"automaticSelection":automatic && op!="new","display":display});
+                next["profiles"][&active] = json!({"anki":anki,"language":language,"name":name,"target":target,"selection":selection,"searchAll":all,"automaticSelection":automatic && op!="new","display":display});
             }
             _ => return Err("Unknown profile action.".into()),
         }
@@ -310,7 +311,7 @@ impl Desktop {
         next["active"] = json!(active);
         let prefs = next["dictionaries"].get(&active);
         let changed = prefs != self.settings["dictionaries"].get(&self.active);
-        if changed
+        if (changed || next["profiles"][&active]["searchAll"] == true)
             && self
                 .search
                 .library

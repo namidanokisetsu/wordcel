@@ -3,6 +3,7 @@
 <title>Wordcel</title><link rel="stylesheet" href="/popup.css"><script defer src="/layouts.js"></script><script defer src="/history.js"></script><script defer src="/anki.js"></script><script defer src="/translation.js"></script><script defer src="/audio.js"></script><script defer src="/appearance.js"></script><script defer src="/settings.js"></script><script defer src="/popup.js"></script></head>
 <body>
 <form id="search"><input id="query" dir="auto" aria-label="Search" placeholder="Search" autocomplete="off" disabled></form>
+<nav id="matches" aria-label="Matching profiles" hidden></nav>
 <main id="pages" aria-label="Definitions"></main>
 <section id="translated" hidden><button id="translation-close" title="Close">×</button><span dir="auto"></span></section>
 <output id="import-status" hidden></output>
@@ -107,6 +108,7 @@
 <label class="switching">Name <input id="profile-name" autocomplete="off"></label>
 <label class="switching">New profile language <select id="profile-source"></select></label>
 <label class="lookup">Target <select id="profile-target"></select></label>
+<label class="lookup"><input id="search-all" type="checkbox"> Search all profiles</label>
 <label class="lookup"><input id="automaticSelection" type="checkbox"> Look up text selected in other apps</label>
 <label class="lookup"><input id="selection-lookup" type="checkbox"> Look up selection inside results</label>
 <div class="lookup"><h3>Screen recognition</h3>

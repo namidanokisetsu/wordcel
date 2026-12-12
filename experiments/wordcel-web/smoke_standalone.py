@@ -212,6 +212,22 @@ def smoke(app):
             assert all(value in page["text"] for value in visible), page
             print(f"{language} {text!a}: ordered IDs, source span and painted definition passed", flush=True)
         check_settings(command, root, packs, env)
+        profiles = root / "all"
+        profiles.mkdir()
+        config = {"profileOrder":["turkish","ja","second"], "active":"ja",
+                  "profiles":{"turkish":{"language":"tr"}, "second":{"language":"tr"}, "ja":{"searchAll":True}}}
+        path = profiles / "settings.json"
+        path.write_text(json.dumps(config))
+        for word, owner in [("kitaplar","turkish"),("nihon","ja")]:
+            report.unlink(missing_ok=True)
+            subprocess.run([*command,"--data-dir",profiles,"--library",packs,"--query",word,
+                            "--paint-report",report],cwd=root,env=env,check=True,timeout=45,stdin=subprocess.DEVNULL)
+            page = json.loads(report.read_bytes())
+            assert page["active"] == "ja" and page["language"] == owner and page["ids"], page
+            if word == "kitaplar":
+                assert page["matches"] == ["turkish","second"] and "book" in page["text"], page
+            assert json.loads(path.read_bytes())["active"] == "ja"
+        print("Cross-profile fallback and active profile retention passed",flush=True)
 
 
 if __name__ == "__main__":

@@ -234,7 +234,10 @@ impl Desktop {
         let active = preferred.to_owned();
         profiles.insert(active.clone());
         let mut search = Search::new(library);
-        if !search.library.active("tr", None).is_empty() {
+        if search.library.packs.iter().any(|p| {
+            p.value("language") == "tr"
+                && (p.enabled || settings["profiles"][&active]["searchAll"] == true)
+        }) {
             search.prepare_turkish()?;
         }
         Ok(Self {
@@ -270,7 +273,11 @@ impl Desktop {
                 .as_ref()
                 .or_else(|| self.settings["dictionaries"].get(&self.active)),
         )?;
-        if !library.active("tr", None).is_empty() {
+        if library
+            .packs
+            .iter()
+            .any(|p| p.value("language") == "tr" && (p.enabled || self.search_all()))
+        {
             self.search.prepare_turkish()?;
         }
         if let Some(value) = preferences {
@@ -327,6 +334,14 @@ impl Desktop {
         Ok(self.settings["layouts"][language].clone())
     }
 
+    fn search_all(&self) -> bool {
+        self.settings["profiles"][&self.active]["searchAll"] == true
+    }
+
+    fn accepts(&self, profile: &str) -> bool {
+        profile == self.active || (self.search_all() && self.profiles.contains(profile))
+    }
+
     fn lookup(
         &mut self,
         id: u64,
@@ -336,12 +351,11 @@ impl Desktop {
         offset: usize,
         vertical: bool,
         restored: Option<(String, usize, usize)>,
+        preferred: Option<&str>,
     ) -> Result<Value> {
-        if !self.profiles.contains(profile) {
-            return Err("Unknown profile.".into());
+        if profile != self.active {
+            return Err("Profile changed.".into());
         }
-        let partner = self.partner(profile);
-        let profile = self.language(profile);
         if text.chars().count() > 2000 {
             return Err("Enter at most 2,000 characters.".into());
         }
@@ -350,6 +364,58 @@ impl Desktop {
         } else {
             previous_span(restored.as_ref(), text)
         };
+        let mut owner = profile.to_owned();
+        let mut matches = Vec::new();
+        let mut found = self.find(text, profile, preview, offset, vertical, context)?;
+        if self.search_all() && !preview && restored.is_none() {
+            if !found.2.entries.is_empty() {
+                matches.push(owner.clone());
+            }
+            let prefs = &self.settings["dictionaries"];
+            for other in self.profiles.clone() {
+                if other == profile {
+                    continue;
+                }
+                self.search.library.configure(prefs.get(&other));
+                let candidate = self.find(text, &other, false, 0, false, None);
+                let Ok(candidate) = candidate else { continue };
+                if candidate.2.entries.is_empty() {
+                    continue;
+                }
+                if matches.is_empty() || preferred == Some(other.as_str()) {
+                    found = candidate;
+                    owner = other.clone();
+                }
+                matches.push(other);
+            }
+            self.search.library.configure(prefs.get(&owner));
+        }
+        let (start, end, result) = found;
+        let (text, start, end) = context.unwrap_or((text, start, end));
+        let page = self.present(id, text, preview, start, end, result, None, &owner);
+        if owner != profile {
+            self.search
+                .library
+                .configure(self.settings["dictionaries"].get(profile));
+        }
+        let mut page = page?;
+        if matches.len() > 1 || owner != profile {
+            page["matches"] = json!(matches);
+        }
+        Ok(page)
+    }
+
+    fn find(
+        &self,
+        text: &str,
+        id: &str,
+        preview: bool,
+        offset: usize,
+        vertical: bool,
+        context: Option<(&str, usize, usize)>,
+    ) -> Result<(usize, usize, wordcel_web::search::SearchResult)> {
+        let partner = self.partner(id);
+        let profile = self.language(id);
         let (start, end, result) = if preview {
             let mut hit = Hit::at(text, profile, offset, vertical).ok_or("Point at a word.")?;
             let result = hit.resolve(&self.search, 25, profile == "tr")?;
@@ -376,16 +442,17 @@ impl Desktop {
             };
             (start, start + length, result)
         };
-        let (text, start, end) = context.unwrap_or((text, start, end));
-        self.present(id, text, preview, start, end, result, None)
+        Ok((start, end, result))
     }
 
-    fn translation(&self) -> wordcel_web::translation::Settings {
-        serde_json::from_value(self.settings["translation"][&self.active].clone())
-            .unwrap_or_default()
+    fn translation_for(&self, profile: &str) -> wordcel_web::translation::Settings {
+        serde_json::from_value(self.settings["translation"][profile].clone()).unwrap_or_default()
     }
     fn anki_settings(&self) -> anki::Settings {
-        serde_json::from_value(self.settings["profiles"][&self.active]["anki"].clone())
+        self.anki_for(&self.active)
+    }
+    fn anki_for(&self, profile: &str) -> anki::Settings {
+        serde_json::from_value(self.settings["profiles"][profile]["anki"].clone())
             .unwrap_or_default()
     }
     fn present(
@@ -397,6 +464,7 @@ impl Desktop {
         end: usize,
         result: wordcel_web::search::SearchResult,
         snapshot: Option<Arc<image::DynamicImage>>,
+        owner: &str,
     ) -> Result<Value> {
         let shown = if preview {
             text.chars().skip(start).take(end - start).collect()
@@ -414,14 +482,18 @@ impl Desktop {
             )
         });
         let mut uris = Default::default();
-        let display = self.display_prefs(&self.active);
+        let display = self.display_prefs(owner);
         let (full, recordings) = render::render(&result, &mut uris, display.headword_furigana);
         let images = self.images.resolve(&self.search.library, uris);
         let mut data = json!({"version":1,"type":"result","id":id,"text":shown,"source":result.source,"target":result.target,
             "display":display,"token":token,"context":text,"span":[start,end],"entries":result.entries,"kanji":result.kanji,"full":full,"images":images,
-            "selectionLookup":self.settings["profiles"][&self.active]["selection"]==true});
+            "owner":owner,"selectionLookup":self.settings["profiles"][owner]["selection"]==true});
         data["recordings"] = json!(recordings);
-        let anki = self.anki_settings();
+        if owner != self.active {
+            data["otherAudio"] = self.recordings_for(owner);
+            data["otherTranslation"] = json!(self.translation_for(owner).enabled);
+        }
+        let anki = self.anki_for(owner);
         if anki.enabled && anki.valid() && !result.entries.is_empty() {
             data["ankiToken"] = json!(self.anki.remember(anki::Page {
                 entries: result.entries,
@@ -430,7 +502,8 @@ impl Desktop {
                 snapshot,
                 sentence: text.into(),
                 form: shown,
-                profile: self.active.clone()
+                profile: owner.to_owned(),
+                parent: self.active.clone()
             }));
         }
         Ok(data)
@@ -627,6 +700,7 @@ pub fn serve(
                         hit.end,
                         result,
                         selected.snapshot.clone(),
+                        &app.active.clone(),
                     )?;
                     data["profile"] = json!(app.active);
                     data["anchor"] = selected.anchor.into();
@@ -719,7 +793,7 @@ pub fn serve(
                         None
                     }
                 };
-                json!({"version":1,"type":"translationSettings","translation":app.translation(),"error":error})
+                json!({"version":1,"type":"translationSettings","translation":app.translation_for(&app.active),"error":error})
             }
             Action::Translate {
                 id,
@@ -728,10 +802,10 @@ pub fn serve(
                 target,
                 profile,
             } => {
-                let settings = app.translation();
-                let lang = app.language(&app.active);
-                let partner = app.partner(&app.active);
-                if profile != app.active
+                let settings = app.translation_for(&profile);
+                let lang = app.language(&profile);
+                let partner = app.partner(&profile);
+                if !app.accepts(&profile)
                     || !settings.enabled
                     || text.chars().count() > 2000
                     || !((source == lang && target == partner)
@@ -789,12 +863,17 @@ pub fn serve(
                 json!({"version":1,"type":"audio","audio":app.recordings(),"error":error})
             }
             Action::Play {
+                profile,
                 request,
                 term,
                 reading,
                 source,
             } => {
-                app.play(&mut audio, &proxy, request, term, reading, source);
+                let profile = profile.as_deref().unwrap_or(&app.active);
+                if !app.accepts(profile) {
+                    continue;
+                }
+                app.play(profile, &mut audio, &proxy, request, term, reading, source);
                 continue;
             }
             Action::AnkiSettings { mut settings } => {
@@ -844,12 +923,19 @@ pub fn serve(
                 translation,
                 request,
             } => {
+                let owner = app
+                    .anki
+                    .owner(token, &app.active)
+                    .filter(|p| app.accepts(p))
+                    .unwrap_or(&app.active)
+                    .to_owned();
                 match app.anki.enqueue(
                     &proxy,
-                    app.anki_settings(),
+                    app.anki_for(&owner),
                     audio.snapshot(clip),
                     &options.library,
-                    app.settings["dictionaries"].get(&app.active),
+                    app.settings["dictionaries"].get(&owner),
+                    &owner,
                     &app.active,
                     token,
                     open,
@@ -951,6 +1037,7 @@ pub fn serve(
                 source,
                 selection,
                 automatic,
+                all,
                 display,
                 operation,
                 name,
@@ -958,11 +1045,12 @@ pub fn serve(
             } => {
                 let error = app
                     .change_profile(
-                        &id, &operation, &name, &target, &source, selection, automatic, display,
+                        &id, &operation, &name, &target, &source, selection, automatic, all,
+                        display,
                     )
                     .err()
                     .map(|e| e.to_string());
-                json!({"version":1,"type":"profile","audio":app.recordings(),"translation":app.translation(),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"error":error,"language":app.active,"startup":app.settings["startup"],"profiles":app.descriptions(),
+                json!({"version":1,"type":"profile","audio":app.recordings(),"translation":app.translation_for(&app.active),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"error":error,"language":app.active,"startup":app.settings["startup"],"profiles":app.descriptions(),
                     "languages":app.profiles.iter().collect::<Vec<_>>(),"packs":app.dictionaries(),"layouts":app.settings["layouts"],"scanKeys":app.settings["scanKeys"]})
             }
             Action::Ready => {
@@ -991,12 +1079,13 @@ pub fn serve(
                     && !options.hover
                     && options.query.is_empty()
                     && options.report.is_none();
-                json!({"version":1,"type":"init","startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"translation":app.translation(),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
+                json!({"version":1,"type":"init","startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"translation":app.translation_for(&app.active),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"],"layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "cornerSize":app.settings["cornerSize"],"shortcutPreset":profiles::shortcut_preset(),"vertical":options.vertical,"ankiProbe":fixture.is_some(),"probe":options.report.is_some() && fixture.is_none(),
                 "timing":options.report.is_some() || timing})
             }
             Action::Lookup {
+                preferred,
                 id,
                 text,
                 language,
@@ -1005,7 +1094,16 @@ pub fn serve(
                 vertical,
                 restored,
             } => app
-                .lookup(id, &text, &language, preview, offset, vertical, restored)
+                .lookup(
+                    id,
+                    &text,
+                    &language,
+                    preview,
+                    offset,
+                    vertical,
+                    restored,
+                    preferred.as_deref(),
+                )
                 .unwrap_or_else(
                     |e| json!({"version":1,"type":"result","id":id,"error":e.to_string()}),
                 ),
@@ -1123,6 +1221,7 @@ mod tests {
             "ja",
             true,
             true,
+            true,
             Default::default(),
         )?;
         let copy = app.active.clone();
@@ -1152,6 +1251,7 @@ mod tests {
             "ja",
             false,
             false,
+            false,
             Default::default(),
         )?;
         assert_eq!(app.dictionaries(), expected);
@@ -1169,6 +1269,7 @@ mod tests {
             "ja",
             false,
             false,
+            false,
             Default::default(),
         )?;
         let mut app = Desktop::open(&options)?;
@@ -1182,6 +1283,7 @@ mod tests {
             "ja",
             false,
             false,
+            false,
             Default::default(),
         )?;
         app.change_profile(
@@ -1190,6 +1292,7 @@ mod tests {
             "",
             "",
             "ja",
+            false,
             false,
             false,
             Default::default(),
@@ -1201,6 +1304,7 @@ mod tests {
                 "",
                 "",
                 "ja",
+                false,
                 false,
                 false,
                 Default::default()

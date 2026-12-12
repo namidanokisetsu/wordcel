@@ -3,6 +3,7 @@ function localTranslation(element, send, page) {
     const panel = element("translation-panel"), button = element("translate");
     const box = element("translated"), output = box.querySelector("span");
     let settings, active, id = 0;
+    const enabled = () => page()?.data.otherTranslation ?? settings?.enabled;
     function cancel() {
         if (active) send("canceltranslation");
         active = null;
@@ -10,11 +11,11 @@ function localTranslation(element, send, page) {
     }
     function display() {
         if (active && page() !== active) cancel();
-        button.hidden = !settings || !!page()?.preview;
+        button.hidden = !settings || !!page()?.preview || page()?.data.otherTranslation === false;
         button.disabled = !page();
-        if (!active) button.title = settings?.enabled ? "Translate" : "Translation settings";
+        if (!active) button.title = enabled() ? "Translate" : "Translation settings";
         if (page()?.sentence) {
-            page().sentence.disabled = button.hidden || !settings?.enabled;
+            page().sentence.disabled = button.hidden || !enabled();
             page().sentence.title = page().sentence.disabled ? "" : active ? "Stop translation" : "Translate sentence";
         }
         if (!active) {
@@ -47,7 +48,8 @@ function localTranslation(element, send, page) {
         display();
     };
     button.onclick = () => {
-        if (!settings?.enabled) { element("translation-options").click(); return; }
+        if (page()?.data.otherTranslation === false) return;
+        if (!enabled()) { element("translation-options").click(); return; }
         if (active) { cancel(); display(); return; }
         active = page();
         if (!active) return;

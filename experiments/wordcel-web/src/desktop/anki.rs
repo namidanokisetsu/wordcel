@@ -83,6 +83,7 @@ pub struct Page {
     pub sentence: String,
     pub form: String,
     pub profile: String,
+    pub parent: String,
 }
 
 struct Job {
@@ -249,6 +250,12 @@ impl Queue {
         self.pages.drain(..self.pages.len() - keep);
         self.seq
     }
+    pub(super) fn owner(&self, token: u64, parent: &str) -> Option<&str> {
+        self.pages
+            .iter()
+            .find(|(id, page)| *id == token && page.parent == parent)
+            .map(|(_, page)| page.profile.as_str())
+    }
     pub(super) fn enqueue(
         &mut self,
         proxy: &EventLoopProxy<Message>,
@@ -257,6 +264,7 @@ impl Queue {
         library: &Path,
         preferences: Option<&Value>,
         profile: &str,
+        parent: &str,
         token: u64,
         open: Option<Vec<u64>>,
         group: usize,
@@ -267,7 +275,9 @@ impl Queue {
         let page = self
             .pages
             .iter()
-            .find(|(id, page)| *id == token && page.profile == profile && settings.enabled)
+            .find(|(id, page)| {
+                *id == token && page.profile == profile && page.parent == parent && settings.enabled
+            })
             .ok_or("Reopen the entry to save it.")?
             .1
             .clone();
@@ -381,7 +391,7 @@ mod tests {
             morphology: vec![],
             lookup_length: 1,
         };
-        Job{recording:None,library:PathBuf::new(),preferences:None,page:Arc::new(Page{images:Default::default(),snapshot:None,kanji:vec![],entries:vec![entry],sentence:"猫だ".into(),form:"猫".into(),profile:"ja".into()}),group:0,selection:"cat & dog".into(),translation:String::new(),
+        Job{recording:None,library:PathBuf::new(),preferences:None,page:Arc::new(Page{images:Default::default(),snapshot:None,kanji:vec![],entries:vec![entry],sentence:"猫だ".into(),form:"猫".into(),profile:"ja".into(),parent:"ja".into()}),group:0,selection:"cat & dog".into(),translation:String::new(),
  settings:serde_json::from_value(json!({"endpoint":url,"key":"fixture","deck":"Original","enabled":true,"model":"Basic","fields":{"Front":"expression","Back":"popup-selection-text"},"tags":["wordcel"]})).unwrap()}
     }
 

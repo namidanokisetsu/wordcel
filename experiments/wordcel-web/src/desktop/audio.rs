@@ -12,11 +12,14 @@ struct Settings {
 }
 
 impl Desktop {
-    fn audio(&self) -> Settings {
-        serde_json::from_value(self.settings["audio"][&self.active].clone()).unwrap_or_default()
+    fn audio(&self, profile: &str) -> Settings {
+        serde_json::from_value(self.settings["audio"][profile].clone()).unwrap_or_default()
     }
     pub(super) fn recordings(&self) -> Value {
-        let settings = self.audio();
+        self.recordings_for(&self.active)
+    }
+    pub(super) fn recordings_for(&self, profile: &str) -> Value {
+        let settings = self.audio(profile);
         json!({"file":settings.path.file_name().and_then(|v|v.to_str()),"names":settings.names,"enabled":settings.enabled})
     }
     pub(super) fn save_recordings(
@@ -24,7 +27,7 @@ impl Desktop {
         new: Option<(PathBuf, Vec<String>)>,
         enabled: Option<Vec<String>>,
     ) -> Result<()> {
-        let mut settings = self.audio();
+        let mut settings = self.audio(&self.active);
         if let Some((path, names)) = new {
             if names.is_empty() {
                 return Err("No recordings found.".into());
@@ -69,6 +72,7 @@ impl Desktop {
     }
     pub(super) fn play(
         &self,
+        profile: &str,
         worker: &mut Worker,
         proxy: &EventLoopProxy<Message>,
         request: u64,
@@ -76,7 +80,7 @@ impl Desktop {
         reading: String,
         source: Option<String>,
     ) {
-        let mut settings = self.audio();
+        let mut settings = self.audio(profile);
         if let Some(source) = source {
             settings.enabled.retain(|s| *s == source);
         }
