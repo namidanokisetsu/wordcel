@@ -27,14 +27,21 @@ def native_ocr_cases(root):
     fonts = HERE / "resources/fonts"
     supported = supported_languages()
     for language, text, visible in [("en", "run", "Move quickly"), ("tr", "kitap", "Ciltli veya ciltsiz sayfalar."), ("ja", "日本", "Japan")]:
-        if not supports_language(language, supported):
+        system = supports_language(language, supported)
+        paddle = language == "tr" and os.getenv("WORDCEL_PADDLE_MODELS")
+        if not (system or paddle):
             continue
         path = root / f"{language}.png"
         font = ImageFont.truetype(fonts / ("NotoSansJP.ttf" if language == "ja" else "NotoSans.ttf"), 58)
         image = Image.new("RGB", (380, 150), "white")
         ImageDraw.Draw(image).text((40, 20), text, fill="black", font=font)
         image.save(path)
-        yield language, text, [visible], path
+        if system:
+            yield language, text, [visible], path
+        if paddle:
+            other = path.with_stem("paddle")
+            other.write_bytes(path.read_bytes())
+            yield language, text, [visible], other
 
 
 def recording(root):
@@ -170,6 +177,9 @@ def smoke(app):
                 profile = "profile-1"
                 settings = {"history": {"enabled": True}, "startup": profile, "active": "ar", "custom": [profile], "serial": 1,
                             "profiles": {profile: {"language": language, "name": "Game", "display":{"headwordFurigana": True}, "target": "ja" if language == "en" else "en"}}}
+                if image:
+                    settings["profiles"][profile]["paddle"] = image.stem == "paddle"
+                    print(f"OCR image {image.name}", flush=True)
                 (root / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
             else:
                 args.extend(["--profile", language])

@@ -13,6 +13,16 @@ struct Paddle {
 static ENGINE: Mutex<Option<Paddle>> = Mutex::new(None);
 
 fn directory() -> Result<PathBuf> {
+    #[cfg(target_os = "macos")]
+    if let Some(contents) = std::env::current_exe()?
+        .parent()
+        .and_then(|path| path.parent())
+    {
+        let models = contents.join("Resources/paddle");
+        if models.is_dir() {
+            return Ok(models);
+        }
+    }
     #[cfg(windows)]
     if let Some(dir) = std::env::current_exe()?
         .parent()
@@ -35,11 +45,25 @@ const RUNTIME: &str = "onnxruntime.dll";
 #[cfg(target_os = "macos")]
 const RUNTIME: &str = "libonnxruntime.dylib";
 
+fn runtime(dir: &std::path::Path) -> PathBuf {
+    #[cfg(target_os = "macos")]
+    if dir.ends_with("Contents/Resources/paddle") {
+        return dir
+            .ancestors()
+            .nth(2)
+            .unwrap()
+            .join("Frameworks")
+            .join(RUNTIME);
+    }
+    dir.join(RUNTIME)
+}
+
 pub fn installed() -> bool {
     directory().is_ok_and(|dir| {
-        [RUNTIME, "alphabet.json", "det.onnx", "rec.onnx"]
-            .iter()
-            .all(|name| dir.join(name).is_file())
+        runtime(&dir).is_file()
+            && ["alphabet.json", "det.onnx", "rec.onnx"]
+                .iter()
+                .all(|name| dir.join(name).is_file())
     })
 }
 
@@ -66,7 +90,7 @@ pub fn prepare() -> Result<()> {
             return Err("Unexpected OCR runtime.".into());
         }
     }
-    ort::init_from(dir.join(RUNTIME))?.commit();
+    ort::init_from(runtime(&dir))?.commit();
     let load = |name: &str| -> Result<Session> {
         Ok(Session::builder()?
             .with_intra_threads(4)?

@@ -39,6 +39,22 @@ def exercise(package, anki):
         subprocess.run([sys.executable, "-X", "utf8", HERE / "anki_timing.py", "--standalone", binary], check=True)
 
 
+def bundle_paddle(contents, models, runtime):
+    from prepare_paddle import stage_models, verified
+    resources = contents / "Resources/paddle"
+    resources.mkdir()
+    stage_models(models / "export", models / "LICENSE", resources)
+    for name in ("LICENSE", "ThirdPartyNotices.txt"):
+        copy2(runtime / name, resources / ("ONNX-Runtime-" + name))
+    library = contents / "Frameworks/libonnxruntime.dylib"
+    library.parent.mkdir()
+    library.write_bytes(verified(runtime / "lib/libonnxruntime.1.23.2.dylib",
+                                 "6fee21a0dbcaa98fe082cb4f7ed07ec5def439df36198f47b61dc205e7d2a1fa"))
+    subprocess.run(["lipo", library, "-verify_arch", platform.machine()], check=True)
+    subprocess.run(["codesign", "--force", "--sign", "-", library], check=True)
+    check_linkage(library)
+
+
 def macos(output, stage, revision, anki):
     source = HERE / "target/release/wordcel-web"
     arch = subprocess.check_output(["lipo", "-archs", source], text=True).strip()
@@ -51,6 +67,8 @@ def macos(output, stage, revision, anki):
     binary.parent.mkdir(parents=True)
     copy2(source, binary)
     copytree(HERE / "resources/licenses", contents / "Resources/licenses")
+    if models := os.getenv("WORDCEL_PADDLE_MODELS"):
+        bundle_paddle(contents, Path(models), Path(os.environ["WORDCEL_PADDLE_RUNTIME"]))
     info = dict(CFBundleIdentifier="org.wordcel.rust-dev", CFBundleName=NAME, CFBundleDisplayName=NAME,
                 CFBundleExecutable="wordcel", CFBundlePackageType="APPL", CFBundleVersion=VERSION,
                 CFBundleShortVersionString=VERSION, NSHighResolutionCapable=True)
