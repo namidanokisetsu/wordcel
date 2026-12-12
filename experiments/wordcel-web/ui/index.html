@@ -64,6 +64,13 @@
 <label>Note type <input id="anki-model" list="anki-models"></label>
 <label>Tags <input id="anki-tags"></label>
 <label><input id="anki-allow" type="checkbox"> Allow duplicates</label>
+<div id="anki-prevent">
+<label>Check <select id="anki-scope">
+<option value="deck">Current deck</option><option value="deckroot">Deck tree</option>
+<option value="decks">Selected decks</option><option value="collection">Collection</option></select></label>
+<label id="anki-extra" hidden>Additional decks <textarea id="anki-other" rows="2" placeholder="One per line"></textarea></label>
+<label><input id="anki-all-models" type="checkbox"> All note types</label>
+</div>
 <details open><summary>Fields</summary><div id="anki-fields"></div><button id="anki-add">Add field</button></details>
 <p id="anki-error" role="status"></p>
 <div class="buttons"><button id="anki-close">Cancel</button><button id="anki-apply">Save</button></div></dialog>

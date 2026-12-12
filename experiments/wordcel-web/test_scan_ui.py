@@ -44,7 +44,15 @@ window.onload = () => {
         key.dispatchEvent(new Event("input"));
         reply({decks:["Stale"],models:["Basic"]});
         check(!element("anki-decks").options.length && !refresh.disabled, "ignore stale catalog");
+        const scope = element("anki-scope");
+        scope.value = "decks";
+        scope.dispatchEvent(new Event("change"));
+        check(!element("anki-extra").hidden, "additional decks");
+        element("anki-other").value = "A\\nB::Sub\\n A ";
+        element("anki-all-models").click();
         element("anki-apply").click();
+        const duplicates = sent.at(-1).settings.duplicates;
+        check(duplicates.all_models && duplicates.scope === "decks" && duplicates.decks.join() === "A,B::Sub", "duplicates");
         check(!("key" in sent.at(-1).settings), "preserve API key");
         element("anki-clear-key").click();
         element("anki-apply").click();

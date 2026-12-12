@@ -31,6 +31,12 @@ function ankiCards(element, send, status) {
     function fill(list, values) {
         list.replaceChildren(...values.map(name => new Option(name, name)));
     }
+    const scope = element("anki-scope"), allow = element("anki-allow"), other = element("anki-other");
+    const allModels = element("anki-all-models");
+    scope.onchange = allow.onchange = () => {
+        element("anki-prevent").hidden = allow.checked;
+        element("anki-extra").hidden = scope.value !== "decks";
+    };
     function connection() {
         return {endpoint:address.value.trim(), key:key.value || (removeKey ? "" : undefined)};
     }
@@ -63,6 +69,10 @@ function ankiCards(element, send, status) {
     }
     element("anki-options").onclick = () => {
         for (const key of ["enabled","allow"]) element("anki-" + key).checked = settings[key];
+        scope.value = settings.duplicates?.scope || "deck";
+        other.value = (settings.duplicates?.decks || []).join("\n");
+        allModels.checked = !!settings.duplicates?.all_models;
+        scope.onchange();
         element("anki-tags").value = settings.tags.join(" ") || (!settings.model ? "wordcel" : "");
         resetCatalog();
         address.value = settings.endpoint || "";
@@ -89,7 +99,9 @@ function ankiCards(element, send, status) {
             }
             fields[name] = line.children[1].value;
         }
-        send("ankisettings", {settings:{...connection(), fields, enabled:element("anki-enabled").checked, allow:element("anki-allow").checked,
+        send("ankisettings", {settings:{...connection(), fields, enabled:element("anki-enabled").checked, allow:allow.checked,
+            duplicates:{scope:scope.value, all_models:allModels.checked,
+                decks:[...new Set(other.value.split("\n").map(d => d.trim()).filter(Boolean))]},
             deck:element("anki-deck").value.trim(), model:element("anki-model").value.trim(),
             tags:element("anki-tags").value.split(/\s+/).filter(Boolean)}});
     };
