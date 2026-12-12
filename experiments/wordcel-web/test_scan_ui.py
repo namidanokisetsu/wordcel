@@ -152,8 +152,12 @@ window.onload = () => {
         receive({version:1,type:"ankiSaved",request:job.request,error:"duplicate"});
         check(!add.disabled && statusText.textContent === "duplicate", "Anki retry");
         add.click();
+        receive({version:1,type:"ankiSaved",request:sent.at(-1).request,ids:[123]});
+        check(!add.disabled && add.textContent === "✓" && !statusText.textContent, "Anki confirmation");
+        add.click();
+        check(sent.at(-1).open.join() === "123" && add.disabled, "open saved note");
         receive({version:1,type:"ankiSaved",request:sent.at(-1).request});
-        check(add.disabled && !statusText.textContent, "Anki confirmation");
+        check(!add.disabled && add.title === "Open in Anki", "Anki browse confirmation");
         check(example.offsetHeight && disclosure.isConnected && disclosure.open, "inline example");
         check(getSelection().toString() === "Prev", "selection");
         scrollScan(34);
