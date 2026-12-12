@@ -14,6 +14,18 @@ fn main() -> Result<()> {
         return Ok(());
     }
     #[cfg(any(windows, target_os = "macos"))]
+    if flag == "--paddle" {
+        use wordcel_web::ocr::paddle;
+        paddle::prepare()?;
+        for path in args {
+            println!(
+                "{}",
+                serde_json::to_string(&paddle::scan(image::open(path)?)?)?
+            );
+        }
+        return Ok(());
+    }
+    #[cfg(any(windows, target_os = "macos"))]
     if flag == "--ocr" {
         let language = args
             .next()

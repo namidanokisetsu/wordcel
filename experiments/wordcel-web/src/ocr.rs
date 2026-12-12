@@ -1,3 +1,5 @@
+#[cfg(any(windows, target_os = "macos"))]
+pub mod paddle;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
