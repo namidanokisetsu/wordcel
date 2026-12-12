@@ -68,7 +68,7 @@ def main():
         create_library(root / "dictionaries")
         settings = {"scanKeys": {"en": {"hold":"F8", "pin":"F9", "dismiss":"F10", "reserve":True}},
                     "shortcuts": {"en": {"search":"F7", "grab":"F6", "hover":"F5", "copyHover":"F4"}},
-                    "history": {"enabled":True, "pinned":True, "hover":False}}
+                    "history": {"enabled":True, "pinned":True, "hover":True, "delay":0.6}}
         (root / "settings.json").write_text(json.dumps(settings))
         proc = subprocess.Popen([exe.resolve(), "--data-dir", root, "--profile", "en", "--scan", "--exit-on-close"], cwd=root)
         windows = []
@@ -179,8 +179,11 @@ def main():
             assert wait(lambda: visible() and focused()), "Hover area did not preview"
             saved = json.loads((root / "settings.json").read_bytes())["hoverRegion"]
             assert saved["crop"] == [x - rect.left - 160, y - rect.top - 90, 320, 180], saved
+            visits = (("run",), ("ran",), ("run",))
+            assert wait(lambda: recorded(visits)), "Initial hover was not recorded"
             fixture.setText("ran")
             fixture.repaint()
+            assert wait(lambda: recorded((*visits, ("ran",)))), "Stationary hover did not refresh"
             sequence = user.GetClipboardSequenceNumber()
             key(0x73, True)
             key(0x73, False)
@@ -190,7 +193,7 @@ def main():
             assert wait(lambda: visible() and focused()), "Updated hover preview missing"
             user.SetCursorPos(x + 240, y)
             assert wait(lambda: not visible()), "Leaving hover area did not hide preview"
-            print("Hover area, copy after text change and pointer exit passed", flush=True)
+            print("Stationary hover refresh, delayed history, copy and pointer exit passed", flush=True)
         finally:
             user.SetCursorPos(cursor.x, cursor.y)
             if windows:
