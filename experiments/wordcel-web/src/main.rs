@@ -135,7 +135,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "\n",
                 include_str!("../../../src/wordcel/resources/licenses/noto-naskh-arabic.txt"),
                 "\n",
-                include_str!("../../../src/wordcel/resources/licenses/romkan2.txt")
+                include_str!("../../../src/wordcel/resources/licenses/romkan2.txt"),
+                "\n",
+                include_str!("../../../src/wordcel/resources/licenses/turkish-analysis.txt"),
+                "\n",
+                include_str!("../../../src/wordcel/resources/licenses/zeyrek.txt")
             )
         );
         return Ok(());

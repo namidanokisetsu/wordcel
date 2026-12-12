@@ -15,6 +15,7 @@ from wordcel.language.romaji import kana_candidates
 assert Path(library.__file__).resolve().is_relative_to(Path(os.environ["PYTHONPATH"]).resolve())
 with closing(SearchEngine(sys.argv[1])) as engine:
     db = engine.library
+    turkish = None
     for line in sys.stdin:
         request = json.loads(line)
         kind = request.pop("kind")
@@ -27,6 +28,17 @@ with closing(SearchEngine(sys.argv[1])) as engine:
         elif kind == "lookup":
             request["target_language"] = request.pop("target", None)
             result = [asdict(e) for e in db.lookup(**request)]
+        elif kind == "turkish":
+            if turkish is None:
+                from collections import Counter
+                from unittest.mock import patch
+                from wordcel.language._zeyrek import TurkishAnalyzer
+                from wordcel.language.turkish_ranking import read_counts
+                counts = read_counts(Path(os.environ["WORDCEL_TURKISH_COUNTS"]))
+                assert counts
+                with patch.object(TurkishAnalyzer, "_load_family_counts", return_value=Counter(counts)):
+                    turkish = TurkishAnalyzer()
+            result = [asdict(r) for r in turkish.analyse(request["text"])]
         elif kind == "spans":
             result = get_profile(request["language"]).word_spans(request["text"])
         elif kind == "romaji":

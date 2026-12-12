@@ -7,6 +7,7 @@ pub mod lookup;
 pub mod render;
 pub mod romaji;
 pub mod search;
+pub mod turkish;
 
 use rusqlite::{Connection, OpenFlags, ToSql};
 use serde::Serialize;

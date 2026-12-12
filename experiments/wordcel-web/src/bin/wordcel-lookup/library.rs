@@ -7,6 +7,9 @@ use wordcel_web::{inventory::Library, Result};
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Request {
+    Turkish {
+        text: String,
+    },
     Search {
         text: String,
         foreign: String,
@@ -55,10 +58,22 @@ enum Request {
 
 pub fn serve(path: &Path) -> Result<()> {
     let mut engine = wordcel_web::search::Search::new(Library::open(path, None)?);
+    let mut turkish = None;
     let mut output = io::BufWriter::new(io::stdout().lock());
     for line in io::stdin().lock().lines() {
         let library = &engine.library;
         let response = match serde_json::from_str(&line?)? {
+            Request::Turkish { text } => {
+                if turkish.is_none() {
+                    turkish = wordcel_web::turkish::Graph::bundled()?
+                }
+                serde_json::to_value(
+                    turkish
+                        .as_ref()
+                        .ok_or("Turkish graph not bundled")?
+                        .analyse(&text),
+                )?
+            }
             Request::Search {
                 text,
                 foreign,
