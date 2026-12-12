@@ -38,7 +38,7 @@ impl Client {
         Ok(Self {
             agent,
             url: endpoint(url)?,
-            key,
+            key: key.filter(|value| !value.is_empty()),
         })
     }
     fn action(&self, action: &str, params: Value) -> Value {
@@ -72,15 +72,22 @@ impl Client {
         }
         let mut data: Value = response.body_mut().read_json().map_err(|_| invalid)?;
         if let Some(error) = data["error"].as_str() {
-            if self.key.as_ref().is_some_and(|key| error.contains(key)) {
-                return Err("AnkiConnect rejected the request.".into());
-            }
-            return Err(error.to_string().into());
+            return Err(self.service_error(error).into());
         }
         if data.get("error") != Some(&Value::Null) || data.get("result").is_none() {
             return Err(invalid.into());
         }
         Ok(data["result"].take())
+    }
+
+    fn service_error(&self, error: &str) -> String {
+        if self.key.as_ref().is_some_and(|key| error.contains(key)) {
+            return "AnkiConnect rejected the request.".into();
+        }
+        if let Some(name) = error.strip_prefix("model was not found: ") {
+            return format!("Anki note type missing: {name}. Refresh Anki settings.");
+        }
+        error.to_owned()
     }
 
     pub fn names(&self, action: &str, params: Value) -> Result<Vec<String>> {
@@ -148,6 +155,9 @@ impl Client {
         items
             .into_iter()
             .map(|mut item| {
+                if let Some(error) = item["error"].as_str() {
+                    return Err(self.service_error(error).into());
+                }
                 if !item["error"].is_null() || item.get("result").is_none() {
                     return Err("Anki check failed.".into());
                 }
@@ -343,4 +353,15 @@ impl Client {
         self.call("guiBrowse", json!({"query":format!("nid:{ids}")}))?;
         Ok(())
     }
+}
+
+#[test]
+fn empty_imported_key_preserves_service_errors() {
+    let client = Client::new("", Some(String::new()), Duration::from_secs(3)).unwrap();
+    assert!(client.action("version", json!({})).get("key").is_none());
+    let error = "model was not found: Old model";
+    assert!(client.service_error(error).contains("Old model"));
+    assert_eq!(client.service_error("duplicate"), "duplicate");
+    let keyed = Client::new("", Some("secret".into()), Duration::from_secs(3)).unwrap();
+    assert!(!keyed.service_error("bad key secret").contains("secret"));
 }

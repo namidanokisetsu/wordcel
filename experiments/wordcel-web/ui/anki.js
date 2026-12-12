@@ -24,7 +24,16 @@ function ankiCards(element, send, status, recordings) {
         send("ankibrowse", {...connection(),request:loading,model:type});
     }
     refresh.onclick = () => { resetCatalog(); browse(); };
-    model.oninput = () => names.replaceChildren();
+    function checkDestination() {
+        const missing = [];
+        for (const [field, list, label] of [[deck,decks,"deck"],[model,models,"note type"]]) {
+            if (list.options.length && !Array.from(list.options).some(option => option.value === field.value.trim()))
+                missing.push(label);
+        }
+        element("anki-error").textContent = missing.length ? "Choose a " + missing.join(" and ") + " from Anki." : "";
+    }
+    deck.oninput = checkDestination;
+    model.oninput = () => { names.replaceChildren(); checkDestination(); };
     model.onchange = () => {
         if (Array.from(models.options).some(option => option.value === model.value)) browse(model.value);
     };
@@ -117,11 +126,13 @@ function ankiCards(element, send, status, recordings) {
                 const previous = new Map(Array.from(rows.children, line => [line.firstChild.value, line.children[1].value]));
                 rows.replaceChildren();
                 catalog.fields.forEach((name, i) => row(name, previous.get(name) ?? catalog.suggestions[i]));
+                checkDestination();
             } else {
                 fill(decks, catalog.decks);
                 fill(models, catalog.models);
                 if (!deck.value) deck.value = catalog.decks[0] || "";
                 if (!model.value) model.value = catalog.models[0] || "";
+                checkDestination();
                 model.onchange();
             }
         },
