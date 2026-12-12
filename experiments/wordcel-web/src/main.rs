@@ -142,22 +142,28 @@ enum Action {
     Copy {
         text: String,
     },
-    Import,
+    Import {
+        owner: String,
+    },
     Replace {
+        owner: String,
         id: String,
     },
     CancelJob,
     Remove {
+        owner: String,
         id: String,
     },
     #[serde(skip)]
     Refresh(std::sync::mpsc::Sender<bool>),
     Preferences {
+        owner: String,
         order: Vec<String>,
         disabled: Vec<String>,
     },
     #[serde(skip)]
     Archives {
+        owner: Option<String>,
         paths: Vec<std::path::PathBuf>,
         id: Option<String>,
     },
@@ -193,6 +199,7 @@ enum Action {
     },
     CancelTranslation,
     DictionaryUpdates {
+        owner: String,
         requested: Option<Value>,
     },
     #[serde(skip)]
@@ -201,6 +208,7 @@ enum Action {
         install: bool,
     },
     DownloadDictionary {
+        owner: String,
         id: String,
     },
     #[serde(skip)]
@@ -344,7 +352,7 @@ enum Message {
     PickBundle(bool),
     PickModel,
     PickAudio,
-    PickArchives(Option<String>),
+    PickArchives(String, Option<String>),
     Result(Value),
     Pin(bool),
     Fit(Option<u32>, Option<HoverAnchor>, Option<u64>),
@@ -426,11 +434,11 @@ fn build_view(
                 Action::AudioPick => {
                     let _ = actions.send_event(Message::PickAudio);
                 }
-                Action::Import if writable => {
-                    let _ = actions.send_event(Message::PickArchives(None));
+                Action::Import { owner } if writable => {
+                    let _ = actions.send_event(Message::PickArchives(owner, None));
                 }
-                Action::Replace { id } if writable => {
-                    let _ = actions.send_event(Message::PickArchives(Some(id)));
+                Action::Replace { owner, id } if writable => {
+                    let _ = actions.send_event(Message::PickArchives(owner, Some(id)));
                 }
                 #[cfg(any(windows, target_os = "macos"))]
                 Action::Shortcuts { bindings } => {
@@ -1053,7 +1061,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let _ = commands.send(Action::AudioFile(path));
                 }
             }
-            Event::UserEvent(Message::PickArchives(id)) => {
+            Event::UserEvent(Message::PickArchives(owner, id)) => {
                 #[cfg(any(windows, target_os = "macos"))]
                 {
                     let dialog = rfd::FileDialog::new().add_filter("Yomitan", &["zip"]);
@@ -1066,7 +1074,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         dialog.set_title("Import dictionaries").pick_files()
                     };
                     if let Some(paths) = paths {
-                        let _ = commands.send(Action::Archives { paths, id });
+                        let _ = commands.send(Action::Archives {
+                            owner: Some(owner),
+                            paths,
+                            id,
+                        });
                     }
                 }
             }

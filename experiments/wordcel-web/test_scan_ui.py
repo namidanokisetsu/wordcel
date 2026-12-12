@@ -134,7 +134,7 @@ window.onload = () => {
             {id:"wty-ja-en",title:"wty-ja-en",language:"ja",enabled:false}
         ],languages:["ja","en"]});
         check(packList.children.length === 2 && !packList.textContent.includes("wty-en-ja"),"source dictionaries only");
-        check(element("storage-list").children.length === 3,"storage retains all languages");
+        check(element("storage-list").children.length === 2 && !element("storage-list").textContent.includes("wty-en-ja"),"active profile storage");
         editSections({});
         check(element("section-list").rows.length === 1 && element("section-list").textContent.includes("wty-ja-en"),"profile sections");
         check(element("recommended").hidden && !element("import").disabled,"installed recommendation");
@@ -146,13 +146,13 @@ window.onload = () => {
         check(element("bundle-import").disabled && !element("bundle-stop").hidden,"bundle progress");
         element("bundle-stop").click();
         check(sent.at(-1).action === "canceljob","stop bundle");
-        receive({version:1,type:"bundle",packs:[{id:"fixture",title:"Words",language:"en",bytes:1250000}],languages:["ja","en"]});
+        receive({version:1,type:"bundle",packs:[{id:"fixture",title:"Words",language:"ja",bytes:1250000}],languages:["ja","en"]});
         check(element("storage-list").textContent.includes("Words") && element("bundle-stop").hidden,"storage refresh");
         element("check-updates").click();
         check(sent.at(-1).action === "dictionaryupdates","check dictionary updates");
         receive({version:1,type:"updates",rows:{fixture:{revision:"release-b",status:"Update available"}}});
         element("update-all").click();
-        check(sent.at(-1).requested.fixture === "release-b","keep publisher revision");
+        check(sent.at(-1).owner === activeProfile && sent.at(-1).requested.fixture === "release-b","keep publisher revision");
         element("tools-close").click();
         check(!tools.open && !element("profile-editor").open && !sent.at(-1).open, "restore Search");
         element("profile").click();

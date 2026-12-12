@@ -28,7 +28,7 @@ function settingsNavigation(tools, element, send) {
     function storage(rows) {
         if (rows) updates = rows;
         const revisions = Object.create(null);
-        element("storage-list").replaceChildren(...packs.map(pack => {
+        element("storage-list").replaceChildren(...profilePacks().map(pack => {
             const row = document.createElement("p");
             const size = pack.bytes ? " · " + (pack.bytes / 1e6).toLocaleString(undefined,{maximumFractionDigits:1}) + " MB" : "";
             const update = updates[pack.id];
@@ -37,9 +37,9 @@ function settingsNavigation(tools, element, send) {
             return row;
         }));
         element("update-all").disabled = element("check-updates").disabled || !Object.keys(revisions).length;
-        element("update-all").onclick = () => send("dictionaryupdates",{requested:revisions});
+        element("update-all").onclick = () => send("dictionaryupdates",{owner:activeProfile,requested:revisions});
     }
-    element("check-updates").onclick = () => send("dictionaryupdates");
+    element("check-updates").onclick = () => send("dictionaryupdates",{owner:activeProfile});
     function select(link) {
         section = link.dataset.page;
         tools.dataset.page = section;

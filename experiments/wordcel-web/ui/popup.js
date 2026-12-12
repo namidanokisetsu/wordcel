@@ -478,7 +478,7 @@ function refreshPacks(data) {
 }
 const recommended = element("recommended-pack"), downloadPack = element("download-pack");
 let downloading = false;
-downloadPack.onclick = () => send("downloaddictionary",{id:recommended.value});
+downloadPack.onclick = () => send("downloaddictionary",{owner:activeProfile,id:recommended.value});
 element("stop-download").onclick = () => send("canceljob");
 function packControls() {
     const rows = [...packList.children], visible = profilePacks();
@@ -505,6 +505,7 @@ dictionaries.onclick = () => {
     element("recommended").hidden = !available.length && !downloading;
     if (downloading) element("pack-error").textContent = "Downloading…";
     packList.replaceChildren();
+    const owner=activeProfile;
     for (const pack of profilePacks()) {
         const row = document.createElement("div"), label = document.createElement("label");
         const check = document.createElement("input");
@@ -534,13 +535,13 @@ dictionaries.onclick = () => {
             element("keep-pack").onclick = () => confirm.close();
             element("remove-pack").onclick = () => {
                 confirm.close();
-                send("remove", {id: pack.id});
+                send("remove", {owner,id: pack.id});
             };
             confirm.showModal();
         };
         const replace = document.createElement("button");
         replace.textContent = "Replace";
-        replace.onclick = () => send("replace", {id: pack.id});
+        replace.onclick = () => send("replace", {owner,id: pack.id});
         row.append(replace, remove);
         packList.append(row);
     }
@@ -549,10 +550,10 @@ dictionaries.onclick = () => {
 };
 element("save-packs").onclick = () => {
     const checks = [...packList.querySelectorAll("input")];
-    send("preferences", {order: checks.map(c => c.value), disabled: checks.filter(c => !c.checked).map(c => c.value)});
+    send("preferences", {owner:activeProfile,order: checks.map(c => c.value), disabled: checks.filter(c => !c.checked).map(c => c.value)});
 };
 element("close-packs").onclick = () => packDialog.close();
-element("import").onclick = () => send("import");
+element("import").onclick = () => send("import",{owner:activeProfile});
 const profileEditor = element("profile-editor"), target = element("profile-target"), profileName = element("profile-name");
 const sourceSelect = element("profile-source");
 let profiles, activeProfile, catalogLanguages = [];
@@ -1077,6 +1078,7 @@ window.receive = data => {
         translations.configure(data.translation);
         shortcutSettings(data);
         cards.configure(data.anki, true);
+        element("confirm-remove").close();
         profileEditor.close();
         scanKeys = data.scanKeys || {};
         editor.init(data.layouts);

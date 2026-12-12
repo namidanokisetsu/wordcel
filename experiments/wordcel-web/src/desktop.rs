@@ -624,15 +624,23 @@ pub fn serve(
                 let _ = ready.send(app.reload(&options.library, None).is_ok());
                 continue;
             }
-            Action::Remove { id }
+            Action::Remove { ref owner, .. }
+            | Action::Preferences { ref owner, .. }
+            | Action::DictionaryUpdates { ref owner, .. }
+            | Action::DownloadDictionary { ref owner, .. }
+            | Action::Archives {
+                owner: Some(ref owner),
+                ..
+            } if owner != &app.active => {
+                json!({"version":1,"type":"preferences","error":"Profile changed."})
+            }
+            Action::Remove { id, .. }
                 if options.writable
                     && job.is_none()
-                    && app
-                        .search
-                        .library
-                        .packs
-                        .iter()
-                        .any(|p| p.value("resource_id") == id) =>
+                    && app.search.library.packs.iter().any(|p| {
+                        p.value("resource_id") == id
+                            && p.value("language") == app.language(&app.active)
+                    }) =>
             {
                 let cancel = Arc::new(AtomicBool::new(false));
                 job = Some(cancel.clone());
@@ -665,16 +673,14 @@ pub fn serve(
                 });
                 json!({"version":1,"type":"import","busy":true,"removing":true})
             }
-            Action::Archives { paths, id } if options.writable && job.is_none() => {
+            Action::Archives { owner, paths, id } if options.writable && job.is_none() => {
+                let source = owner.map(|id| app.language(&id).to_owned());
                 let selected = match &id {
                     Some(identity) => {
-                        let Some(pack) = app
-                            .search
-                            .library
-                            .packs
-                            .iter()
-                            .find(|pack| pack.value("resource_id") == identity)
-                        else {
+                        let Some(pack) = app.search.library.packs.iter().find(|pack| {
+                            pack.value("resource_id") == identity
+                                && pack.value("language") == app.language(&app.active)
+                        }) else {
                             continue;
                         };
                         Some(pack.clone())
@@ -691,14 +697,17 @@ pub fn serve(
                         if let Err(e) = wordcel_web::import::install(
                             &path,
                             &directory,
-                            None,
+                            source.as_deref(),
                             selected.as_ref(),
                             || cancel.load(Ordering::Relaxed),
                         ) {
                             eprintln!("Dictionary import: {e}");
                             error = Some(if cancel.load(Ordering::Relaxed) {
                                 "Import cancelled.".into()
-                            } else if id.is_some() {
+                            } else if id.is_some()
+                                || e.to_string()
+                                    == "Dictionary language does not match this profile."
+                            {
                                 e.to_string()
                             } else {
                                 format!(
@@ -713,12 +722,19 @@ pub fn serve(
                 });
                 json!({"version":1,"type":"import","busy":true})
             }
-            Action::DictionaryUpdates { requested } if options.writable => {
+            Action::DictionaryUpdates { requested, .. } if options.writable => {
                 if job.is_some() {
                     json!({"version":1,"type":"updates","error":"Another transfer is running."})
                 } else {
                     let directory = options.library.clone();
-                    let packs = app.search.library.packs.clone();
+                    let packs = app
+                        .search
+                        .library
+                        .packs
+                        .iter()
+                        .filter(|p| p.value("language") == app.language(&app.active))
+                        .cloned()
+                        .collect();
                     let cancel = Arc::new(AtomicBool::new(false));
                     job = Some(cancel.clone());
                     let sender = commands.clone();
@@ -745,7 +761,7 @@ pub fn serve(
                 };
                 json!({"version":1,"type":"updates","install":install,"rows":rows,"cancelled":cancelled,"error":error,"packs":app.dictionaries(),"language":app.active,"profiles":app.descriptions(),"languages":app.profiles.iter().collect::<Vec<_>>()})
             }
-            Action::DownloadDictionary { id } if options.writable => {
+            Action::DownloadDictionary { id, .. } if options.writable => {
                 let item = wordcel_web::inventory::recommendations(app.language(&app.active))
                     .into_iter()
                     .find(|d| d.identity() == id);
@@ -889,7 +905,9 @@ pub fn serve(
                 }
                 json!({"version":1,"type":"import","busy":false,"packs":app.dictionaries(),"error":error,"profiles":app.descriptions(),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>()})
             }
-            Action::Preferences { order, disabled } if options.writable && job.is_none() => {
+            Action::Preferences {
+                order, disabled, ..
+            } if options.writable && job.is_none() => {
                 let error = app
                     .reload(
                         &options.library,
@@ -1333,6 +1351,7 @@ pub fn serve(
                 if importing {
                     commands
                         .send(Action::Archives {
+                            owner: None,
                             paths: std::mem::take(&mut options.archives),
                             id: None,
                         })
@@ -1568,6 +1587,26 @@ mod tests {
         app.startup("", true)?;
         assert_eq!(Desktop::open(&options)?.active, "ja");
         app.startup(&copy, false)?;
+        assert!(app
+            .change_profile(
+                &copy,
+                "delete",
+                "",
+                "",
+                "ja",
+                Default::default(),
+                Default::default()
+            )
+            .is_err());
+        app.change_profile(
+            &copy,
+            "select",
+            "",
+            "",
+            "",
+            Default::default(),
+            Default::default(),
+        )?;
         app.change_profile(
             &copy,
             "delete",
@@ -1582,10 +1621,28 @@ mod tests {
         assert_eq!(app.dictionaries().len(), 3);
         app.change_profile(
             "ja",
+            "select",
+            "",
+            "",
+            "",
+            Default::default(),
+            Default::default(),
+        )?;
+        app.change_profile(
+            "ja",
             "delete",
             "",
             "",
             "ja",
+            Default::default(),
+            Default::default(),
+        )?;
+        app.change_profile(
+            "tr",
+            "select",
+            "",
+            "",
+            "",
             Default::default(),
             Default::default(),
         )?;

@@ -339,7 +339,7 @@ pub fn import(
     language: Option<&str>,
     cancelled: impl Fn() -> bool,
 ) -> Result<PathBuf> {
-    install(path, directory, language, None, cancelled)
+    install_archive(path, directory, language, None, None, false, cancelled)
 }
 
 pub fn install(
@@ -349,7 +349,7 @@ pub fn install(
     selected: Option<&crate::inventory::Pack>,
     cancelled: impl Fn() -> bool,
 ) -> Result<PathBuf> {
-    install_archive(path, directory, language, selected, None, cancelled)
+    install_archive(path, directory, language, selected, None, true, cancelled)
 }
 
 pub fn recommended(
@@ -364,6 +364,7 @@ pub fn recommended(
         Some(&item.language),
         None,
         Some(item),
+        false,
         cancelled,
     )
 }
@@ -374,6 +375,7 @@ fn install_archive(
     language: Option<&str>,
     selected: Option<&crate::inventory::Pack>,
     recommended: Option<&crate::inventory::Recommendation>,
+    profile_import: bool,
     cancelled: impl Fn() -> bool,
 ) -> Result<PathBuf> {
     let started = std::time::Instant::now();
@@ -424,6 +426,14 @@ fn install_archive(
     let replacement = selected
         .map(|pack| pack.value("resource_id"))
         .or(catalog_id.as_deref());
+    if let Some(expected) = language.filter(|_| profile_import && selected.is_none()) {
+        if index["sourceLanguage"]
+            .as_str()
+            .is_some_and(|tag| !tag.is_empty() && !tag.eq_ignore_ascii_case(expected))
+        {
+            return Err("Dictionary language does not match this profile.".into());
+        }
+    }
     let language = selected
         .map(|pack| pack.value("language"))
         .or(language)

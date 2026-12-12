@@ -285,6 +285,9 @@ impl Desktop {
             paddle,
             refresh,
         } = lookup;
+        if op != "select" && id != self.active {
+            return Err("Profile changed.".into());
+        }
         let index = self.profiles.get_index_of(id).ok_or("Unknown profile.")?;
         let mut order = self.profiles.clone();
         let mut next = self.settings.clone();
@@ -300,9 +303,6 @@ impl Desktop {
         match op {
             "select" => {}
             "lookup" => {
-                if id != self.active {
-                    return Err("Profile changed.".into());
-                }
                 let profile = &mut next["profiles"][id];
                 profile["selection"] = selection.into();
                 profile["automaticSelection"] = automatic.into();
