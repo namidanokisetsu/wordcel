@@ -198,6 +198,8 @@ def inspect_popup(page, proc, output):
         if word == "كِتَاب":
             assert page.js("current.layout !== 'Reading' && !current.article.querySelector('.top')")
             assert page.js("getComputedStyle(current.article.querySelector('h2')).direction === 'rtl'")
+            assert page.js("Array.from(current.article.querySelectorAll('ol > li'), li => getComputedStyle(li).direction)") == ["ltr", "rtl"]
+            assert page.js("current.article.scrollWidth === current.article.clientWidth")
     page.js("window.hover('前日本へ', 1, 'ja')")
     until(lambda: page.js("current?.preview"), proc)
     until(lambda: page.js("innerHeight === 72"), proc)

@@ -29,9 +29,10 @@ article:lang(ja) { font-family: var(--font, Japanese), Japanese, Wordcel, sans-s
 article:lang(ar) { font-family: var(--font, Wordcel), Arabic, Wordcel, sans-serif }
 h2 { color: var(--headword, inherit); font-size: var(--heading-size, 20px); font-weight: normal; margin: 0 }
 p, ol, ul { margin: 2px 0 }
-ol, ul { padding-inline-start: 1.6em }
+ol, ul { padding-inline-start: 0 }
 li::marker, summary, .source, .metadata, .part-of-speech { color: var(--muted) }
-li { margin-block: 1px }
+/* Each sense can have a different writing direction from its list. */
+li { margin-block: 1px; margin-inline-start: 1.6em }
 .source { margin: 4px 0 1px }
 summary { width: fit-content }
 rt { font-size: 50% }
