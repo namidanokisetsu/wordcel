@@ -92,16 +92,14 @@ class SearchEngine:
                 best = max(scores, key=lambda c: (scores[c], c == foreign))
                 if scores[best] >= max(1, (len(words) + 1) // 2):
                     return best
-            # English headwords such as 'cat' must beat Turkish accent guesses
-            # ('çat'). Exact dictionary evidence above still wins ambiguous cases.
-            # Turkish example sentences are also indexed; incidental mentions
-            # must not outrank accent recovery as evidence of English input.
-            if self.library.reverse(text, foreign, limit=1, exact_gloss=foreign == "tr"):
-                return "en"
-            if "tr" in languages:
+            turkish = bool(TURKISH.search(text))
+            if not turkish and "tr" in languages:
                 hits = sum(bool(self.library.lookup(word, "tr", limit=1)) for word in words)
-                if hits >= max(1, (len(words) + 1) // 2):
-                    return "tr"
+                turkish = hits >= max(1, (len(words) + 1) // 2)
+            # Only a tentative Turkish match needs a gloss tie-break (cat / çat).
+            if turkish and not self.library.reverse(text, foreign, limit=1, exact_gloss=foreign == "tr"):
+                return "tr"
+            return "en"
         if TURKISH.search(text):
             return "tr"
         return "en"

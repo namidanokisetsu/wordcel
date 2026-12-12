@@ -533,6 +533,8 @@ class LibraryTests(unittest.TestCase):
         translator.translate.return_value = "translated"
         engine = SearchEngine(self.directory, translator)
         try:
+            with patch.object(engine.library, "reverse", side_effect=AssertionError("Unnecessary gloss search")):
+                self.assertEqual(engine.detect("the", "tr", languages=("tr", "en")), "en")
             self.assertEqual(engine.search("am", foreign="ja", pair=("ja", "en")).source, "en")
             self.assertEqual(engine.search("cat", foreign="ja", pair=("ja", "en")).entries[0].source, "Japanese")
             self.assertEqual(engine.search("vehicle", foreign="tr", pair=("tr", "en")).entries[0].source, "Turkish")
