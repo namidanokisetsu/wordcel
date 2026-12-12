@@ -278,7 +278,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "\n",
                 include_str!("../resources/licenses/turkish-analysis.txt"),
                 "\n",
-                include_str!("../resources/licenses/zeyrek.txt")
+                include_str!("../resources/licenses/zeyrek.txt"),
+                "\n",
+                include_str!("../resources/licenses/av1oxide.txt")
             )
         );
         return Ok(());

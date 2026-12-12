@@ -7,6 +7,7 @@ publish = false
 license = "GPL-3.0"
 
 [dependencies]
+av1oxide = { version = "0.6.2", default-features = false }
 base64 = "0.22"
 caseless = "0.2.2"
 directories = "6.0.0"

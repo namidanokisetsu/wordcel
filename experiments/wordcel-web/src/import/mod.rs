@@ -97,17 +97,10 @@ impl Archive {
         let Ok(raw) = self.read(name, 20 * 1024 * 1024) else {
             return Ok(None);
         };
-        let reader = image::ImageReader::new(std::io::Cursor::new(&raw)).with_guessed_format()?;
-        let Ok((w, h)) = reader.into_dimensions() else {
+        let Some(mut img) = decode_image(&raw) else {
             return Ok(None);
         };
-        if u64::from(w) * u64::from(h) > 40_000_000 {
-            return Ok(None);
-        }
-        let Ok(mut img) = image::load_from_memory(&raw) else {
-            return Ok(None);
-        };
-        if w > 1280 || h > 4096 {
+        if img.width() > 1280 || img.height() > 4096 {
             img = img.thumbnail(1280, 4096)
         }
         let file = format!("{:x}.png", Sha256::digest(name.as_bytes()));
@@ -212,6 +205,30 @@ impl Archive {
         }
         Ok(())
     }
+}
+
+fn decode_image(raw: &[u8]) -> Option<image::DynamicImage> {
+    use av1oxide::avif;
+    const MAX_PIXELS: u64 = 40_000_000;
+    if avif::probe(raw) {
+        let config = avif::AvifDecodeConfig {
+            n_threads: 1,
+            max_pixels: MAX_PIXELS,
+            allocation_limit: Some(512 * 1024 * 1024),
+            ..Default::default()
+        };
+        let pixels = avif::decode_with(raw, &config).ok()?.to_rgba8().ok()?;
+        return image::RgbaImage::from_raw(pixels.width, pixels.height, pixels.pixels)
+            .map(image::DynamicImage::ImageRgba8);
+    }
+    let reader = image::ImageReader::new(std::io::Cursor::new(raw))
+        .with_guessed_format()
+        .ok()?;
+    let (w, h) = reader.into_dimensions().ok()?;
+    if u64::from(w) * u64::from(h) > MAX_PIXELS {
+        return None;
+    }
+    image::load_from_memory(raw).ok()
 }
 
 fn image_path(name: &str) -> bool {

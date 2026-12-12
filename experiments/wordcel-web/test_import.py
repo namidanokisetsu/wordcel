@@ -1,5 +1,6 @@
 from contextlib import closing
 import json
+from io import BytesIO
 import os
 import sys
 from pathlib import Path
@@ -58,10 +59,14 @@ class ImportTests(unittest.TestCase):
                 command = [READER, "--import", dest, path]
                 subprocess.check_output(command)
                 with self.subTest(pack=expected.name):
-                    self.assertEqual(snapshot(expected), snapshot(actual))
+                    initial = snapshot(expected)
+                    self.assertEqual(initial, snapshot(actual))
                     stamp = actual.stat().st_mtime_ns
                     subprocess.check_output(command)
-                    self.assertEqual(stamp, actual.stat().st_mtime_ns)
+                    if initial["metadata"]["image_failures"] == "0":
+                        self.assertEqual(stamp, actual.stat().st_mtime_ns)
+                    else:
+                        self.assertEqual(initial, snapshot(actual))
                     for asset in actual.with_suffix(".assets").glob("*.png"):
                         asset.unlink()
                         subprocess.check_output(command)
@@ -102,6 +107,23 @@ class ImportTests(unittest.TestCase):
                 z.writestr("term_meta_bank_1.json", json.dumps([["猫", "freq", 12]]))
                 z.writestr("kanji_bank_1.json", json.dumps([["猫", "ビョウ", "ねこ", "", ["cat"], {}]]))
             compare(archive, root / "reference", check_repair=True)
+            with ZipFile(archive, "w") as z:
+                z.writestr("index.json", json.dumps(dict(title="Media", format=3)))
+                images = []
+                for fmt in ("PNG", "JPEG", "GIF", "BMP", "WEBP", "AVIF"):
+                    pixel = Image.new("RGB", (19, 13), (128, 128, 128))
+                    if fmt in ("AVIF", "PNG", "WEBP"):
+                        pixel.putalpha(127)
+                    raw = BytesIO()
+                    pixel.save(raw, format=fmt)
+                    filename = "icons/sample." + fmt
+                    z.writestr(filename, raw.getvalue())
+                    images.append({"type": "image", "path": filename})
+                z.writestr("icons/broken.png", b"broken")
+                images.extend([{"type": "image", "path": path}
+                               for path in ("icons/broken.png", "icons/missing.jpg", "../outside.bmp")])
+                z.writestr("term_bank_1.json", json.dumps([term("画像", images)]))
+            compare(archive, root / "reference")
             for version in (1, 2):
                 with ZipFile(archive, "w", compression=ZIP_DEFLATED) as z:
                     z.writestr("index.json", json.dumps(dict(title="Legacy", version=version)))
