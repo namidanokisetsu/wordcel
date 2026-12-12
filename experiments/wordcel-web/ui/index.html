@@ -3,17 +3,13 @@
 <title>Wordcel</title><link rel="stylesheet" href="/popup.css"><script defer src="/layouts.js"></script><script defer src="/history.js"></script><script defer src="/anki.js"></script><script defer src="/translation.js"></script><script defer src="/audio.js"></script><script defer src="/popup.js"></script></head>
 <body>
 <form id="search"><button id="back" type="button" aria-label="Back" title="Back" hidden>←</button>
-<input id="query" aria-label="Search" placeholder="Search" autocomplete="off" disabled>
+<input id="query" dir="auto" aria-label="Search" placeholder="Search" autocomplete="off" disabled>
 <select id="language" aria-label="Language"></select>
-<button id="profile" type="button" title="Profiles" hidden>Profiles</button>
 <button id="open" type="button" hidden>Search</button>
 <button id="translate" type="button" hidden>Translate</button>
 <button id="pin" type="button" aria-pressed="false" disabled>Pin</button>
 <button id="scan" type="button" title="Hold Shift to scan · Click to pin · Esc to return" hidden>Scan</button>
-<button id="keys" type="button" title="Scan keys" hidden>Keys</button>
-<button id="dictionaries" type="button" hidden>Dictionaries</button>
-<button id="visits" type="button" hidden>History</button>
-<button id="layouts" type="button" title="Popup layouts">Layout</button>
+<button id="more" type="button" aria-label="More" title="More">⋯</button>
 <button id="dismiss" type="button" aria-label="Close" title="Close">×</button></form>
 <main id="pages" aria-label="Definitions"></main>
 <section id="translated" hidden><button id="translation-close" title="Close">×</button><span dir="auto"></span></section>
@@ -37,6 +33,13 @@
 </dialog>
 <dialog id="confirm-clear"><p>Delete all encounters?</p>
 <div class="buttons"><button id="keep-history" autofocus>Cancel</button><button id="delete-history">Delete</button></div></dialog>
+<dialog id="tools" aria-label="More">
+<button id="profile" type="button" title="Profiles" hidden>Profiles</button>
+<button id="keys" type="button" title="Scan keys" hidden>Keys</button>
+<button id="dictionaries" type="button" hidden>Dictionaries</button>
+<button id="visits" type="button" hidden>History</button>
+<button id="layouts" type="button" title="Popup layouts">Layout</button>
+<button id="tools-close" type="button">Close</button></dialog>
 <dialog id="audio-panel" aria-label="Audio">
 <div class="buttons"><button id="audio-pick">Open database</button><button id="audio-remove">Disconnect</button></div>
 <p id="audio-name"></p><div id="audio-list"></div>

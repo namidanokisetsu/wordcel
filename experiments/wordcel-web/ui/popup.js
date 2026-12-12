@@ -9,6 +9,11 @@ let revision = 0, pinned = false, current = null, pending = null;
 let inFlight = null, composing = false;
 let timing = false, probe = false;
 const history = [];
+const tools = element("tools");
+element("more").onclick = () => tools.showModal();
+tools.addEventListener("click", event => {
+    if (event.target === tools || event.target.closest("button")) tools.close();
+}, true);
 const recordings = localAudio(element, send, () => current, statusText);
 const translations = localTranslation(element, send, () => current);
 const cards = ankiCards(element, send, statusText);
@@ -847,7 +852,7 @@ pages.onkeydown = event => {
 };
 element("dismiss").onclick = () => beforeScan && pinned ? pin.click() : send("close");
 document.onkeydown = event => {
-    if (event.isComposing || element("audio-panel").open || element("translation-panel").open || element("anki-panel").open || element("history-panel").open || profileEditor.open || keyEditor.open || packDialog.open || element("editor").open) return;
+    if (event.isComposing || tools.open || element("audio-panel").open || element("translation-panel").open || element("anki-panel").open || element("history-panel").open || profileEditor.open || keyEditor.open || packDialog.open || element("editor").open) return;
     if (event.key === "Escape") send("close");
     const binding = current?.data.backShortcut;
     if ((!history.length && !current?.kanjiPanel) || !binding) return;

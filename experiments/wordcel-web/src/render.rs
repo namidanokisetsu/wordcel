@@ -87,7 +87,13 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
                 }
                 out.push('>');
             }
+            if class == "grammar-label" {
+                out.push('[');
+            }
             content(&node["content"], out, owner, images);
+            if class == "grammar-label" {
+                out.push(']');
+            }
             if let Some(t) = tag {
                 write!(out, "</{t}>").unwrap();
             }

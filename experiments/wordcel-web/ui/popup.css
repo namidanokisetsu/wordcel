@@ -10,7 +10,15 @@ body { margin: 0; height: 100vh; display: flex; flex-direction: column; padding:
   border: 1px solid var(--border);
   background: var(--background, black); color: var(--foreground, white);
   font: var(--body-size, 15px) var(--font, Wordcel), Wordcel, Japanese, Arabic, sans-serif }
-form { display: flex; gap: .3em; align-items: baseline; flex-wrap: wrap }
+form { display: flex; gap: .25em; align-items: center; border-bottom: 1px solid var(--border) }
+#search :is(button, select) { font-size: .86em; background: transparent; padding: .2em .3em }
+#search :is(button, select):hover { background: var(--hover) }
+#search select { max-width: 22% }
+#query { font-size: 1.07em; min-width: 1em; background: transparent; border: 0; padding: .15em .3em }
+#query:focus-visible { outline: none }
+#tools { width: min(16em, 95vw); padding: .4em }
+#tools button:not([hidden]) { display: block; width: 100%; padding: .4em .6em; text-align: start }
+#tools-close { border-top: 1px solid var(--border) }
 input, button, select { font: inherit; color: inherit; background: var(--control); border: 0; padding: .2em .35em }
 input { flex: 1 1 6em; min-width: 3em; border-bottom: 1px solid var(--border) }
 button, select, summary { cursor: pointer }
@@ -19,7 +27,8 @@ button:hover:enabled, button[aria-pressed=true], summary:hover { background: var
 :focus-visible { outline: 1px solid currentColor; outline-offset: -1px }
 main { flex: 1; min-height: 0; margin-top: 4px }
 article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-width: thin }
-.from-hover form { order: 2; justify-content: flex-end }
+.from-hover form { order: 2; justify-content: flex-end; border: 0 }
+.from-hover #more { display:none }
 .from-hover main { margin: 0 }
 .from-hover form input, .from-hover form select, .from-hover #visits, .from-hover #scan, .from-hover #keys, .from-hover #profile, .from-hover #dictionaries, .from-hover #layouts { display: none }
 .compact form { position: absolute; inset-block-start: 4px; inset-inline-end: 6px; z-index: 1 }
@@ -27,6 +36,8 @@ article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-width
 .compact article.shared :is(.example, .grammar-label) { display: none !important }
 .compact .headword { margin-inline-end: var(--compact-actions) }
 article:lang(ja) { font-family: var(--font, Japanese), Japanese, Wordcel, sans-serif }
+article:lang(ja) .headword { line-height: 1.2 }
+article:lang(ja) ruby { ruby-align: center }
 article:lang(ar) { font-family: var(--font, Wordcel), Arabic, Wordcel, sans-serif }
 .headword h2 { display: inline }
 .headword .metadata { margin-inline-start: .45em }
@@ -44,8 +55,17 @@ p, ol, ul { margin: 2px 0 }
 ol, ul { padding-inline-start: 0 }
 li::marker, summary, .source, .metadata, .part-of-speech { color: var(--muted) }
 /* Each sense can have a different writing direction from its list. */
-li { margin-block: 1px; margin-inline-start: 1.6em }
-.source { margin: 4px 0 1px }
+li { margin-block: 1px; list-style-position: inside }
+article.shared :is(.part-of-speech, .grammar-label) { display:block; font-size:.8em; line-height:1.5; color:var(--muted) }
+.part-of-speech::first-letter { text-transform: uppercase }
+article.shared .example, rt { color:var(--muted) }
+article.shared .pitch { color:var(--pitch, #f8b457) }
+article.shared .frequency { font-size: .93em }
+article.shared .headword:has(h2[dir="rtl"]) { text-align:right }
+.compact article.shared .dictionary > details > summary { display:none }
+.compact article.shared .part-of-speech { display:none }
+.source::marker { font-size: .65em }
+.source { margin: 4px 0 1px; line-height:1.2 }
 summary { width: fit-content }
 rt { font-size: 50% }
 article.hideRuby .dictionary rt, article.hidePitch .pitch, article:not(.hidePitch) .pitch-reading,
