@@ -18,6 +18,9 @@ enum Request {
         exact_only: bool,
         romaji: bool,
         max_length: usize,
+        #[serde(default)]
+        morphology: bool,
+        context: Option<(String, usize, usize)>,
     },
     Romaji {
         text: String,
@@ -82,15 +85,26 @@ pub fn serve(path: &Path) -> Result<()> {
                 exact_only,
                 romaji,
                 max_length,
-            } => serde_json::to_value(engine.query(
-                &text,
-                &foreign,
-                &partner,
-                source.as_deref(),
-                exact_only,
-                romaji,
-                max_length,
-            )?)?,
+                morphology,
+                context,
+            } => {
+                if morphology {
+                    engine.prepare_turkish()?;
+                }
+                serde_json::to_value(engine.query(
+                    &text,
+                    &foreign,
+                    &partner,
+                    wordcel_web::search::Query {
+                        source: source.as_deref(),
+                        exact_only,
+                        romaji,
+                        max_length,
+                        morphology,
+                        context: context.as_ref().map(|(s, a, b)| (s.as_str(), *a, *b)),
+                    },
+                )?)?
+            }
             Request::Romaji { text } => serde_json::to_value(
                 wordcel_web::romaji::candidates(&text)
                     .into_iter()

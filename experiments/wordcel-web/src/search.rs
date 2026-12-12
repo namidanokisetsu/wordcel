@@ -15,6 +15,16 @@ use std::collections::HashSet;
 pub struct Search {
     pub library: Library,
     rules: Deconjugator,
+    turkish: Option<crate::turkish::Analyzer>,
+}
+
+pub struct Query<'a> {
+    pub source: Option<&'a str>,
+    pub exact_only: bool,
+    pub romaji: bool,
+    pub max_length: usize,
+    pub morphology: bool,
+    pub context: Option<(&'a str, usize, usize)>,
 }
 
 #[derive(Serialize)]
@@ -27,6 +37,7 @@ pub struct SearchResult {
     pub message: String,
     pub kanji: Vec<Value>,
     pub matched_length: usize,
+    pub analyses: Vec<crate::turkish::Analysis>,
 }
 
 fn words(text: &str) -> impl Iterator<Item = &str> {
@@ -75,7 +86,15 @@ impl Search {
         Self {
             library,
             rules: Deconjugator::bundled(),
+            turkish: None,
         }
+    }
+
+    pub fn prepare_turkish(&mut self) -> Result<()> {
+        if self.turkish.is_none() {
+            self.turkish = crate::turkish::Analyzer::bundled()?;
+        }
+        Ok(())
     }
 
     fn detect<'a>(&self, text: &str, foreign: &'a str, partner: &'a str) -> Result<&'a str> {
@@ -160,11 +179,16 @@ impl Search {
         text: &str,
         foreign: &str,
         partner: &str,
-        explicit: Option<&str>,
-        exact_only: bool,
-        use_romaji: bool,
-        max_length: usize,
+        options: Query<'_>,
     ) -> Result<SearchResult> {
+        let Query {
+            source: explicit,
+            exact_only,
+            romaji: use_romaji,
+            max_length,
+            morphology,
+            context,
+        } = options;
         let text =
             text.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c));
         let length = text.chars().count();
@@ -205,6 +229,7 @@ impl Search {
         let mut target = if source == partner { foreign } else { partner };
         let mut matched_length = if entries.is_empty() { 0 } else { length };
         let mut suggestions = vec![];
+        let mut analyses = vec![];
         if !text.is_empty() && !exact_only {
             if source == partner {
                 entries = self
@@ -243,6 +268,19 @@ impl Search {
                             matched_length = end;
                             break;
                         }
+                    }
+                }
+            }
+            if entries.is_empty()
+                && morphology
+                && (source == "tr" || source == partner && foreign == "tr")
+            {
+                if let Some(analyzer) = &self.turkish {
+                    (entries, analyses) = analyzer.resolve(&self.library, text, context)?;
+                    if source == partner && (!entries.is_empty() || !analyses.is_empty()) {
+                        target = source;
+                        source = foreign;
+                        matched_length = length;
                     }
                 }
             }
@@ -311,7 +349,22 @@ impl Search {
                 }
             }
         }
-        let message = if !text.is_empty() && entries.is_empty() && suggestions.is_empty() {
+        if !entries.is_empty() {
+            analyses.clear();
+        }
+        let message = if !analyses.is_empty() {
+            let mut alternatives: IndexSet<String> = suggestions.into_iter().collect();
+            for lemma in analyses.iter().map(|r| &r.lemma).collect::<IndexSet<_>>() {
+                alternatives.extend(
+                    self.library
+                        .lookup(lemma, "tr", None, Some(60), true)?
+                        .into_iter()
+                        .map(|e| e.term),
+                );
+            }
+            suggestions = alternatives.into_iter().take(8).collect();
+            "No dictionary entry."
+        } else if !text.is_empty() && entries.is_empty() && suggestions.is_empty() {
             "No entry found."
         } else {
             ""
@@ -325,6 +378,7 @@ impl Search {
             message: message.into(),
             kanji,
             matched_length,
+            analyses,
         })
     }
 }

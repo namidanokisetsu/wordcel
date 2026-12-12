@@ -1,6 +1,8 @@
 mod conditions;
+mod context;
 use crate::Result;
 use conditions::Condition;
+pub use context::{grammar, Analyzer};
 use flate2::read::GzDecoder;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};

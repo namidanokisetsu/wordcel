@@ -10,6 +10,8 @@ Launch `wordcel-web` without arguments for standalone Search. Use `--library DIR
 
 After a release-mode Cargo build, `python experiments/wordcel-web/package.py` creates a portable Windows EXE or an ad-hoc-signed macOS DMG in `dist/rust-dev`. It launches the EXE or mounts the DMG and opens the app through Launch Services. CI uploads the package after the reference and native smoke checks pass. The Windows EXE prints bundled font and conversion notices with `--licenses`.
 
+For Turkish morphology, run `python experiments/wordcel-web/compile_turkish.py build/wordcel-rust/tr-graph.json.gz` before Cargo and set `WORDCEL_TURKISH_GRAPH` to the absolute output path. CI embeds this graph in every package. The app prepares the analyzer on its lookup thread and resolves dictionary misses offline. Set `WORDCEL_TURKISH_COUNTS` to the generated `tr-graph.json.counts.json` for context, phrase and ranked-path comparisons against the pinned analyzer. Set `WORDCEL_TURKISH_CORPUS=1` to replay the first-10K word list.
+
 Open work includes remaining language and morphology paths, import and storage jobs, full dictionary rendering, desktop input, OCR, profiles, integrations, installation lifecycle and physical platform checks. The functional matrix below tracks the required workflows.
 
 ## Run the comparison host

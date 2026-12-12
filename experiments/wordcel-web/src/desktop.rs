@@ -117,8 +117,12 @@ impl Desktop {
             .unwrap_or("ja")
             .to_owned();
         profiles.insert(active.clone());
+        let mut search = Search::new(library);
+        if !search.library.active("tr", None).is_empty() {
+            search.prepare_turkish()?;
+        }
         Ok(Self {
-            search: Search::new(library),
+            search,
             profiles,
             active,
             settings,
@@ -183,10 +187,14 @@ impl Desktop {
             &query,
             profile,
             partner,
-            preview.then_some(profile),
-            !preview && sentence(&query),
-            !preview,
-            25,
+            wordcel_web::search::Query {
+                source: preview.then_some(profile),
+                exact_only: !preview && sentence(&query),
+                romaji: !preview,
+                max_length: 25,
+                morphology: profile == "tr",
+                context: preview.then_some((text, start, end)),
+            },
         )?;
         if preview && language::unspaced(profile) {
             if profile == "ja" {

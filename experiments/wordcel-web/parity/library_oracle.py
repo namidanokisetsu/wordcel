@@ -44,10 +44,27 @@ with closing(SearchEngine(sys.argv[1])) as engine:
         elif kind == "romaji":
             result = kana_candidates(request["text"])
         elif kind == "search":
+            morphology = request.get("morphology", False)
+            if morphology and engine._turkish_analyzer is None:
+                from collections import Counter
+                from unittest.mock import patch
+                from wordcel.language import _zeyrek, turkish_analyzer
+                from wordcel.language.turkish_ranking import read_counts
+                counts_file = os.environ.get("WORDCEL_TURKISH_COUNTS")
+                if counts_file:
+                    counts = read_counts(Path(counts_file))
+                    assert counts
+                    with patch.object(_zeyrek.TurkishAnalyzer, "_load_family_counts", return_value=Counter(counts)):
+                        parser = _zeyrek.TurkishAnalyzer()
+                else:
+                    parser = _zeyrek.TurkishAnalyzer(rebuild_ranking=True)
+                engine._turkish_analyzer = turkish_analyzer.TurkishAnalyzer()
+                engine._turkish_analyzer.engine = parser
             result = asdict(engine.search(request["text"], foreign=request["foreign"],
                 pair=(request["foreign"], request["partner"]), source=request.get("source") or "auto",
-                exact_only=request["exact_only"], max_lookup_length=request["max_length"], romaji=request["romaji"]))
-            for key in ("translation", "translation_model", "analyses"):
+                exact_only=request["exact_only"], max_lookup_length=request["max_length"], romaji=request["romaji"],
+                morphology=morphology, context=tuple(request["context"]) if request.get("context") else None))
+            for key in ("translation", "translation_model"):
                 assert not result.pop(key)
         elif kind == "reverse":
             result = [asdict(e) for e in db.reverse(**request)]

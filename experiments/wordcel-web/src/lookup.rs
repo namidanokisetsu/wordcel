@@ -70,7 +70,7 @@ pub struct Entry {
     pub frequencies: Vec<Frequency>,
     pub inflection: Vec<String>,
     pub pitches: Vec<Value>,
-    pub morphology: Vec<Value>,
+    pub morphology: Vec<crate::turkish::Analysis>,
     pub lookup_length: usize,
 }
 

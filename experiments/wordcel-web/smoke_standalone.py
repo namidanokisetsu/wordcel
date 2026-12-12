@@ -19,10 +19,11 @@ def smoke(app):
         report = root / "paint.json"
         for language, text, visible in [
                 ("tr", "kitaplar", ["kitap", "TDK", "book", "Masada bir kitap var."]),
+                ("tr", "kitabımızdan", ["kitap", "TDK", "book"]),
                 ("ja", "nihon", ["日本", "Japan"]),
                 ("tr", "race", ["koşmak", "yarışmak"])]:
             request = dict(kind="search", foreign=language, partner="en", text=text, exact_only=False,
-                           romaji=True, max_length=25)
+                           romaji=True, max_length=25, morphology=text == "kitabımızdan")
             expected = json.loads(subprocess.check_output(
                 [sys.executable, HERE / "parity/library_oracle.py", packs], input=json.dumps(request),
                 encoding="utf-8", env=dict(os.environ, PYTHONPATH=str(REFERENCE_DIR / "src"))))
