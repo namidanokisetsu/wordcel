@@ -173,6 +173,25 @@ class DictionaryPresentationTests(unittest.TestCase):
         self.render(value)
         self.assertEqual(self.browser.document().find("Third meaning").block().textList().count(), 3)
 
+    def test_example_indent_preserves_font_size_and_applies_to_wrapped_lines(self):
+        for node in ({"data": {"content": "example-sentence"}},
+                     {"style": {"fontSize": "0.9em", "marginTop": "0.1em"}}):
+            def rendered_block(attrs):
+                example = {"tag": "div", "content": "An example sentence. " * 12, **attrs}
+                value = result(({"type": "structured-content", "content": ["Meaning", example]},))
+                self.render(value)
+                return self.browser.document().find("An example sentence.").block()
+            reference = rendered_block({"style": {"fontSize": "0.9em"}} if "style" in node else {})
+            font = reference.begin().fragment().charFormat().font()
+            block = rendered_block(node)
+            self.assertEqual(block.begin().fragment().charFormat().font(), font)
+            self.assertGreater(block.blockFormat().leftMargin(), 0)
+            self.assertGreater(block.layout().lineCount(), 1)
+            self.render(result(({"type": "structured-content", "content": [
+                "Meaning", {"tag": "div", "content": "An example sentence.", **node}]},)),
+                preview=True, compact=False)
+            self.assertEqual(self.browser.document().find("An example sentence.").block().blockFormat().leftMargin(), 0)
+
     def test_wiktionary_legacy_pos_headings_separate_numbered_entries_with_grammar_hidden(self):
         def definitions(meanings):
             return ({"type": "structured-content", "content": {"tag": "ol", "content": [

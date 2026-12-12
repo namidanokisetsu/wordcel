@@ -441,6 +441,10 @@ class _GlossConverter(StructuredContentConverter):
                     safe_style["backgroundColor"] = self.colors["hover"]
             if turkdict_example or "example" in semantic_kind or semantic_kind in ("grammar", "etymology", "extrainfo"):
                 safe_style["color"] = self.colors["muted"]
+            if not self.preview and (turkdict_example or semantic_kind in ("examplesentence", "examples")):
+                from wordcel.gui.text_direction import direction
+                side = "marginRight" if direction(tag_text(content)) == "rtl" else "marginLeft"
+                safe_style[side] = f"{round(config.font_size_definitions * .75)}px"
             size = style.get("fontSize", "")
             if isinstance(size, str) and re.fullmatch(r"0?\.[7-9]em", size):
                 safe_style["fontSize"] = size
