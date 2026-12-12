@@ -79,9 +79,71 @@ impl Selection {
 struct Scan {
     snapshot: Option<Arc<DynamicImage>>,
     frame: Frame,
-    top: i32,
-    height: u32,
+    crop: Option<[i32; 4]>,
     size: [u32; 2],
+}
+
+impl Display {
+    fn ocr_scale(self, _size: [u32; 2]) -> [f64; 2] {
+        #[cfg(windows)]
+        {
+            [self.scale; 2]
+        }
+        #[cfg(target_os = "macos")]
+        {
+            std::array::from_fn(|i| _size[i] as f64 / self.bounds[i + 2] as f64)
+        }
+    }
+}
+
+// Grow only edges touched by the pointed paragraph, including possible line wraps.
+fn expand(
+    lines: &[ocr::Paragraph],
+    crop: [i32; 4],
+    [w, h]: [i32; 2],
+    [x, y]: [i32; 2],
+) -> [i32; 4] {
+    let [l, t, r, b] = crop;
+    let (width, height) = (r - l, b - t);
+    let (u, v) = (
+        (x - l) as f64 / width as f64,
+        (y - t) as f64 / height as f64,
+    );
+    for line in lines {
+        let boxes = line.words.iter().filter_map(|word| word.bounds);
+        if !boxes.clone().any(|a| {
+            (u - a.center_x).abs() <= a.width / 2. && (v - a.center_y).abs() <= a.height / 2.
+        }) {
+            continue;
+        }
+        let (mx, my) = (6. / width as f64, 6. / height as f64);
+        let mut next = crop;
+        // A densely packed page may group many unrelated lines into one paragraph.
+        for a in boxes.filter(|a| {
+            if line.is_vertical {
+                (u - a.center_x).abs() <= a.width / 2.
+            } else {
+                (v - a.center_y).abs() <= a.height / 2.
+            }
+        }) {
+            let right = a.center_x + a.width / 2. >= 1. - mx;
+            let bottom = a.center_y + a.height / 2. >= 1. - my;
+            if a.center_x - a.width / 2. <= mx || (bottom && line.is_vertical) {
+                next[0] = (l - width / 2).max(0);
+            }
+            if a.center_y - a.height / 2. <= my {
+                next[1] = (t - height / 2).max(0);
+            }
+            if right {
+                next[2] = (r + width / 2).min(w);
+            }
+            if bottom || (right && !line.is_vertical) {
+                next[3] = (b + height / 2).min(h);
+            }
+        }
+        return next;
+    }
+    crop
 }
 
 impl Scan {
@@ -90,45 +152,70 @@ impl Scan {
         Ok(Self {
             snapshot: screenshot.then(|| Arc::new(image.clone())),
             frame: Frame::new(engine.scan(image)?),
-            top: 0,
-            height: size[1],
+            crop: None,
             size,
         })
     }
 
-    // Publish the lines around the pointer while the rest of the frozen screen is recognized.
-    fn first_lines(
+    fn pointed(
         engine: &Recognizer,
-        image: &DynamicImage,
-        y: i32,
+        image: Arc<DynamicImage>,
+        screen: Display,
+        point: [i32; 2],
         screenshot: bool,
-    ) -> Option<Self> {
-        const BAND: u32 = 256;
+    ) -> Result<Self> {
         let size = [image.width(), image.height()];
-        if size[1] <= BAND * 2 {
-            return None;
+        let [x, y] = screen.pixel(point, size);
+        let [sx, sy] = screen.ocr_scale(size);
+        let [w, h] = size.map(|n| n as i32);
+        let mut crop = [
+            (x - (600. * sx) as i32).max(0),
+            (y - (240. * sy) as i32).max(0),
+            (x + (600. * sx) as i32).min(w),
+            (y + (240. * sy) as i32).min(h),
+        ];
+        let mut retries = 2;
+        loop {
+            let [l, t, r, b] = crop;
+            let lines =
+                engine.scan(image.crop_imm(l as u32, t as u32, (r - l) as u32, (b - t) as u32))?;
+            if retries > 0 {
+                let expanded = expand(&lines, crop, [w, h], [x, y]);
+                if expanded != crop {
+                    retries -= 1;
+                    crop = expanded;
+                    continue;
+                }
+            }
+            return Ok(Self {
+                snapshot: screenshot.then_some(image),
+                frame: Frame::new(lines),
+                crop: Some(crop),
+                size,
+            });
         }
-        let top = (y.max(0) as u32)
-            .saturating_sub(BAND / 2)
-            .min(size[1] - BAND);
-        let lines = engine.scan(image.crop_imm(0, top, size[0], BAND)).ok()?;
-        Some(Self {
-            snapshot: screenshot.then(|| Arc::new(image.clone())),
-            frame: Frame::new(lines),
-            top: top as i32,
-            height: BAND,
-            size,
-        })
+    }
+
+    fn covers(&self, screen: Display, point: [i32; 2]) -> bool {
+        let Some([l, t, r, b]) = self.crop else {
+            return true;
+        };
+        let [x, y] = screen.pixel(point, self.size);
+        let [sx, sy] = screen.ocr_scale(self.size);
+        let [dx, dy] = [(16. * sx) as i32, (16. * sy) as i32];
+        (l == 0 || x >= l + dx)
+            && (t == 0 || y >= t + dy)
+            && (r == self.size[0] as i32 || x < r - dx)
+            && (b == self.size[1] as i32 || y < b - dy)
     }
 
     fn select(&self, point: [i32; 2], language: &str) -> Option<Selection> {
-        let y = point[1] - self.top;
-        if !(0..self.height as i32).contains(&y) {
-            return None;
-        }
+        let [l, t, r, b] = self
+            .crop
+            .unwrap_or([0, 0, self.size[0] as i32, self.size[1] as i32]);
         let point = [
-            point[0] as f64 / self.size[0] as f64,
-            y as f64 / self.height as f64,
+            (point[0] - l) as f64 / (r - l) as f64,
+            (point[1] - t) as f64 / (b - t) as f64,
         ];
         let hit = self.frame.hit(point, language)?;
         Some(Selection {
@@ -161,4 +248,24 @@ pub fn replay(
         };
         let _ = commands.send(Action::Scanned(run().map_err(|e| e.to_string())));
     });
+}
+
+#[cfg(windows)]
+#[test]
+fn pointed_frame_reuses_the_crop_until_its_inner_edge() {
+    let screen = Display {
+        bounds: [0, 0, 3840, 2160],
+        work: [0, 0, 3840, 2160],
+        fullscreen: None,
+        scale: 1.5,
+    };
+    let frame = Scan {
+        snapshot: None,
+        frame: Frame::new(vec![]),
+        crop: Some([0, 0, 1800, 720]),
+        size: [3840, 2160],
+    };
+    assert!(frame.covers(screen, [0, 0]));
+    assert!(frame.covers(screen, [1775, 695]));
+    assert!(!frame.covers(screen, [1776, 695]));
 }

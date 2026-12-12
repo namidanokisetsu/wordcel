@@ -216,9 +216,11 @@ fn scan_bindings() {
     }
 }
 
+type Request = (u64, Display, bool, Option<[i32; 2]>);
+
 pub enum Event {
     Start(super::Provider, Keys, bool, bool),
-    Capture(u64, Display, bool, Sender<(u64, Display, bool)>),
+    Capture(u64, Display, bool, Sender<Request>),
     Copied(std::result::Result<String, String>),
     Hide,
     Pin,
@@ -236,7 +238,7 @@ pub struct Session {
     stopped: Arc<AtomicBool>,
     pub region: Option<Region>,
     pub excluded: bool,
-    capture: Sender<(u64, Display, bool)>,
+    capture: Sender<Request>,
 }
 
 impl Drop for Session {
@@ -256,7 +258,7 @@ impl Session {
                 if !self.excluded {
                     visible(window, false);
                 }
-                let _ = self.capture.send((0, screen, true));
+                let _ = self.capture.send((0, screen, true, None));
             }
         }
     }
@@ -275,7 +277,7 @@ impl Session {
         let stopped = Arc::new(AtomicBool::new(false));
         let generation = Arc::new(AtomicU64::new(0));
         let pinned = Arc::new(AtomicBool::new(false));
-        let (request, rx) = mpsc::channel::<(u64, Display, bool)>();
+        let (request, rx) = mpsc::channel::<Request>();
         let session = Self {
             restore_search,
             region,
@@ -301,7 +303,8 @@ impl Session {
                     return;
                 }
             };
-            for (ticket, screen, regional) in rx {
+            let mut frozen = None;
+            for (ticket, screen, regional, moved) in rx {
                 if stop.load(SeqCst) {
                     break;
                 }
@@ -319,26 +322,33 @@ impl Session {
                 if token.load(SeqCst) != ticket {
                     continue;
                 }
-                let scan = if regional {
-                    region.unwrap().capture(screen)
-                } else {
-                    screen.capture()
-                }
-                .and_then(|image| {
-                    if !regional && provider.paddle {
-                        if let Ok((display, point)) = Display::pointer() {
-                            if display == screen {
-                                let pixel = screen.pixel(point, [image.width(), image.height()]);
-                                if let Some(first) =
-                                    Scan::first_lines(&engine, &image, pixel[1], screenshot)
-                                {
-                                    let _ = result.send((ticket, Ok(first)));
-                                }
-                            }
-                        }
+                let scan = (|| {
+                    if regional {
+                        frozen = None;
+                        return Scan::recognize(
+                            &engine,
+                            region.unwrap().capture(screen)?,
+                            screenshot,
+                        );
                     }
-                    Scan::recognize(&engine, image, screenshot)
-                })
+                    if !provider.paddle {
+                        return Scan::recognize(&engine, screen.capture()?, screenshot);
+                    }
+                    if moved.is_none() {
+                        frozen = Some(Arc::new(screen.capture()?));
+                    }
+                    let image = frozen.as_ref().ok_or("Missing frozen screen")?;
+                    let point = moved.or_else(|| {
+                        Display::pointer()
+                            .ok()
+                            .filter(|(s, _)| *s == screen)
+                            .map(|(_, p)| p)
+                    });
+                    match point {
+                        Some(p) => Scan::pointed(&engine, image.clone(), screen, p, screenshot),
+                        None => Scan::recognize(&engine, (**image).clone(), screenshot),
+                    }
+                })()
                 .map_err(|e| e.to_string());
                 if result.send((ticket, scan)).is_err() {
                     break;
@@ -399,8 +409,7 @@ impl Session {
                     if key == ticket {
                         match value {
                             Ok(scan) => {
-                                refresh =
-                                    (scan.height == scan.size[1]).then(std::time::Instant::now);
+                                refresh = Some(std::time::Instant::now());
                                 frame = Some(scan);
                                 cursor = None;
                             }
@@ -465,11 +474,25 @@ impl Session {
                     && refresh.is_some_and(|t| t.elapsed() >= Duration::from_millis(500))
                 {
                     refresh = None;
-                    if request.send((ticket, screen, regional)).is_err() {
+                    if request.send((ticket, screen, regional, None)).is_err() {
                         break;
                     }
                 }
                 let Some(scan) = &frame else { continue };
+                if !regional && !scan.covers(screen, point) {
+                    ticket = NEXT.fetch_add(1, SeqCst);
+                    active.store(ticket, SeqCst);
+                    generation.store(ticket, SeqCst);
+                    frame = None;
+                    refresh = None;
+                    last = None;
+                    if !send(Event::Hide)
+                        || request.send((ticket, screen, false, Some(point))).is_err()
+                    {
+                        break;
+                    }
+                    continue;
+                }
                 if clicked && cursor == Some(point) && last.is_some() {
                     pinned.store(true, SeqCst);
                     if !send(Event::Pin) {

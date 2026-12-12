@@ -694,7 +694,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             // Serialize hiding with frame requests, including rapid re-presses and display changes.
                             shown = 0;
                             scan::live::visible(&window, false);
-                            if worker.send((ticket, screen, regional)).is_err() {
+                            if worker.send((ticket, screen, regional, None)).is_err() {
                                 let _ = live_proxy.send_event(Message::Live(
                                     id,
                                     Control::End(Some("Screen unavailable.".into())),
