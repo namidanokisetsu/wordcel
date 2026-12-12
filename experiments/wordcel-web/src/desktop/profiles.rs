@@ -22,6 +22,16 @@ impl Desktop {
         }
         out
     }
+    pub(super) fn startup(&mut self, id: &str) -> Result<()> {
+        if !id.is_empty() && !self.profiles.contains(id) {
+            return Err("Unknown profile.".into());
+        }
+        let mut next = self.settings.clone();
+        next["startup"] = json!(id);
+        save(&self.settings_path, &next)?;
+        self.settings = next;
+        Ok(())
+    }
     pub(super) fn change_profile(
         &mut self,
         root: &Path,
@@ -44,6 +54,9 @@ impl Desktop {
                 }
                 order.shift_remove(id);
                 active = order[index.min(order.len() - 1)].clone();
+                if next["startup"] == id {
+                    next["startup"] = json!(active);
+                }
                 if let Some(custom) = next["custom"].as_array_mut() {
                     custom.retain(|v| v != id)
                 }

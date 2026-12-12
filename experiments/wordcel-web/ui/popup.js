@@ -184,7 +184,10 @@ let packs = [];
 function refreshPacks(data) {
     packs = data.packs;
     for (const code of data.languages) {
-        if (![...language.options].some(o => o.value === code)) language.add(new Option(code.toUpperCase(), code));
+        if (![...language.options].some(o => o.value === code)) {
+            language.add(new Option(code.toUpperCase(), code));
+            element("startup").add(new Option(code.toUpperCase(), code));
+        }
     }
     if (!pinned && !composing && query.value.trim()) lookup(query.value);
 }
@@ -260,6 +263,11 @@ function changeProfile(operation) {
 function populate(data) {
     profiles = data.profiles;
     activeProfile = data.language;
+    const startup = element("startup");
+    startup.replaceChildren(new Option("Last used", ""));
+    for (const id of data.languages) startup.add(new Option(profiles?.[id]?.name || id.toUpperCase(), id));
+    startup.value = data.startup || "";
+    startup.onchange = () => send("startup", {id:startup.value});
     language.replaceChildren();
     for (const code of data.languages) {
         language.add(new Option(profiles?.[code]?.name || data.profileNames?.[code] || code.toUpperCase(), code));
@@ -382,6 +390,9 @@ window.receive = data => {
         painted(0, performance.now());
         if (data.importing) query.value = data.initial;
         else if (data.initial) lookup(data.initial, data.hover, data.offset, language.value, false, data.vertical);
+    } else if (data.type === "startup") {
+        element("startup").value = data.startup || "";
+        element("profile-error").textContent = data.error || "";
     } else if (data.type === "profile") {
         if (data.error) {
             (profileEditor.open ? element("profile-error") : statusText).textContent = data.error;

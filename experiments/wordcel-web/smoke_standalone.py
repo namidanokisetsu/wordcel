@@ -66,7 +66,15 @@ def smoke(app):
                 [sys.executable, HERE / "parity/library_oracle.py", packs], input=json.dumps(request),
                 encoding="utf-8", env=dict(os.environ, PYTHONPATH=str(REFERENCE_DIR / "src"))))
             report.unlink(missing_ok=True)
-            args = ["--data-dir", str(root), "--profile", language, "--paint-report", str(report)]
+            args = ["--data-dir", str(root), "--paint-report", str(report)]
+            profile = language
+            if hover or image:
+                profile = "profile-1"
+                settings = {"startup": profile, "active": "ar", "custom": [profile], "serial": 1,
+                            "profiles": {profile: {"language": language, "name": "Game", "target": "ja" if language == "en" else "en"}}}
+                (root / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
+            else:
+                args.extend(["--profile", language])
             args.extend(["--ocr-image", str(image), "60", "70"] if image else ["--query", text])
             if hover or image:
                 if hover:
@@ -80,7 +88,7 @@ def smoke(app):
             imports.clear()
             page = json.loads(report.read_bytes())
             assert "error" not in page, page
-            assert page["query"] == text[slice(*span)] and page["language"] == language, page
+            assert page["query"] == text[slice(*span)] and page["language"] == profile, page
             assert page["ids"] == [e["id"] for e in expected["entries"]], page
             if language == "ja":
                 assert page["pitch"] == [["に", "mora"], ["ほ", "mora high drop"], ["ん", "mora"]], page

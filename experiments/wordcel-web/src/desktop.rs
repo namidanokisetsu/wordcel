@@ -151,6 +151,7 @@ impl Desktop {
         let preferred = options
             .profile
             .as_deref()
+            .or_else(|| settings["startup"].as_str().filter(|id| !id.is_empty()))
             .or_else(|| settings["active"].as_str())
             .unwrap_or("ja");
         let library = Library::open(&options.library, settings["dictionaries"].get(preferred))?;
@@ -497,6 +498,10 @@ pub fn serve(
                 ));
                 continue;
             }
+            Action::Startup { id } => {
+                let error = app.startup(&id).err().map(|e| e.to_string());
+                json!({"version":1,"type":"startup","startup":app.settings["startup"],"error":error})
+            }
             Action::Profile {
                 id,
                 source,
@@ -508,7 +513,7 @@ pub fn serve(
                     .change_profile(&options.library, &id, &operation, &name, &target, &source)
                     .err()
                     .map(|e| e.to_string());
-                json!({"version":1,"type":"profile","error":error,"language":app.active,"profiles":app.descriptions(),
+                json!({"version":1,"type":"profile","error":error,"language":app.active,"startup":app.settings["startup"],"profiles":app.descriptions(),
                     "languages":app.profiles.iter().collect::<Vec<_>>(),"packs":app.dictionaries(),"layouts":app.settings["layouts"],"scanKeys":app.settings["scanKeys"]})
             }
             Action::Ready => {
@@ -527,7 +532,7 @@ pub fn serve(
                         .send(Action::Archives(std::mem::take(&mut options.archives)))
                         .map_err(|_| "Import queue closed")?;
                 }
-                json!({"version":1,"type":"init","profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
+                json!({"version":1,"type":"init","startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"],"layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "vertical":options.vertical,"probe":options.report.is_some(),
                 "timing":options.report.is_some() || std::env::var("WORDCEL_TIMING").as_deref()==Ok("1")})
@@ -628,6 +633,11 @@ mod tests {
         app.change_profile(&options.library, "ja", "select", "", "", "ja")?;
         assert_eq!(app.dictionaries(), expected);
         assert_eq!(app.partner("ja"), "en");
+        app.startup(&copy)?;
+        assert_eq!(Desktop::open(&options)?.active, copy);
+        app.startup("")?;
+        assert_eq!(Desktop::open(&options)?.active, "ja");
+        app.startup(&copy)?;
         app.change_profile(&options.library, &copy, "delete", "", "", "ja")?;
         let mut app = Desktop::open(&options)?;
         assert!(!app.profiles.contains(&copy));
