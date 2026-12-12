@@ -578,7 +578,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                     Some(selection::Action::Read) => {
-                        selection.start(activation.clone(), false, true)
+                        selection.start(&window, activation.clone(), false, true)
                     }
                     None => {}
                 }
@@ -786,7 +786,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         indicator.pending = Some(id.to_owned());
                     }
                     if matches!(action.as_str(), "search" | "translate") && !window.is_focused() {
-                        selection.start(activation.clone(), action == "translate", false);
+                        selection.start(&window, activation.clone(), action == "translate", false);
                     } else if action == "search" && live.is_none() && window.is_visible() {
                         let _ = view.evaluate_script("window.toggleSearch()");
                     } else if action == "translate" {

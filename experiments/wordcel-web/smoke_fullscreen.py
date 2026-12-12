@@ -228,6 +228,17 @@ def main():
             assert wait(lambda: recorded((*visits, ("ran",), ("run",)))), "Selection not recorded"
             assert sequence == user.GetClipboardSequenceNumber(), "Automatic lookup changed clipboard"
             print("Passive selection opened without activation or clipboard mutation", flush=True)
+            user.SetFocus(wintypes.HWND(target))
+            app.clipboard().setText("retained")
+            def copy_selected(event):
+                if event.nativeVirtualKey() == 0x43 and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                    app.clipboard().setText("ran")
+            fixture.keyPressEvent = copy_selected
+            key(0x76, True)
+            key(0x76, False)
+            assert wait(lambda: recorded((*visits, ("ran",), ("run",), ("ran",)))), "Missing Copy fallback"
+            assert app.clipboard().text() == "retained", "Original clipboard was lost"
+            print("Search read selection from a Copy-only view and restored the clipboard", flush=True)
         finally:
             user.SetCursorPos(cursor.x, cursor.y)
             if windows:

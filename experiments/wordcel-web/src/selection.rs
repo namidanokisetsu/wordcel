@@ -1,3 +1,5 @@
+#[cfg(windows)]
+mod copy;
 mod gestures;
 use crate::Message;
 pub use gestures::{Action, Gestures};
@@ -16,7 +18,13 @@ pub struct Capture {
 }
 
 impl Capture {
-    pub fn start(&mut self, proxy: EventLoopProxy<Message>, translate: bool, passive: bool) {
+    pub fn start(
+        &mut self,
+        _window: &tao::window::Window,
+        proxy: EventLoopProxy<Message>,
+        translate: bool,
+        passive: bool,
+    ) {
         self.passive = passive;
         self.generation += 1;
         let id = self.generation;
@@ -26,14 +34,35 @@ impl Capture {
         }
         let (tx, rx) = mpsc::channel();
         let busy = self.busy.clone();
+        #[cfg(windows)]
+        let owner = tao::platform::windows::WindowExtWindows::hwnd(_window);
+        let timeout = if cfg!(windows) && !passive { 2000 } else { 450 };
+        #[cfg(windows)]
+        let source =
+            unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow().0 as isize };
+        let started = std::time::Instant::now();
         std::thread::spawn(move || {
+            #[cfg(windows)]
+            let result = selected()
+                .or_else(|| {
+                    if passive {
+                        return None;
+                    }
+                    copy::read(
+                        windows::Win32::Foundation::HWND(source as _),
+                        owner,
+                        started + Duration::from_millis(1500),
+                    )
+                })
+                .unwrap_or_default();
+            #[cfg(target_os = "macos")]
             let result = selected().unwrap_or_default();
             busy.store(false, Ordering::SeqCst);
             let _ = tx.send(result);
         });
         std::thread::spawn(move || {
             let text = rx
-                .recv_timeout(Duration::from_millis(450))
+                .recv_timeout(Duration::from_millis(timeout).saturating_sub(started.elapsed()))
                 .unwrap_or_default();
             let _ = proxy.send_event(Message::Selected(
                 id,
@@ -118,7 +147,7 @@ fn selected() -> Option<String> {
                 CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
             let focused = automation.GetFocusedElement().ok()?;
             if focused.CurrentIsPassword().ok()?.as_bool() {
-                return None;
+                return Some(String::new());
             }
             let pattern: IUIAutomationTextPattern =
                 focused.GetCurrentPatternAs(UIA_TextPatternId).ok()?;
@@ -127,7 +156,7 @@ fn selected() -> Option<String> {
                 return None;
             }
             let text = ranges.GetElement(0).ok()?.GetText(4000).ok()?.to_string();
-            (GetForegroundWindow() == source).then_some(text)
+            (GetForegroundWindow() == source && !text.trim().is_empty()).then_some(text)
         })();
         CoUninitialize();
         text
