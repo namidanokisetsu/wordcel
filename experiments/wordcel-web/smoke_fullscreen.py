@@ -156,13 +156,14 @@ def main():
                 user.keybd_event(code, 0, 0, 0)
                 user.keybd_event(code, 0, 2, 0)
                 overlay = wait(selector)
-                assert overlay and not visible(), "Missing frozen region selector"
+                assert overlay, "Missing frozen region selector"
+                assert bool(visible()) == (code == 0x75), "Search changed visibility during Grab text"
                 return overlay
 
             grab()
             user.keybd_event(0x1B, 0, 0, 0)
             user.keybd_event(0x1B, 0, 2, 0)
-            assert wait(visible) and sequence == user.GetClipboardSequenceNumber(), "Grab cancellation failed"
+            assert wait(lambda: not selector()) and visible() and sequence == user.GetClipboardSequenceNumber(), "Grab cancellation failed"
             def drag(overlay):
                 bounds = wintypes.RECT()
                 assert user.GetWindowRect(overlay, ctypes.byref(bounds))

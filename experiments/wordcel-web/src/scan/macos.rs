@@ -58,6 +58,9 @@ pub fn restore(window: &Window, (behavior, mask): (Behavior, Style)) {
     native(window).setCollectionBehavior(behavior);
     native(window).setStyleMask(mask);
 }
+pub fn disable_transitions(window: &Window) {
+    native(window).setAnimationBehavior(objc2_app_kit::NSWindowAnimationBehavior::None);
+}
 pub fn visible(window: &Window, show: bool) {
     if show {
         native(window).orderFrontRegardless()

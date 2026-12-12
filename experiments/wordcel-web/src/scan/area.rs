@@ -183,6 +183,7 @@ impl Overlay {
         snapshot: Snapshot,
     ) -> Result<Self> {
         let window = Arc::new(selector(monitor).build(target)?);
+        super::platform::disable_transitions(&window);
         window.set_cursor_icon(CursorIcon::Crosshair);
         let context = Context::new(window.clone())?;
         let mut surface = Surface::new(&context, window.clone())?;
@@ -257,12 +258,14 @@ impl Area {
         if self.monitors.is_empty() {
             return Err("No display available.".into());
         }
-        self.restore = window.is_visible();
+        self.restore = hover && window.is_visible();
         self.language = language;
         self.hover = hover;
         self.generation += 1;
         self.busy = true;
-        window.set_visible(false);
+        if self.restore {
+            window.set_visible(false);
+        }
         let id = self.generation;
         let monitors = self.monitors.clone();
         std::thread::spawn(move || {

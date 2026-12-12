@@ -327,6 +327,25 @@ impl Display {
         point
     }
 }
+pub fn disable_transitions(window: &tao::window::Window) {
+    use tao::platform::windows::WindowExtWindows;
+    use windows::Win32::{
+        Foundation::HWND,
+        Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED},
+    };
+    let disabled = 1i32;
+    unsafe {
+        if let Err(e) = DwmSetWindowAttribute(
+            HWND(window.hwnd() as _),
+            DWMWA_TRANSITIONS_FORCEDISABLED,
+            std::ptr::from_ref(&disabled).cast(),
+            size_of::<i32>() as u32,
+        ) {
+            eprintln!("Window transitions: {e}");
+        }
+    }
+}
+
 pub fn visible(window: &tao::window::Window, show: bool) {
     use tao::platform::windows::WindowExtWindows;
     use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
