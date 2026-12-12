@@ -1,3 +1,5 @@
+pub mod live;
+mod windows;
 use crate::Action;
 use image::DynamicImage;
 use std::{path::PathBuf, sync::mpsc::Sender};
@@ -7,6 +9,8 @@ use wordcel_web::{
 };
 
 pub struct Selection {
+    pub anchor: Option<serde_json::Value>,
+    pub generation: u64,
     pub text: String,
     pub query: String,
     pub language: String,
@@ -51,6 +55,8 @@ impl Scan {
         ];
         let hit = self.frame.hit(point, language)?;
         Some(Selection {
+            anchor: None,
+            generation: 0,
             text: hit.text.into(),
             query: hit.query.into(),
             language: language.into(),

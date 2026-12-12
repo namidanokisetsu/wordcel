@@ -439,16 +439,19 @@ pub fn serve(
             }
             #[cfg(windows)]
             Action::Scanned(selection) => {
+                let generation = selection.as_ref().map_or(0, |s| s.generation);
                 let resolve = || -> Result<Value> {
                     let selected = selection?;
                     let mut hit = selected.hit();
                     let result = hit.resolve(&app.search, 25, hit.language == "tr")?;
                     let mut data = app.present(1, hit.text, true, hit.start, hit.end, result)?;
                     data["profile"] = hit.language.into();
+                    data["anchor"] = selected.anchor.into();
                     Ok(data)
                 };
                 let mut data =
                     resolve().unwrap_or_else(|e| json!({"version":1,"id":1,"error":e.to_string()}));
+                data["generation"] = generation.into();
                 data["type"] = "scan".into();
                 data
             }
@@ -463,7 +466,7 @@ pub fn serve(
                         .send(Action::Archives(std::mem::take(&mut options.archives)))
                         .map_err(|_| "Import queue closed")?;
                 }
-                json!({"version":1,"type":"init","packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
+                json!({"version":1,"type":"init","scan":cfg!(windows),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "vertical":options.vertical,"probe":options.report.is_some(),
                 "timing":options.report.is_some() || std::env::var("WORDCEL_TIMING").as_deref()==Ok("1")})

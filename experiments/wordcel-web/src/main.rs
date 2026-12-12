@@ -84,6 +84,10 @@ struct DictionaryStyle {
 #[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
 enum Action {
     #[cfg(windows)]
+    Scan {
+        language: String,
+    },
+    #[cfg(windows)]
     #[serde(skip)]
     Scanned(std::result::Result<scan::Selection, String>),
     Import,
@@ -129,6 +133,7 @@ enum Action {
         pinned: bool,
     },
     Fit {
+        generation: Option<u64>,
         height: Option<u32>,
         anchor: Option<HoverAnchor>,
     },
@@ -136,10 +141,12 @@ enum Action {
 }
 
 enum Message {
+    #[cfg(windows)]
+    Live(u64, scan::live::Event),
     PickArchives,
     Result(Value),
     Pin(bool),
-    Fit(Option<u32>, Option<HoverAnchor>),
+    Fit(Option<u32>, Option<HoverAnchor>, Option<u64>),
     Close,
 }
 
@@ -196,11 +203,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 return;
             };
             match action {
-                Action::Fit { height, anchor } => {
-                    let _ = actions.send_event(Message::Fit(height, anchor));
+                Action::Fit {
+                    height,
+                    anchor,
+                    generation,
+                } => {
+                    let _ = actions.send_event(Message::Fit(height, anchor, generation));
                 }
                 Action::Pin { pinned } => {
                     let _ = actions.send_event(Message::Pin(pinned));
+                }
+                #[cfg(windows)]
+                Action::Scan { language } if !bridge => {
+                    let _ =
+                        actions.send_event(Message::Live(0, scan::live::Event::Start(language)));
                 }
                 Action::Import if writable => {
                     let _ = actions.send_event(Message::PickArchives);
@@ -247,9 +263,56 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = input.send_event(Message::Close);
     });
     let mut popup = PopupWindow::default();
+    #[cfg(windows)]
+    let live_proxy = event_loop.create_proxy();
+    #[cfg(windows)]
+    let mut live: Option<scan::live::Session> = None;
+    #[cfg(windows)]
+    let mut shown = 0;
     event_loop.run(move |event, _, control| {
         *control = ControlFlow::Wait;
         match event {
+            #[cfg(windows)]
+            Event::UserEvent(Message::Live(id, action)) => {
+                use scan::live::Event as Control;
+                if id != 0 && live.as_ref().is_none_or(|s| s.id != id) {
+                    return;
+                }
+                match action {
+                    Control::Start(language) if live.is_none() => {
+                        shown = 0;
+                        window.set_visible(false);
+                        live = Some(scan::live::Session::start(
+                            language,
+                            commands.clone(),
+                            live_proxy.clone(),
+                        ));
+                    }
+                    Control::Start(_) => {}
+                    Control::Hide => {
+                        shown = 0;
+                        window.set_visible(false);
+                    }
+                    Control::Pin => {
+                        if shown != 0 {
+                            let _ = view.evaluate_script("window.pinScan()");
+                        } else {
+                            let _ = live_proxy.send_event(Message::Live(id, Control::End(None)));
+                        }
+                    }
+                    Control::End(error) => {
+                        live = None;
+                        shown = 0;
+                        window.set_always_on_top(false);
+                        popup.fit(&window, None, None);
+                        let _ = view.evaluate_script(&format!(
+                            "window.endScan({})",
+                            serde_json::json!(error)
+                        ));
+                        window.set_visible(true);
+                    }
+                }
+            }
             Event::UserEvent(Message::PickArchives) => {
                 #[cfg(any(windows, target_os = "macos"))]
                 if let Some(paths) = rfd::FileDialog::new()
@@ -271,9 +334,57 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 event: WindowEvent::CloseRequested,
                 ..
             } => *control = ControlFlow::Exit,
-            Event::UserEvent(Message::Pin(pinned)) => window.set_always_on_top(pinned),
-            Event::UserEvent(Message::Fit(height, anchor)) => popup.fit(&window, height, anchor),
+            Event::UserEvent(Message::Pin(pinned)) => {
+                #[cfg(windows)]
+                if pinned && live.take().is_some() {
+                    window.set_visible(true);
+                }
+                window.set_always_on_top(pinned)
+            }
+            Event::UserEvent(Message::Fit(height, anchor, generation)) => {
+                #[cfg(windows)]
+                if let Some(session) = &live {
+                    if generation != Some(shown)
+                        || shown == 0
+                        || session.generation.load(std::sync::atomic::Ordering::SeqCst) != shown
+                    {
+                        return;
+                    }
+                    popup.fit(&window, height, anchor);
+                    window.set_always_on_top(true);
+                    use tao::platform::windows::WindowExtWindows;
+                    use windows::Win32::{
+                        Foundation::HWND,
+                        UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE},
+                    };
+                    unsafe {
+                        let _ = ShowWindow(HWND(window.hwnd() as _), SW_SHOWNOACTIVATE);
+                    }
+                    return;
+                }
+                if generation.unwrap_or(0) == 0 {
+                    popup.fit(&window, height, anchor)
+                }
+            }
             Event::UserEvent(Message::Result(data)) => {
+                #[cfg(windows)]
+                if let Some(generation) = data["generation"].as_u64().filter(|n| *n != 0) {
+                    if live.as_ref().is_none_or(|s| {
+                        s.generation.load(std::sync::atomic::Ordering::SeqCst) != generation
+                    }) {
+                        return;
+                    }
+                    if let Some(error) = data["error"].as_str() {
+                        if let Some(session) = &live {
+                            let _ = live_proxy.send_event(Message::Live(
+                                session.id,
+                                scan::live::Event::End(Some(error.into())),
+                            ));
+                        }
+                        return;
+                    }
+                    shown = generation;
+                }
                 if let Err(error) = view.evaluate_script(&format!("window.receive({data})")) {
                     eprintln!("Web view: {error}");
                     *control = ControlFlow::Exit;

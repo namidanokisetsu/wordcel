@@ -1,0 +1,203 @@
+use image::{DynamicImage, RgbaImage};
+use serde_json::{json, Value};
+use windows::Win32::{
+    Foundation::POINT,
+    Graphics::Gdi::*,
+    UI::{
+        HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
+        WindowsAndMessaging::GetCursorPos,
+    },
+};
+use wordcel_web::Result;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Display {
+    pub bounds: [i32; 4],
+    pub work: [i32; 4],
+    pub scale: f64,
+}
+
+impl Display {
+    pub fn pointer() -> Result<(Self, [i32; 2])> {
+        unsafe {
+            let mut cursor = POINT::default();
+            GetCursorPos(&mut cursor)?;
+            let monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
+            let mut info = MONITORINFO {
+                cbSize: size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            GetMonitorInfoW(monitor, &mut info).ok()?;
+            let mut dpi = 0;
+            let mut y = 0;
+            GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut y)?;
+            let rect = |r: windows::Win32::Foundation::RECT| {
+                [r.left, r.top, r.right - r.left, r.bottom - r.top]
+            };
+            let screen = Self {
+                bounds: rect(info.rcMonitor),
+                work: rect(info.rcWork),
+                scale: dpi as f64 / 96.,
+            };
+            Ok((
+                screen,
+                [
+                    cursor.x - info.rcMonitor.left,
+                    cursor.y - info.rcMonitor.top,
+                ],
+            ))
+        }
+    }
+
+    pub fn anchor(&self, point: [i32; 2], vertical: bool) -> Value {
+        let [x, y, _, _] = self.bounds;
+        let [a, b, w, h] = self.work;
+        let logical = |n: i32| (n as f64 / self.scale).round() as i32;
+        json!({"point":[x+logical(point[0]),y+logical(point[1])],
+            "area":[x+logical(a-x),y+logical(b-y),logical(w),logical(h)],
+            "origin":[x,y],"scale":self.scale,"preference":"more_room","vertical":vertical,
+            "expand_down":false,"source":null})
+    }
+
+    pub fn capture(&self) -> Result<DynamicImage> {
+        unsafe {
+            let screen = GetDC(None);
+            if screen.is_invalid() {
+                return Err("Screen unavailable.".into());
+            }
+            let pixels = copy(screen, self.bounds);
+            ReleaseDC(None, screen);
+            pixels
+        }
+    }
+}
+
+struct Surface {
+    dc: HDC,
+    bitmap: HBITMAP,
+    previous: HGDIOBJ,
+    pixels: *mut std::ffi::c_void,
+}
+
+impl Surface {
+    fn new(source: HDC, width: i32, height: i32) -> Result<Self> {
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                biHeight: -height,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        unsafe {
+            let mut pixels = std::ptr::null_mut();
+            let bitmap =
+                CreateDIBSection(Some(source), &info, DIB_RGB_COLORS, &mut pixels, None, 0)?;
+            let dc = CreateCompatibleDC(Some(source));
+            if dc.is_invalid() {
+                let _ = DeleteObject(bitmap.into());
+                return Err("Cannot allocate capture surface.".into());
+            }
+            let previous = SelectObject(dc, bitmap.into());
+            let surface = Self {
+                dc,
+                bitmap,
+                previous,
+                pixels,
+            };
+            if previous.is_invalid() || pixels.is_null() {
+                return Err("Cannot select capture bitmap.".into());
+            }
+            Ok(surface)
+        }
+    }
+}
+
+impl Drop for Surface {
+    fn drop(&mut self) {
+        unsafe {
+            if !self.previous.is_invalid() {
+                SelectObject(self.dc, self.previous);
+            }
+            let _ = DeleteDC(self.dc);
+            let _ = DeleteObject(self.bitmap.into());
+        }
+    }
+}
+
+fn copy(source: HDC, [x, y, w, h]: [i32; 4]) -> Result<DynamicImage> {
+    if w <= 0 || h <= 0 {
+        return Err("Invalid capture size.".into());
+    }
+    let len = (w as usize)
+        .checked_mul(h as usize)
+        .and_then(|n| n.checked_mul(4))
+        .filter(|n| *n <= isize::MAX as usize)
+        .ok_or("Capture too large.")?;
+    let surface = Surface::new(source, w, h)?;
+    let mut pixels = unsafe {
+        BitBlt(
+            surface.dc,
+            0,
+            0,
+            w,
+            h,
+            Some(source),
+            x,
+            y,
+            SRCCOPY | CAPTUREBLT,
+        )?;
+        GdiFlush().ok()?;
+        // A 32-bit top-down DIB has exactly four bytes per pixel and no row padding.
+        std::slice::from_raw_parts(surface.pixels.cast::<u8>(), len).to_vec()
+    };
+    for pixel in pixels.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+        pixel[3] = 255;
+    }
+    Ok(DynamicImage::ImageRgba8(
+        RgbaImage::from_raw(w as u32, h as u32, pixels).ok_or("Invalid capture buffer.")?,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn crop_dimensions_channels_and_origin() -> Result<()> {
+        unsafe {
+            let dc = GetDC(None);
+            let surface = Surface::new(dc, 8, 6);
+            ReleaseDC(None, dc);
+            let src = surface?;
+            SetPixel(
+                src.dc,
+                3,
+                2,
+                windows::Win32::Foundation::COLORREF(0x00332211),
+            );
+            SetPixel(
+                src.dc,
+                5,
+                3,
+                windows::Win32::Foundation::COLORREF(0x00665544),
+            );
+            let out = copy(src.dc, [3, 2, 3, 2])?.into_rgba8();
+            assert_eq!(out[(0, 0)].0, [17, 34, 51, 255]);
+            assert_eq!(out[(2, 1)].0, [68, 85, 102, 255]);
+        }
+        let display = Display {
+            bounds: [-1920, 0, 1920, 1080],
+            work: [-1920, 0, 1920, 1050],
+            scale: 1.5,
+        };
+        let anchor = display.anchor([150, 300], false);
+        assert_eq!(anchor["point"], json!([-1820, 200]));
+        assert_eq!(anchor["area"], json!([-1920, 0, 1280, 700]));
+        Ok(())
+    }
+}

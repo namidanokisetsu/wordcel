@@ -82,6 +82,7 @@ function content(html, images = {}) {
 
 function controls() {
     pin.disabled = !current;
+    element("scan").disabled = pinned || Boolean(dictionaries.dataset.busy);
     pin.setAttribute("aria-pressed", String(pinned));
     pin.textContent = pinned ? "Unpin" : "Pin";
     back.hidden = !history.length;
@@ -105,7 +106,7 @@ async function fit(placeAtSource = false) {
     // Use the same compact and pinned bounds as QuickLookupWindow.
     const anchor = page.data.anchor;
     send("fit", {height: Math.min(anchor?.area[3] ?? screen.availHeight, 340, Math.max(page.preview ? 72 : 190, height)),
-        anchor: placeAtSource && page.preview ? anchor : null});
+        anchor: placeAtSource && page.preview ? anchor : null, generation: page.data.generation || undefined});
 }
 
 function display(article, html) {
@@ -249,9 +250,35 @@ element("save-packs").onclick = () => {
 };
 element("close-packs").onclick = () => packDialog.close();
 element("import").onclick = () => send("import");
+let beforeScan = null;
+element("scan").onclick = () => {
+    if (pinned || composing || beforeScan) return;
+    ++revision; pending = null;
+    beforeScan = {current, history: history.slice(), text: query.value, scroll: current?.article.scrollTop};
+    send("scan", {language: language.value});
+};
+window.endScan = error => {
+    if (!beforeScan) return;
+    ++revision; pending = null;
+    current = beforeScan.current;
+    history.splice(0, history.length, ...beforeScan.history);
+    pages.replaceChildren(...history.map(p => p.article));
+    if (current) {
+        pages.append(current.article);
+        current.article.scrollTop = beforeScan.scroll;
+        applyAppearance(current.data.appearance);
+    }
+    query.value = beforeScan.text;
+    beforeScan = null;
+    statusText.textContent = error || "";
+    controls();
+    query.focus();
+};
+window.pinScan = () => { if (!pinned && current?.fromHover) pin.click(); };
 window.receive = data => {
     if (data.version !== 1) return;
     if (data.type === "init") {
+        element("scan").hidden = !data.scan;
         dictionaries.hidden = !data.writable;
         packs = data.packs || [];
         editor.init(data.layouts);
@@ -288,6 +315,7 @@ window.receive = data => {
     } else if (data.type === "import") {
         packDialog.close();
         dictionaries.dataset.busy = data.busy ? "1" : "";
+        element("scan").disabled = pinned || data.busy;
         dictionaries.textContent = data.busy ? "Cancel" : "Dictionaries";
         importStatus.textContent = data.busy ? (data.removing ? "Removing…" : "Importing…") :
             data.error || "Dictionaries updated.";
@@ -329,6 +357,10 @@ pin.onclick = () => {
     if (!current) return;
     ++revision; pending = null;
     pinned = !pinned;
+    if (pinned && beforeScan) {
+        beforeScan = null;
+        current.data.generation = 0;
+    }
     if (current.fromHover) {
         current.preview = !pinned;
         display(current.article, pinned ? current.data.full : current.data.preview);
