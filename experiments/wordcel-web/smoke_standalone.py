@@ -7,15 +7,23 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from fixtures import create_library
+from fixtures import create_library, import_yomitan
 from test_standalone_library import HERE, REFERENCE_DIR
 
 
 def smoke(app):
     with TemporaryDirectory(ignore_cleanup_errors=True) as temp:
         root = Path(temp)
-        packs = root / "dictionaries"
-        create_library(packs)
+        packs = root / "reference"
+        imports = []
+
+        def prepare(path, directory):
+            target = root / f"dictionary {len(imports)}.zip"
+            target.write_bytes(path.read_bytes())
+            imports.extend(["--import", str(target)])
+            import_yomitan(target, directory)
+
+        create_library(packs, prepare)
         report = root / "paint.json"
         for language, text, visible in [
                 ("tr", "kitaplar", ["kitap", "TDK", "book", "Masada bir kitap var."]),
@@ -41,7 +49,8 @@ def smoke(app):
             else:
                 span = [0, expected["matched_length"]]
             command = ["open", "-n", "-W", app, "--args"] if app.suffix == ".app" else [app]
-            subprocess.run([*command, *args], check=True, timeout=45, stdin=subprocess.DEVNULL)
+            subprocess.run([*command, *args, *imports], check=True, timeout=45, stdin=subprocess.DEVNULL)
+            imports.clear()
             page = json.loads(report.read_bytes())
             assert page["query"] == text[slice(*span)] and page["language"] == language, page
             assert page["ids"] == [e["id"] for e in expected["entries"]], page

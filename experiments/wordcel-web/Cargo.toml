@@ -23,3 +23,6 @@ unicode-general-category = "1.1.0"
 unicode-normalization = "0.1.26"
 wry = "0.58"
 zip = { version = "6", default-features = false, features = ["deflate"] }
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+rfd = { version = "0.15", default-features = false }

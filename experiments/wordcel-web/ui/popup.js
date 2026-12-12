@@ -167,9 +167,12 @@ function applyAppearance(palette) {
     root.setProperty("--font", CSS.escape(bundled[palette.font] || palette.font || "Wordcel"));
 }
 
+const importButton = element("import"), importStatus = element("import-status");
+importButton.onclick = () => send(importButton.dataset.busy ? "cancelimport" : "import");
 window.receive = data => {
     if (data.version !== 1) return;
     if (data.type === "init") {
+        importButton.hidden = !data.writable;
         editor.init(data.layouts);
         if (data.css) {
             const style = document.createElement("style");
@@ -183,7 +186,20 @@ window.receive = data => {
         query.disabled = false;
         if (!data.hover) query.focus();
         painted(0, performance.now());
-        if (data.initial) lookup(data.initial, data.hover, data.offset, language.value, false, data.vertical);
+        if (data.importing) query.value = data.initial;
+        else if (data.initial) lookup(data.initial, data.hover, data.offset, language.value, false, data.vertical);
+    } else if (data.type === "import") {
+        importButton.dataset.busy = data.busy ? "1" : "";
+        importButton.textContent = data.busy ? "Cancel" : "Import";
+        importButton.title = data.busy ? "Cancel import" : "Import Yomitan ZIP";
+        importStatus.textContent = data.busy ? "Importing…" : data.error || "Import complete.";
+        importStatus.hidden = false;
+        if (!data.busy) {
+            for (const code of data.languages) {
+                if (![...language.options].some(o => o.value === code)) language.add(new Option(code.toUpperCase(), code));
+            }
+            if (!pinned && !composing && query.value.trim()) lookup(query.value);
+        }
     } else if (data.type === "preset") editor.saved(data);
     else if (data.type === "result" && data.id === inFlight) {
         inFlight = null;

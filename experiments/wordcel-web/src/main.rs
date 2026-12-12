@@ -81,6 +81,12 @@ struct DictionaryStyle {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
 enum Action {
+    Import,
+    CancelImport,
+    #[serde(skip)]
+    Archives(Vec<std::path::PathBuf>),
+    #[serde(skip)]
+    Imported(Option<String>),
     Ready,
     Painted {
         id: u64,
@@ -116,6 +122,7 @@ enum Action {
 }
 
 enum Message {
+    PickArchives,
     Result(Value),
     Pin(bool),
     Fit(Option<u32>, Option<HoverAnchor>),
@@ -161,6 +168,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut context = WebContext::new(Some(options.web_data()));
     let (sender, inbox) = std::sync::mpsc::channel();
     let bridge = options.bridge;
+    let writable = options.writable;
+    let commands = sender.clone();
+    let worker = sender.clone();
     let view = WebViewBuilder::new_with_web_context(&mut context)
         .with_focused(!hover)
         .with_custom_protocol("wordcel".into(), |_, request| asset(request.uri().path()))
@@ -178,7 +188,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Action::Pin { pinned } => {
                     let _ = actions.send_event(Message::Pin(pinned));
                 }
-                Action::Close => {
+                Action::Import if writable => {
+                    let _ = actions.send_event(Message::PickArchives);
+                }
+                Action::Close if bridge => {
                     let _ = actions.send_event(Message::Close);
                 }
                 _ if !bridge => {
@@ -201,7 +214,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .build(&window)?;
     std::thread::spawn(move || {
         if !bridge {
-            if let Err(e) = desktop::serve(options, inbox, input.clone()) {
+            if let Err(e) = desktop::serve(options, inbox, worker, input.clone()) {
                 eprintln!("Wordcel startup: {e}");
                 let _ = input.send_event(Message::Close);
             }
@@ -223,6 +236,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     event_loop.run(move |event, _, control| {
         *control = ControlFlow::Wait;
         match event {
+            Event::UserEvent(Message::PickArchives) => {
+                #[cfg(any(windows, target_os = "macos"))]
+                if let Some(paths) = rfd::FileDialog::new()
+                    .set_title("Import dictionaries")
+                    .add_filter("Yomitan", &["zip"])
+                    .pick_files()
+                {
+                    let _ = commands.send(Action::Archives(paths));
+                }
+            }
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } if !bridge => {
+                let _ = commands.send(Action::Close);
+            }
             Event::UserEvent(Message::Close)
             | Event::WindowEvent {
                 event: WindowEvent::CloseRequested,

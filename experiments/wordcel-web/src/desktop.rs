@@ -5,7 +5,11 @@ use serde_json::{json, Value};
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::mpsc::Receiver,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{Receiver, Sender},
+        Arc,
+    },
 };
 use tao::event_loop::EventLoopProxy;
 use wordcel_web::{
@@ -17,6 +21,8 @@ use wordcel_web::{
 };
 
 pub struct Options {
+    pub writable: bool,
+    archives: Vec<PathBuf>,
     pub root: PathBuf,
     pub library: PathBuf,
     pub profile: Option<String>,
@@ -34,6 +40,7 @@ impl Options {
             .ok_or("Missing application data directory")?;
         let mut root = dirs.data_local_dir().to_owned();
         let mut library = None;
+        let mut archives = vec![];
         let mut profile = None;
         let mut report = None;
         let mut query = String::new();
@@ -50,6 +57,7 @@ impl Options {
                     root = value()?.into()
                 }
                 Some("--data-dir") => root = value()?.into(),
+                Some("--import") => archives.push(PathBuf::from(value()?)),
                 Some("--library") => library = Some(PathBuf::from(value()?)),
                 Some("--profile") => {
                     profile = Some(value()?.into_string().map_err(|_| "Invalid profile")?)
@@ -62,8 +70,14 @@ impl Options {
                 _ => return Err(format!("Unknown option {}", flag.to_string_lossy()).into()),
             }
         }
+        let writable = !bridge && library.is_none();
+        if !writable && !archives.is_empty() {
+            return Err("Cannot import into an external library.".into());
+        }
         let library = library.unwrap_or_else(|| root.join("dictionaries"));
         Ok(Self {
+            writable,
+            archives,
             root,
             library,
             profile,
@@ -137,6 +151,22 @@ impl Desktop {
             settings,
             settings_path,
         })
+    }
+
+    fn reload(&mut self, directory: &Path) -> Result<()> {
+        let library = Library::open(directory, None)?;
+        if !library.active("tr", None).is_empty() {
+            self.search.prepare_turkish()?;
+        }
+        self.profiles.extend(
+            library
+                .packs
+                .iter()
+                .filter(|p| p.enabled)
+                .map(|p| p.value("language").to_owned()),
+        );
+        self.search.library = library;
+        Ok(())
     }
 
     fn preset(&mut self, language: &str, name: &str, layout: Option<Layout>) -> Result<Value> {
@@ -221,15 +251,73 @@ impl Desktop {
 }
 
 pub fn serve(
-    options: Options,
+    mut options: Options,
     inbox: Receiver<Action>,
+    commands: Sender<Action>,
     proxy: EventLoopProxy<Message>,
 ) -> Result<()> {
     let mut app = Desktop::open(&options)?;
+    let mut job: Option<Arc<AtomicBool>> = None;
+    let mut closing = false;
     for action in inbox {
         let data = match action {
+            Action::Close | Action::CancelImport => {
+                closing |= matches!(action, Action::Close);
+                if let Some(cancel) = &job {
+                    cancel.store(true, Ordering::Relaxed);
+                } else if closing {
+                    let _ = proxy.send_event(Message::Close);
+                    break;
+                }
+                continue;
+            }
+            Action::Archives(paths) if options.writable && job.is_none() => {
+                let cancel = Arc::new(AtomicBool::new(false));
+                job = Some(cancel.clone());
+                let directory = options.library.clone();
+                let sender = commands.clone();
+                std::thread::spawn(move || {
+                    let mut error = None;
+                    for path in paths {
+                        if let Err(e) = wordcel_web::import::import(&path, &directory, None, || {
+                            cancel.load(Ordering::Relaxed)
+                        }) {
+                            eprintln!("Dictionary import: {e}");
+                            error = Some(if cancel.load(Ordering::Relaxed) {
+                                "Import cancelled.".into()
+                            } else {
+                                format!(
+                                    "Could not import {}.",
+                                    path.file_name().unwrap_or_default().to_string_lossy()
+                                )
+                            });
+                            break;
+                        }
+                    }
+                    let _ = sender.send(Action::Imported(error));
+                });
+                json!({"version":1,"type":"import","busy":true})
+            }
+            Action::Imported(mut error) => {
+                job = None;
+                if closing {
+                    let _ = proxy.send_event(Message::Close);
+                    break;
+                }
+                if let Err(e) = app.reload(&options.library) {
+                    eprintln!("Reload: {e}");
+                    error = Some("Could not reload dictionaries.".into());
+                }
+                json!({"version":1,"type":"import","busy":false,"error":error,"languages":app.profiles.iter().collect::<Vec<_>>()})
+            }
             Action::Ready => {
-                json!({"version":1,"type":"init","language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
+                let importing = !options.archives.is_empty();
+                if importing {
+                    commands
+                        .send(Action::Archives(std::mem::take(&mut options.archives)))
+                        .map_err(|_| "Import queue closed")?;
+                }
+                json!({"version":1,"type":"init","importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "vertical":options.vertical,"probe":options.report.is_some(),
                 "timing":options.report.is_some() || std::env::var("WORDCEL_TIMING").as_deref()==Ok("1")})
