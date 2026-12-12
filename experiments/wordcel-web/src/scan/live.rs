@@ -13,6 +13,7 @@ use std::sync::{
 use std::time::Duration;
 use tao::event_loop::EventLoopProxy;
 
+pub const PEEK_DELAY: Duration = Duration::from_millis(450);
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
@@ -234,6 +235,7 @@ pub enum Event {
 pub struct Session {
     pub id: u64,
     pub restore_search: bool,
+    pub peek_until: Option<std::time::Instant>,
     pub generation: Arc<AtomicU64>,
     pub pinned: Arc<AtomicBool>,
     stopped: Arc<AtomicBool>,
@@ -281,6 +283,7 @@ impl Session {
         let (request, rx) = mpsc::channel::<Request>();
         let session = Self {
             restore_search,
+            peek_until: None,
             region,
             excluded,
             capture: request.clone(),
@@ -398,6 +401,7 @@ impl Session {
             let mut display = None;
             let mut frame = None;
             let mut last = None;
+            let mut peeking = false;
             let mut mouse = is_pressed(&keys.pin);
             let mut ticket = 0;
             let mut cursor = None;
@@ -430,6 +434,7 @@ impl Session {
                     break;
                 }
                 if pinned.load(SeqCst) {
+                    peeking = false;
                     mouse = is_pressed(&keys.pin);
                     continue;
                 }
@@ -455,10 +460,17 @@ impl Session {
                 }
                 let hold = keys.down();
                 if automatic && !hold {
-                    generation.store(0, SeqCst);
-                    send(Event::Released);
-                    break;
+                    // Freeze the displayed lookup while the pointer travels to the preview.
+                    if !peeking {
+                        peeking = true;
+                        display = None;
+                        if !send(Event::Released) {
+                            break;
+                        }
+                    }
+                    continue;
                 }
+                peeking = false;
                 let pointer = if hold || region.is_some() {
                     match Display::pointer() {
                         Ok(value) => Some(value),

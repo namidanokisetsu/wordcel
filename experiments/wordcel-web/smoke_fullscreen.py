@@ -190,7 +190,7 @@ def main(turkish=False, video=False):
                             top = user.WindowFromPoint(center)
                             assert user.GetAncestor(wintypes.HWND(top), 2) == hwnd.value, "Popup behind Chrome"
                         print(f"Turkish Shift to visible preview {attempt+1}: {elapsed:.1f} ms", flush=True)
-                        if attempt:
+                        if attempt and not video:
                             key(0x78, True)
                             try:
                                 assert wait(lambda: recorded((("kitap",),))), "Turkish pin did not record kitap"
@@ -198,6 +198,16 @@ def main(turkish=False, video=False):
                                 key(0x78, False)
                     finally:
                         key(0xA0, False)
+                    if attempt and video:
+                        time.sleep(.15)
+                        assert visible(), "Shift release closed preview immediately"
+                        user.SetCursorPos(center.x, center.y)
+                        time.sleep(.6)
+                        assert visible(), "Preview vanished under cursor"
+                        user.mouse_event(2, 0, 0, 0, 0)
+                        user.mouse_event(4, 0, 0, 0, 0)
+                        assert wait(lambda: recorded((("kitap",),))), "Click after Shift release did not pin"
+                        print("Released Shift, entered preview and pinned with one click", flush=True)
                     if attempt:
                         assert focused() and visible(), "Turkish pin"
                         user.SetCursorPos(rect.left + 2, rect.top + 2)

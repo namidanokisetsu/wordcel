@@ -316,6 +316,13 @@ function showKanji(heading, character) {
 }
 
 pages.addEventListener("click", event => {
+    if (!beforeScan || !current?.preview || event.button !== 0) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    togglePin();
+}, true);
+
+pages.addEventListener("click", event => {
     const button = event.target.closest("button.kanji");
     if (button && current?.article.contains(button)) showKanji(button.closest("h2"), button.textContent);
 });

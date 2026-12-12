@@ -243,7 +243,8 @@ window.onload = () => {
         check(current.article.scrollTop === 0, "preview");
         check(!sent.some(s => s.action === "record"), "hover disabled");
         check(!sent.some(s => s.action === "play"), "no sound before pin");
-        pinScan();
+        text.parentNode.click();
+        check(pinned && !current.preview, "click preview to pin");
         check(sent.filter(s => s.action === "play").length === 1, "play on pin");
         const readSentence = element("sentence-audio");
         check(readSentence.offsetHeight && readSentence.closest(".entry-actions"), "inline sentence audio");

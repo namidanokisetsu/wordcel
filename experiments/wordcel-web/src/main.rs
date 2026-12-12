@@ -594,6 +594,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         #[cfg(any(windows, target_os = "macos"))]
         indicator.tick(control);
         #[cfg(any(windows, target_os = "macos"))]
+        if let Some(session) = live.as_mut().filter(|s| s.peek_until.is_some()) {
+            let now = std::time::Instant::now();
+            if session.pinned.load(std::sync::atomic::Ordering::SeqCst) {
+                session.peek_until = None;
+            } else {
+                if matches!(event, Event::NewEvents(_)) {
+                    if popup_window::contains_cursor(&window) {
+                        session.peek_until = Some(now + scan::live::PEEK_DELAY);
+                    } else if session.peek_until.is_some_and(|until| now >= until) {
+                        session.peek_until = None;
+                        let _ = live_proxy
+                            .send_event(Message::Live(session.id, scan::live::Event::End(None)));
+                    }
+                }
+                if matches!(control, ControlFlow::Wait) {
+                    *control = ControlFlow::WaitUntil(now + std::time::Duration::from_millis(16));
+                }
+            }
+        }
+        #[cfg(any(windows, target_os = "macos"))]
         if let (Some(grace), Some(session)) = (cursor_margin, live.as_ref()) {
             if shown != 0
                 && window.is_visible()
@@ -772,9 +792,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                     Control::Capture(ticket, screen, regional, worker) => {
-                        if live.as_ref().is_some_and(|s| {
+                        if let Some(session) = live.as_mut().filter(|s| {
                             s.generation.load(std::sync::atomic::Ordering::SeqCst) == ticket
                         }) {
+                            session.peek_until = None;
                             // Serialize hiding with frame requests, including rapid re-presses and display changes.
                             shown = 0;
                             scan::live::visible(&window, false);
@@ -813,6 +834,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     Control::Unpin => {
                         let _ = view.evaluate_script("window.unpinScan()");
+                    }
+                    Control::Released if shown != 0 => {
+                        if let Some(session) = &mut live {
+                            session.peek_until =
+                                Some(std::time::Instant::now() + scan::live::PEEK_DELAY);
+                        }
                     }
                     end @ (Control::End(_) | Control::Released) => {
                         let error = if let Control::End(error) = end {
