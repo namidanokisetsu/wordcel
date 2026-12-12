@@ -7,10 +7,12 @@ from pathlib import Path
 import sys
 
 from wordcel.dictionary import library
+from wordcel.dictionary.search import SearchEngine
 
 
 assert Path(library.__file__).resolve().is_relative_to(Path(os.environ["PYTHONPATH"]).resolve())
-with closing(library.Library(sys.argv[1])) as db:
+with closing(SearchEngine(sys.argv[1])) as engine:
+    db = engine.library
     for line in sys.stdin:
         request = json.loads(line)
         kind = request.pop("kind")
@@ -23,6 +25,10 @@ with closing(library.Library(sys.argv[1])) as db:
         elif kind == "lookup":
             request["target_language"] = request.pop("target", None)
             result = [asdict(e) for e in db.lookup(**request)]
+        elif kind == "japanese":
+            entries = engine._japanese(request["text"], request["max_length"], full_only=request["full_only"],
+                                       prefer_spelling=request["prefer_spelling"])
+            result = [[asdict(e) for e in entries], engine._matched_length]
         else:
             raise ValueError(kind)
         print(json.dumps(result))

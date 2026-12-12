@@ -8,9 +8,11 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from fixtures import PACKS, REFERENCE, create_library, term
 from rust_library import READER
+from wordcel.dictionary.library import import_yomitan
 
 
 HERE = Path(__file__).resolve().parent
@@ -32,6 +34,34 @@ def compare(directory, requests):
 
 
 class StandaloneLibraryTests(unittest.TestCase):
+    def test_japanese_ranking_and_prefixes(self):
+        words = [term(t, ["fixture"], reading, rules) for t, reading, rules in [
+            ("読む", "よむ", "v5"), ("行く", "いく", "v5"), ("書く", "かく", "v5"),
+            ("食べる", "たべる", "v1"), ("食べられる", "たべられる", "v1"), ("する", "する", "vs"),
+            ("下", "した", ""), ("書", "しょ", ""), ("橋", "はし", ""), ("箸", "はし", ""),
+            ("語彙力", "ごいりょく", ""), ("語彙", "ごい", ""), ("あ" * 26, "", "")]]
+        words += [term(f"語{i}", ["sense"], "あれ") for i in range(65)]
+        words += [term("あれ", [f"sense {i}"], "あれ") for i in range(61)]
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            directory = root / "packs"
+            with patch("fixtures.PACKS", [(source, "ja", "en", words) for source in ("A", "B")]):
+                create_library(directory)
+            archive = root / "metadata.zip"
+            for mode in ("rank-based", "occurrence-based"):
+                with ZipFile(archive, "w") as z:
+                    z.writestr("index.json", json.dumps(dict(title=mode, format=3, frequencyMode=mode)))
+                    values = {"橋": 20, "箸": 2000, "下": 1000, "する": 10} if mode == "rank-based" else {"箸": 1}
+                    z.writestr("term_meta_bank_1.json", json.dumps([[t, "freq", n] for t, n in values.items()]))
+                import_yomitan(archive, directory)
+            cases = ["読んでいるところです。", "行かなかった", "書けなかった", "食べられた", "した", "はし",
+                     "語彙力", "あれ", "あ" * 26, "𠀋失敗"]
+            requests = [dict(kind="japanese", text=t, max_length=n, full_only=full, prefer_spelling=prefer)
+                        for t in cases for n, full, prefer in [(25, False, True), (2, False, True), (25, True, False)]]
+            for request, expected, actual in compare(directory, requests):
+                with self.subTest(request=request):
+                    self.assertEqual(expected, actual)
+
     def test_inventory_and_entries(self):
         with TemporaryDirectory() as temp:
             directory = Path(temp)
