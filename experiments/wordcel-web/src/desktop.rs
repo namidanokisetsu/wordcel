@@ -211,6 +211,9 @@ impl Desktop {
             .or_else(|| settings["startup"].as_str().filter(|id| !id.is_empty()))
             .or_else(|| settings["active"].as_str())
             .unwrap_or("ja");
+        if options.writable {
+            wordcel_web::inventory::recover_removals(&options.library)?;
+        }
         let library = Library::open(&options.library, settings["dictionaries"].get(preferred))?;
         let mut profiles: IndexSet<_> = library
             .packs

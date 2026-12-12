@@ -148,3 +148,57 @@ fn interrupted_publication_preserves_previous_pack() -> Result<()> {
     assert_eq!(Library::open(&dir, None)?.packs[0].path, next);
     Ok(())
 }
+
+#[test]
+fn interrupted_removal_restores_media_and_database() -> Result<()> {
+    use wordcel_web::inventory::{recover_removals, remove};
+    const CHILD: &str = "WORDCEL_TEST_INTERRUPTED_REMOVAL";
+    if let Some(path) = std::env::var_os(CHILD) {
+        let path = Path::new(&path);
+        let dir = path.parent().unwrap();
+        let id = Library::open(dir, None)?.packs[0]
+            .value("resource_id")
+            .to_owned();
+        remove(
+            dir,
+            &id,
+            || Ok(()),
+            || {
+                if !path.exists() {
+                    std::process::exit(42);
+                }
+                false
+            },
+        )?;
+        panic!("Removal checkpoint missed");
+    }
+    let root = tempfile::tempdir()?;
+    let dir = root.path().join("packs");
+    let source = root.path().join("test.zip");
+    archive(&source, "first")?;
+    let original = import(&source, &dir, None, || false)?;
+    let bytes = fs::read(&original)?;
+    let assets = original.with_extension("assets");
+    fs::create_dir(&assets)?;
+    fs::write(assets.join("one.png"), b"fixture")?;
+    let unrelated = dir.join("other.removing");
+    fs::write(&unrelated, b"")?;
+    let status = std::process::Command::new(std::env::current_exe()?)
+        .args(["--exact", "interrupted_removal_restores_media_and_database"])
+        .env(CHILD, &original)
+        .status()?;
+    assert_eq!(status.code(), Some(42));
+    assert!(Library::open(&dir, None)?.packs.is_empty());
+    assert!(!original.exists());
+    fs::write(&original, b"other writer")?;
+    assert!(recover_removals(&dir).is_err());
+    assert_eq!(fs::read(&original)?, b"other writer");
+    fs::remove_file(&original)?;
+    recover_removals(&dir)?;
+    recover_removals(&dir)?;
+    assert!(unrelated.exists());
+    assert_eq!(Library::open(&dir, None)?.packs[0].path, original);
+    assert_eq!(fs::read(original)?, bytes);
+    assert_eq!(fs::read(assets.join("one.png"))?, b"fixture");
+    Ok(())
+}

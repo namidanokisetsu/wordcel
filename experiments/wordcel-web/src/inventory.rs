@@ -224,55 +224,117 @@ pub fn remove(
     if paths.is_empty() {
         return Err("Dictionary no longer exists.".into());
     }
-    let mut markers = vec![];
+    let stage = tempfile::Builder::new().prefix(REMOVAL).tempdir_in(&root)?;
+    let pending = stage.path().join("pending");
+    fs::create_dir(&pending)?;
+    let stage = stage.keep();
     let result = (|| -> Result<()> {
         for path in paths
             .iter()
             .filter(|p| p.extension().is_some_and(|e| e == "sqlite3"))
         {
-            let marker = path.with_extension("removing");
-            fs::File::create_new(&marker)?;
-            markers.push(marker);
+            use std::io::Write;
+            let mut marker = tempfile::NamedTempFile::new_in(&root)?;
+            marker.write_all(stage.file_name().unwrap().as_encoded_bytes())?;
+            marker.as_file().sync_all()?;
+            marker.persist_noclobber(path.with_extension("removing"))?;
         }
         refresh()?;
-        let stage = tempfile::Builder::new()
-            .prefix(".remove-")
-            .tempdir_in(&root)?;
-        let mut moved = vec![];
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
         for path in &paths {
-            let target = stage.path().join(path.file_name().unwrap());
-            let outcome = loop {
+            let target = pending.join(path.file_name().unwrap());
+            loop {
                 if cancelled() {
-                    break Err("Removal cancelled.".into());
+                    return Err("Removal cancelled.".into());
                 }
                 match fs::rename(path, &target) {
-                    Ok(()) => break Ok(()),
+                    Ok(()) => break,
                     Err(e)
                         if e.kind() == std::io::ErrorKind::PermissionDenied
                             && std::time::Instant::now() < deadline =>
                     {
                         std::thread::sleep(std::time::Duration::from_millis(50))
                     }
-                    Err(e) => break Err(e.into()),
+                    Err(e) => return Err(e.into()),
                 }
-            };
-            if let Err(e) = outcome {
-                // Keep the staging directory if a concurrent writer prevents rollback.
-                let stage = stage.keep();
-                for (from, to) in moved.into_iter().rev() {
-                    fs::rename(from, to)?;
-                }
-                fs::remove_dir(stage)?;
-                return Err(e);
             }
-            moved.push((target, path));
         }
-        stage.close()?;
+        // One rename commits all revisions before any file can be deleted.
+        fs::rename(&pending, stage.join("committed"))?;
         Ok(())
     })();
-    for marker in markers {
-        let _ = fs::remove_file(marker);
+    restore_markers(&root)?;
+    if result.is_ok() {
+        fs::remove_dir_all(stage)?;
+    } else {
+        let _ = fs::remove_dir(pending);
+        let _ = fs::remove_dir(stage);
     }
     result
+}
+
+const REMOVAL: &str = ".wordcel-remove-";
+
+pub fn recover_removals(directory: &Path) -> Result<()> {
+    if !directory.join(".import.lock").try_exists()? {
+        return Ok(());
+    }
+    let root = directory.canonicalize()?;
+    let lock = fs::File::options()
+        .write(true)
+        .open(root.join(".import.lock"))?;
+    lock.lock()?;
+    restore_markers(&root)
+}
+
+fn restore_markers(root: &Path) -> Result<()> {
+    let mut restored = std::collections::BTreeSet::new();
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        let marker = entry.path();
+        if marker.extension().is_none_or(|e| e != "removing")
+            || !entry.file_type()?.is_file()
+            || entry.metadata()?.len() > 80
+        {
+            continue;
+        }
+        let Ok(name) = String::from_utf8(fs::read(&marker)?) else {
+            continue;
+        };
+        if !name
+            .strip_prefix(REMOVAL)
+            .is_some_and(|id| !id.is_empty() && id.bytes().all(|c| c.is_ascii_alphanumeric()))
+        {
+            continue;
+        }
+        let stage = root.join(name);
+        let pending = stage.join("pending");
+        if stage.canonicalize()? != stage {
+            return Err("Invalid removal directory.".into());
+        }
+        if pending.try_exists()? {
+            if pending.canonicalize()? != pending {
+                return Err("Invalid recovery directory.".into());
+            }
+            for ext in ["assets", "sqlite3"] {
+                let original = marker.with_extension(ext);
+                let moved = pending.join(original.file_name().unwrap());
+                if moved.try_exists()? {
+                    if moved.canonicalize()? != moved || original.symlink_metadata().is_ok() {
+                        return Err("Dictionary changed during recovery.".into());
+                    }
+                    fs::rename(moved, original)?;
+                }
+            }
+            restored.insert(stage);
+        } else if !stage.join("committed").is_dir() {
+            return Err("Missing staged dictionary.".into());
+        }
+        fs::remove_file(marker)?;
+    }
+    for stage in restored {
+        let _ = fs::remove_dir(stage.join("pending"));
+        let _ = fs::remove_dir(stage);
+    }
+    Ok(())
 }
