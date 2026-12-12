@@ -43,6 +43,7 @@ class WiktionarySectionsTests(unittest.TestCase):
         default = render_result(result, details_expanded=("0:0:0", "0:0:1"))
         self.assertIn("Grammar body", default)
         self.assertIn("Etymology body", default)
+        self.assertIn("examples body", default)
         for hidden, kept in (("grammar", "Etymology"), ("etymology", "Grammar")):
             html = render_result(result, hidden_sections={"wty-tr-en": {hidden}},
                                  details_expanded=("0:0:0", "0:0:1", "0:0:2"))
@@ -50,7 +51,7 @@ class WiktionarySectionsTests(unittest.TestCase):
             self.assertIn(kept + " body", html)
             self.assertIn("examples body", html)
             self.assertIn("cigarette", html)
-            self.assertIn("details:0:0:2", html)
+            self.assertNotIn("details:0:0:2", html)
         self.assertEqual(json.dumps(result.entries[0].definitions), original)
         self.assertIn("Grammar body", " ".join(result.entries[0].glosses()))
 

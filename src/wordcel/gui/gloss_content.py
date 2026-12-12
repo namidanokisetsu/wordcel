@@ -204,7 +204,8 @@ class _GlossConverter(StructuredContentConverter):
         self.expanded, self.remaining = True, None
         try:
             label = (self._node_to_html(summary.get("content")) if summary else "") or "More"
-            inline = self.inline_unnamed_details and label.strip().casefold() == "more"
+            inline = ((section == "examples" and not self.preview and self.language != "ja")
+                      or (self.inline_unnamed_details and label.strip().casefold() == "more"))
             body = self._node_to_html([child for child in children if child is not summary]) if opened or inline else ""
         finally:
             self.expanded, self.remaining = expanded, remaining
@@ -217,6 +218,33 @@ class _GlossConverter(StructuredContentConverter):
                 f'title="{"Collapse" if opened else "Expand"}" style="color:{muted}"><small>'
                 f'{disclosure_html(opened, muted, round(config.font_size_definitions * .6))} '
                 f'{label}</small></a></div>{body}')
+
+    def _flat_gloss_list(self, items, prefix=""):
+        rows = []
+        number = 0
+        for item in items:
+            if not isinstance(item, dict) or item.get("tag") != "li":
+                rows.append(self._node_to_html(item))
+                continue
+            number += 1
+            label = f"{prefix}{number}."
+            content = item.get("content")
+            children = content if isinstance(content, list) else [content]
+            row, group = [], []
+            self._mark_sense = True
+            for child in children:
+                if (isinstance(child, dict) and child.get("tag") in ("ul", "ol")
+                        and not child.get("data") and isinstance(child.get("content"), list)):
+                    row.append(self._node_to_html(group))
+                    group = []
+                    row.append(self._flat_gloss_list(child["content"], label))
+                else:
+                    group.append(child)
+            row.append(self._node_to_html(group))
+            self._mark_sense = False
+            marker = f'<span style="color:{self.colors["muted"]}">{label}</span> '
+            rows.append('<div>' + "".join(row).replace(self._sense_marker, marker, 1) + '</div>')
+        return '<div class="gloss-list">' + "".join(rows) + '</div>'
 
     def _ruby_to_html(self, content):
         parts, base = [], []
@@ -364,6 +392,9 @@ class _GlossConverter(StructuredContentConverter):
             if self.compact and turkdict_example:
                 self.clipped = True
                 return ""
+            if (not self.preview and self.language != "ja" and kind == "glosses"
+                    and tag == "ol" and isinstance(content, list)):
+                return self._flat_gloss_list(content)
             if self.preview and not self._sense_depth:
                 if kind == "sense":
                     return self._render_sense(node)
@@ -448,10 +479,6 @@ class _GlossConverter(StructuredContentConverter):
                     safe_style["backgroundColor"] = self.colors["hover"]
             if turkdict_example or "example" in semantic_kind or semantic_kind in ("grammar", "etymology", "extrainfo"):
                 safe_style["color"] = self.colors["muted"]
-            if not self.preview and (turkdict_example or semantic_kind in ("examplesentence", "examples")):
-                from wordcel.gui.text_direction import direction
-                side = "marginRight" if direction(tag_text(content)) == "rtl" else "marginLeft"
-                safe_style[side] = f"{round(config.font_size_definitions * .75)}px"
             size = style.get("fontSize", "")
             if isinstance(size, str) and re.fullmatch(r"0?\.[7-9]em", size):
                 safe_style["fontSize"] = size

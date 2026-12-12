@@ -173,7 +173,7 @@ class DictionaryPresentationTests(unittest.TestCase):
         self.render(value)
         self.assertEqual(self.browser.document().find("Third meaning").block().textList().count(), 3)
 
-    def test_example_indent_preserves_font_size_and_applies_to_wrapped_lines(self):
+    def test_examples_keep_their_font_and_alignment_in_full_entries_and_previews(self):
         for node in ({"data": {"content": "example-sentence"}},
                      {"style": {"fontSize": "0.9em", "marginTop": "0.1em"}}):
             def rendered_block(attrs):
@@ -185,12 +185,31 @@ class DictionaryPresentationTests(unittest.TestCase):
             font = reference.begin().fragment().charFormat().font()
             block = rendered_block(node)
             self.assertEqual(block.begin().fragment().charFormat().font(), font)
-            self.assertGreater(block.blockFormat().leftMargin(), 0)
+            self.assertEqual(block.blockFormat().leftMargin(), 0)
             self.assertGreater(block.layout().lineCount(), 1)
             self.render(result(({"type": "structured-content", "content": [
                 "Meaning", {"tag": "div", "content": "An example sentence.", **node}]},)),
                 preview=True, compact=False)
             self.assertEqual(self.browser.document().find("An example sentence.").block().blockFormat().leftMargin(), 0)
+
+    def test_pinned_wiktionary_subsenses_and_examples_share_the_parent_margin(self):
+        examples = {"tag": "details", "data": {"content": "details-entry-examples"}, "content": [
+            {"tag": "summary", "content": "1 example"}, {"tag": "div", "content": "Catch the train!"}]}
+        senses = {"tag": "ol", "data": {"content": "glosses"}, "content": [
+            {"tag": "li", "content": [{"tag": "div", "content": "Move swiftly."},
+                                      {"tag": "ul", "content": [
+                                          {"tag": "li", "content": ["Move on foot.", examples]}]}]},
+            {"tag": "li", "content": "Operate."}]}
+        value = SearchResult("run", "en", "en", (Entry("run", "run", "", "wty-en-en", "en", (
+            {"type": "structured-content", "content": senses},)),))
+        text = self.render(value)
+        self.assertNotIn("1 example", text)
+        for line in ("1. Move swiftly.", "1.1. Move on foot.", "Catch the train!", "2. Operate."):
+            block = self.browser.document().find(line).block()
+            self.assertEqual(block.text(), line)
+            self.assertEqual(self.browser.cursorRect(QTextCursor(block)).left(), 0)
+        self.assertNotIn("Catch the train!", self.render(value, preview=True))
+        self.assertNotIn("Catch the train!", self.render(value, hidden_sections={"wty-en-en": {"examples"}}))
 
     def test_wiktionary_legacy_pos_headings_separate_numbered_entries_with_grammar_hidden(self):
         def definitions(meanings):

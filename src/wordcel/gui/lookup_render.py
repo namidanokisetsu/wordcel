@@ -320,7 +320,8 @@ def render_result(result, expanded=(), preview=False, overlay_actions=False, sho
                     parts.append(sense_separator(border))
                 parts.append(heading)
                 # Structured groups already carry their own sense lists.
-                listed_groups = definitions and all(re.search(r"<(?:ol|ul)\b", gloss) for gloss in definitions)
+                listed_groups = definitions and all(re.search(r'<(?:ol|ul)\b|<div class="gloss-list">', gloss)
+                                                    for gloss in definitions)
                 if len(definitions) > 1 and not compact and not listed_groups:
                     parts.append("<ol>" + "".join(f"<li>{gloss}</li>" for gloss in definitions) + "</ol>")
                 else:
