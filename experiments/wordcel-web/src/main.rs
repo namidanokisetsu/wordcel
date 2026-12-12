@@ -104,6 +104,9 @@ struct DictionaryStyle {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
 enum Action {
+    Resize {
+        edge: String,
+    },
     Blur,
     Settings {
         open: bool,
@@ -266,6 +269,7 @@ enum Action {
 }
 
 enum Message {
+    Resize(tao::window::ResizeDirection),
     Blur,
     Settings(bool),
     Activate(instance::Launch, bool),
@@ -373,6 +377,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 return;
             };
             match action {
+                Action::Resize { edge } => {
+                    use tao::window::ResizeDirection::*;
+                    let direction = match edge.as_str() {
+                        "nw" => NorthWest,
+                        "n" => North,
+                        "ne" => NorthEast,
+                        "e" => East,
+                        "se" => SouthEast,
+                        "s" => South,
+                        "sw" => SouthWest,
+                        "w" => West,
+                        _ => return,
+                    };
+                    let _ = actions.send_event(Message::Resize(direction));
+                }
                 Action::Fit {
                     height,
                     anchor,
@@ -839,6 +858,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     && !popup_window::contains_cursor(&window)
                 {
                     let _ = view.evaluate_script("window.dismissInactive()");
+                }
+            }
+            Event::UserEvent(Message::Resize(direction)) => {
+                if settings_window.is_none() {
+                    let _ = window.drag_resize_window(direction);
                 }
             }
             Event::UserEvent(Message::Settings(open)) => {

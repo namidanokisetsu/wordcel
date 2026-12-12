@@ -3,6 +3,18 @@ const element = id => document.getElementById(id);
 const query = element("query"), language = element("language"), pin = element("pin");
 const pages = element("pages"), back = element("back"), statusText = element("status");
 const send = (action, fields = {}) => window.ipc.postMessage(JSON.stringify({action, ...fields}));
+for (const edge of ["n", "s", "e", "w", "nw", "ne", "sw", "se"]) {
+    const grip = document.createElement("div");
+    grip.className = "grip";
+    grip.dataset.edge = edge;
+    grip.style.cursor = edge + "-resize";
+    grip.onmousedown = event => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        send("resize", {edge});
+    };
+    document.body.append(grip);
+}
 const tags = new Set("section header div p h2 h3 ol ul li span small b strong i em u s br hr blockquote table tbody tr td th sup sub ruby rt details summary".split(" "));
 const styles = "color background-color font-size font-weight font-style text-decoration border border-radius margin margin-left padding-left text-align".split(" ");
 let revision = 0, pinned = false, current = null, pending = null;

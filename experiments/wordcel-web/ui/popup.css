@@ -12,6 +12,14 @@ body { margin: 0; height: 100vh; display: flex; flex-direction: column; padding:
   background: var(--background, black); color: var(--foreground, white);
   font: 15px Wordcel, Japanese, Arabic, sans-serif }
 article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Wordcel, Japanese, Arabic, sans-serif }
+.grip { position:fixed; z-index:2; inset:0; margin:auto; user-select:none }
+.compact .grip, body:has(dialog[open]) .grip { display:none }
+.grip[data-edge*=n] { bottom:auto; height:5px }
+.grip[data-edge*=s] { top:auto; height:5px }
+.grip[data-edge*=w] { right:auto; width:5px }
+.grip[data-edge*=e] { left:auto; width:5px }
+.grip[data-edge=se] { width:10px; height:10px; clip-path:polygon(100% 0,100% 100%,0 100%);
+  background:radial-gradient(var(--muted) 1px,transparent 1px) 0 0/3px 3px }
 #search { display:flex; border-bottom:1px solid var(--border) }
 #query { font:inherit; font-family:var(--font,Wordcel), Wordcel, Japanese, Arabic, sans-serif;
   font-size:var(--body-size,15px); line-height:1.4; background:transparent; border:0; padding: .25em .33em }
@@ -96,8 +104,9 @@ li::marker, summary, .source, .metadata, .part-of-speech { color: var(--muted) }
 /* Each sense can have a different writing direction from its list. */
 li { margin-block: 1px; list-style-position: inside }
 li > div:first-child { display:inline }
-article::-webkit-scrollbar { width:5px }
-article::-webkit-scrollbar-track { background:var(--control) }
+article::-webkit-scrollbar { width:3px; height:3px }
+article::-webkit-scrollbar-button { display:none }
+article::-webkit-scrollbar-track { background:transparent }
 article::-webkit-scrollbar-thumb { background:var(--border) }
 article::-webkit-scrollbar-thumb:hover { background:var(--muted) }
 body:not(.from-hover) article.snap:has(.word-group + .word-group) { container-type:size; scroll-snap-type:y proximity }
