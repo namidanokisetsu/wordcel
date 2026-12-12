@@ -31,6 +31,17 @@ with closing(SearchEngine(sys.argv[1])) as engine:
             result = note_values(entries, **request, furigana="")
             for field in ("pitch", "sentence_furigana"):
                 result.pop(field)
+        elif kind == "translation":
+            from io import BytesIO
+            from threading import Event
+            from wordcel.dictionary.translation import translation_passages
+            from wordcel.dictionary.translation_stream import read_translation
+            progress = []
+            try:
+                response = read_translation(BytesIO(request["stream"].encode()), Event(), progress.append)
+            except RuntimeError as error:
+                response = str(error)
+            result = [list(translation_passages(request["text"], request["limit"])), progress, response]
         elif kind == "lookup":
             request["target_language"] = request.pop("target", None)
             result = [asdict(e) for e in db.lookup(**request)]

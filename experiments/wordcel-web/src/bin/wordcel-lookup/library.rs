@@ -28,6 +28,11 @@ enum Request {
         selection: String,
         translation: String,
     },
+    Translation {
+        text: String,
+        limit: usize,
+        stream: String,
+    },
     Turkish {
         text: String,
     },
@@ -211,6 +216,17 @@ pub fn serve(path: &Path) -> Result<()> {
                     &translation,
                 )
                 .unwrap_or_default()
+            }
+            Request::Translation {
+                text,
+                limit,
+                stream,
+            } => {
+                use wordcel_web::translation::{decode, passages};
+                let mut progress = Vec::new();
+                let result = decode(stream.as_bytes(), true, |s| progress.push(s.to_string()))
+                    .unwrap_or_else(|e| e.to_string());
+                json!([passages(&text, limit), progress, result])
             }
             Request::Lookup {
                 text,

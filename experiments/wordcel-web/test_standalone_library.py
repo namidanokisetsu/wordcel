@@ -48,6 +48,22 @@ class StandaloneLibraryTests(unittest.TestCase):
             for request, expected, actual in compare(directory, requests):
                 self.assertEqual(expected, actual, request)
 
+    def test_translation_stream(self):
+        def event(content, finish=None):
+            data = dict(choices=[dict(delta=dict(content=content), finish_reason=finish)])
+            return "data: " + json.dumps(data, ensure_ascii=False) + "\r\n\r\n"
+        done = "data: [DONE]\n\n"
+        usage = 'data: {"choices":[],"usage":{}}\n\n'
+        streams = [event(None) + event("<thi") + event("nk>hidden") + event("</think> 猫") +
+                   event(" ev", "stop") + usage + done, event("half", "length") + done,
+                   event("half"), usage + done, event("<think>") + done, "data: broken\n\n",
+                   event(1) + done, event("Türkçe") + done]
+        with TemporaryDirectory() as temp:
+            requests = [dict(kind="translation", text="試す。 猫です！\n\nParagraf. Yeni söz 😀", limit=i+2, stream=s)
+                        for i, s in enumerate(streams)]
+            for request, expected, actual in compare(Path(temp), requests):
+                self.assertEqual(expected, actual, request)
+
     def test_romaji_table_and_long_vowels(self):
         from romkan2 import ROMKAN_H
         words = ["Tōkyō", "ŌSAKA", "gakkō", "shin'you", "konnichiha", "んna", "新 kan sen", "run!", "１２"]

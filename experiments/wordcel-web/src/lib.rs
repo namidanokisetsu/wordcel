@@ -13,6 +13,7 @@ mod pointed;
 pub mod render;
 pub mod romaji;
 pub mod search;
+pub mod translation;
 pub mod turkish;
 
 use rusqlite::{Connection, OpenFlags, ToSql};
