@@ -110,6 +110,13 @@ enum Action {
     Archives(Vec<std::path::PathBuf>),
     #[serde(skip)]
     JobDone(Option<String>),
+    Profile {
+        id: String,
+        source: String,
+        operation: String,
+        name: String,
+        target: String,
+    },
     Ready,
     Painted {
         id: u64,

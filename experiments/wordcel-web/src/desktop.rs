@@ -129,6 +129,7 @@ fn save(path: &Path, data: &Value) -> Result<()> {
     Ok(())
 }
 
+mod profiles;
 struct Desktop {
     images: wordcel_web::media::Images,
     search: Search,
@@ -147,20 +148,28 @@ impl Desktop {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => json!({}),
             Err(e) => return Err(e.into()),
         };
-        let library = Library::open(&options.library, None)?;
-        let mut profiles: IndexSet<_> = library
-            .packs
-            .iter()
-            .filter(|p| p.enabled)
-            .map(|p| p.value("language").to_owned())
-            .collect();
-        profiles.extend(["ja".to_owned(), "tr".into(), "en".into()]);
-        let active = options
+        let preferred = options
             .profile
             .as_deref()
             .or_else(|| settings["active"].as_str())
-            .unwrap_or("ja")
-            .to_owned();
+            .unwrap_or("ja");
+        let library = Library::open(&options.library, settings["dictionaries"].get(preferred))?;
+        let mut profiles: IndexSet<_> = library
+            .packs
+            .iter()
+            .map(|p| p.value("language").to_owned())
+            .collect();
+        profiles.extend(["ja".to_owned(), "tr".into(), "en".into()]);
+        profiles.extend(
+            settings["custom"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::to_owned),
+        );
+        profiles.retain(|id| settings["deleted"][id] != true);
+        let active = preferred.to_owned();
         profiles.insert(active.clone());
         let mut search = Search::new(library);
         if !search.library.active("tr", None).is_empty() {
@@ -191,7 +200,12 @@ impl Desktop {
     }
 
     fn reload(&mut self, directory: &Path, preferences: Option<Value>) -> Result<()> {
-        let library = Library::open(directory, preferences.as_ref())?;
+        let library = Library::open(
+            directory,
+            preferences
+                .as_ref()
+                .or_else(|| self.settings["dictionaries"].get(&self.active)),
+        )?;
         if !library.active("tr", None).is_empty() {
             self.search.prepare_turkish()?;
         }
@@ -211,15 +225,15 @@ impl Desktop {
                     return Err("Dictionary list changed.".into());
                 }
             }
-            save(&directory.join("preferences.json"), &value)?;
+            let mut next = self.settings.clone();
+            next["dictionaries"][&self.active] = value;
+            save(&self.settings_path, &next)?;
+            self.settings = next;
         }
-        self.profiles.extend(
-            library
-                .packs
-                .iter()
-                .filter(|p| p.enabled)
-                .map(|p| p.value("language").to_owned()),
-        );
+        self.profiles
+            .extend(library.packs.iter().map(|p| p.value("language").to_owned()));
+        self.profiles
+            .retain(|id| self.settings["deleted"][id] != true || *id == self.active);
         self.search.library = library;
         Ok(())
     }
@@ -259,7 +273,8 @@ impl Desktop {
         if !self.profiles.contains(profile) {
             return Err("Unknown profile.".into());
         }
-        let partner = if profile == "en" { "ja" } else { "en" };
+        let partner = self.partner(profile);
+        let profile = self.language(profile);
         if text.chars().count() > 2000 {
             return Err("Enter at most 2,000 characters.".into());
         }
@@ -445,7 +460,7 @@ pub fn serve(
                     let mut hit = selected.hit();
                     let result = hit.resolve(&app.search, 25, hit.language == "tr")?;
                     let mut data = app.present(1, hit.text, true, hit.start, hit.end, result)?;
-                    data["profile"] = hit.language.into();
+                    data["profile"] = json!(app.active);
                     data["anchor"] = selected.anchor.into();
                     Ok(data)
                 };
@@ -478,14 +493,33 @@ pub fn serve(
                 .unwrap_or_default();
                 let _ = proxy.send_event(Message::Live(
                     0,
-                    crate::scan::live::Event::Start(language, keys),
+                    crate::scan::live::Event::Start(app.language(&language).into(), keys),
                 ));
                 continue;
+            }
+            Action::Profile {
+                id,
+                source,
+                operation,
+                name,
+                target,
+            } => {
+                let error = app
+                    .change_profile(&options.library, &id, &operation, &name, &target, &source)
+                    .err()
+                    .map(|e| e.to_string());
+                json!({"version":1,"type":"profile","error":error,"language":app.active,"profiles":app.descriptions(),
+                    "languages":app.profiles.iter().collect::<Vec<_>>(),"packs":app.dictionaries(),"layouts":app.settings["layouts"],"scanKeys":app.settings["scanKeys"]})
             }
             Action::Ready => {
                 #[cfg(any(windows, target_os = "macos"))]
                 if let Some((path, point)) = options.replay.take() {
-                    crate::scan::replay(path, point, app.active.clone(), commands.clone())
+                    crate::scan::replay(
+                        path,
+                        point,
+                        app.language(&app.active).into(),
+                        commands.clone(),
+                    )
                 }
                 let importing = !options.archives.is_empty();
                 if importing {
@@ -493,7 +527,7 @@ pub fn serve(
                         .send(Action::Archives(std::mem::take(&mut options.archives)))
                         .map_err(|_| "Import queue closed")?;
                 }
-                json!({"version":1,"type":"init","scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
+                json!({"version":1,"type":"init","profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"],"layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "vertical":options.vertical,"probe":options.report.is_some(),
                 "timing":options.report.is_some() || std::env::var("WORDCEL_TIMING").as_deref()==Ok("1")})
@@ -578,6 +612,32 @@ mod tests {
             .reload(&options.library, Some(json!({"order":["A"],"disabled":[]})))
             .is_err());
         assert_eq!(Desktop::open(&options)?.dictionaries(), expected);
+        app.change_profile(&options.library, "ja", "duplicate", " Game ", "tr", "ja")?;
+        let copy = app.active.clone();
+        assert_eq!(app.settings["profiles"][&copy]["name"], "Game");
+        assert_eq!(app.language(&copy), "ja");
+        assert_eq!(app.partner(&copy), "tr");
+        assert_eq!(app.dictionaries(), expected);
+        app.reload(
+            &options.library,
+            Some(json!({"order":["A","B"],"disabled":[]})),
+        )?;
+        let mut app = Desktop::open(&options)?;
+        assert_eq!(app.active, copy);
+        assert!(app.search.library.active("ja", None).len() == 2);
+        app.change_profile(&options.library, "ja", "select", "", "", "ja")?;
+        assert_eq!(app.dictionaries(), expected);
+        assert_eq!(app.partner("ja"), "en");
+        app.change_profile(&options.library, &copy, "delete", "", "", "ja")?;
+        let mut app = Desktop::open(&options)?;
+        assert!(!app.profiles.contains(&copy));
+        assert_eq!(app.dictionaries().len(), 2);
+        app.change_profile(&options.library, "ja", "delete", "", "", "ja")?;
+        app.change_profile(&options.library, "tr", "delete", "", "", "ja")?;
+        assert!(app
+            .change_profile(&options.library, "en", "delete", "", "", "ja")
+            .is_err());
+        assert_eq!(Desktop::open(&options)?.active, "en");
         Ok(())
     }
 }

@@ -250,6 +250,53 @@ element("save-packs").onclick = () => {
 };
 element("close-packs").onclick = () => packDialog.close();
 element("import").onclick = () => send("import");
+const profileEditor = element("profile-editor"), target = element("profile-target"), profileName = element("profile-name");
+const sourceSelect = element("profile-source");
+let profiles, activeProfile;
+function changeProfile(operation) {
+    ++revision; pending = null;
+    send("profile", {id:language.value, operation, name:profileName.value, source:sourceSelect.value, target:target.value});
+}
+function populate(data) {
+    profiles = data.profiles;
+    activeProfile = data.language;
+    language.replaceChildren();
+    for (const code of data.languages) {
+        language.add(new Option(profiles?.[code]?.name || data.profileNames?.[code] || code.toUpperCase(), code));
+    }
+    language.value = activeProfile;
+    keyHint();
+}
+element("profile").onclick = () => {
+    const id = language.value;
+    const source = profiles[id]?.language || id;
+    const partner = profiles[id]?.target || (source === "en" ? "ja" : "en");
+    profileName.value = language.selectedOptions[0].text;
+    target.replaceChildren();
+    const codes = new Set([partner, "en", "ja", "tr", ...packs.map(pack => pack.language), ...Object.values(profiles).map(p => p.language)]);
+    sourceSelect.replaceChildren();
+    for (const code of codes) {
+        target.add(new Option(code.toUpperCase(), code));
+        sourceSelect.add(new Option(code.toUpperCase(), code));
+    }
+    sourceSelect.value = source;
+    sourceSelect.onchange = () => {
+        if (target.value === sourceSelect.value) target.value = sourceSelect.value === "en" ? "ja" : "en";
+    };
+    element("profile-error").textContent = "";
+    element("delete-profile").textContent = "Delete";
+    element("delete-profile").disabled = language.length < 2;
+    profileEditor.showModal();
+    profileName.select();
+};
+element("cancel-profile").onclick = () => profileEditor.close();
+element("delete-profile").onclick = event => {
+    if (event.target.textContent === "Delete") event.target.textContent = "Confirm delete";
+    else changeProfile("delete");
+};
+for (const op of ["save","new","duplicate"]) {
+    element(op + "-profile").onclick = () => changeProfile(op);
+}
 const keyEditor = element("key-editor");
 const standardKeys = {hold:"Shift", pin:"Click", dismiss:"Escape"};
 let scanKeys = {}, draftKeys, recording;
@@ -326,9 +373,8 @@ window.receive = data => {
             style.textContent = data.css;
             document.head.append(style);
         }
-        for (const code of data.languages) language.add(new Option(data.profileNames?.[code] || code.toUpperCase(), code));
-        language.value = data.language;
-        keyHint();
+        element("profile").hidden = !data.profiles;
+        populate(data);
         timing = data.timing;
         probe = data.probe;
         query.disabled = false;
@@ -336,6 +382,18 @@ window.receive = data => {
         painted(0, performance.now());
         if (data.importing) query.value = data.initial;
         else if (data.initial) lookup(data.initial, data.hover, data.offset, language.value, false, data.vertical);
+    } else if (data.type === "profile") {
+        if (data.error) {
+            (profileEditor.open ? element("profile-error") : statusText).textContent = data.error;
+            language.value = activeProfile;
+            return;
+        }
+        profileEditor.close();
+        scanKeys = data.scanKeys || {};
+        editor.init(data.layouts);
+        packs = data.packs;
+        populate(data);
+        edited();
     } else if (data.type === "keys") {
         if (data.error) element("key-error").textContent = data.error;
         else {
@@ -397,6 +455,7 @@ query.addEventListener("compositionstart", () => { composing = true; ++revision;
 query.addEventListener("compositionend", () => { composing = false; edited(); });
 query.oninput = event => { if (!event.isComposing) edited(); };
 language.onchange = () => {
+    if (profiles) return changeProfile("select");
     keyHint();
     ++revision; pending = null;
     if (query.value.trim()) lookup(query.value);
@@ -455,7 +514,7 @@ pages.onkeydown = event => {
 };
 element("dismiss").onclick = () => beforeScan && pinned ? pin.click() : send("close");
 document.onkeydown = event => {
-    if (event.isComposing || keyEditor.open || packDialog.open || element("editor").open) return;
+    if (event.isComposing || profileEditor.open || keyEditor.open || packDialog.open || element("editor").open) return;
     if (event.key === "Escape") send("close");
     const binding = current?.data.backShortcut;
     if (!history.length || !binding) return;

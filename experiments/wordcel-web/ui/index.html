@@ -5,6 +5,7 @@
 <form id="search"><button id="back" type="button" aria-label="Back" title="Back" hidden>←</button>
 <input id="query" aria-label="Search" placeholder="Search" autocomplete="off" disabled>
 <select id="language" aria-label="Language"></select>
+<button id="profile" type="button" title="Profiles" hidden>Profiles</button>
 <button id="open" type="button" hidden>Search</button>
 <button id="pin" type="button" aria-pressed="false" disabled>Pin</button>
 <button id="scan" type="button" title="Hold Shift to scan · Click to pin · Esc to return" hidden>Scan</button>
@@ -15,6 +16,14 @@
 <main id="pages" aria-label="Definitions"></main>
 <output id="import-status" hidden></output>
 <p id="status" role="status"></p>
+<dialog id="profile-editor" aria-label="Profiles">
+<label>Name <input id="profile-name" autocomplete="off"></label>
+<label>New profile language <select id="profile-source"></select></label>
+<label>Target <select id="profile-target"></select></label>
+<p id="profile-error" role="status"></p>
+<div class="buttons"><button id="delete-profile">Delete</button><button id="new-profile">New</button>
+<button id="duplicate-profile">Duplicate</button><button id="cancel-profile">Cancel</button><button id="save-profile">Save</button></div>
+</dialog>
 <dialog id="key-editor" aria-label="Scan keys">
 <label>Hold to scan <button id="hold-key"></button></label>
 <label>Pin <button id="pin-key"></button></label>
