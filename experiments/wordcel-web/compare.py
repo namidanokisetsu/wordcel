@@ -204,8 +204,14 @@ def inspect_popup(page, proc, output):
             assert page.js("!current.article.innerText.includes('Ciltli') && current.article.innerText.includes('book')")
         if word == "run":
             assert "We run every morning." in cases[word]["text"]
+            assert page.js("getComputedStyle(current.article.querySelector('.example')).display === 'block'")
         if word == "yazmak":
             assert page.js("current.article.innerText.includes('Sense 40.')")
+            assert page.js("""(() => {
+                const rows = current.article.querySelectorAll('.definitions > li > .meaning');
+                return rows.length === 40 && rows[0].offsetLeft === rows[9].offsetLeft &&
+                    rows[1].offsetHeight <= rows[0].offsetHeight;
+            })()""")
             page.js("current.article.querySelector('details details summary').click()")
             assert page.js("current.article.innerText.includes('Bir mektup yazmak.')")
             page.js("""current.article.scrollTop = current.article.scrollHeight;

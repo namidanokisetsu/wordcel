@@ -106,7 +106,7 @@ article:lang(ar) { font-family: var(--font, Wordcel), Arabic, Wordcel, sans-seri
   margin-inline:.075em .275em; background:currentColor; border-radius:50% }
 .compact article .related { display:none }
 .compact article .dictionary > details details,
-.compact article .definitions > li:has(> details:only-child) { display:none }
+.compact article .definitions > li:has(> .meaning > details:only-child) { display:none }
 .compact article :is(ol > li:only-child, .definitions > li) { list-style:none }
 .compact article .definitions > li { margin-block: .25em }
 .pitch { display: inline-block; white-space: nowrap }
@@ -126,7 +126,15 @@ ol, ul { padding-inline-start: 0 }
 li::marker, summary, .source, .metadata, .part-of-speech { color: var(--muted) }
 /* Each sense can have a different writing direction from its list. */
 li { margin-block: 1px; list-style-position: inside }
-li > div:first-child { display:inline }
+li > div:first-child:not(.example,.meaning) { display:inline }
+body:not(.compact) .definitions { display:grid; grid-template-columns:max-content minmax(0,1fr);
+  column-gap:.25em; counter-reset:definition }
+body:not(.compact) .definitions > li { display:grid; grid-column:1/-1; grid-template-columns:subgrid;
+  align-items:baseline; margin-block-start:0; counter-increment:definition }
+body:not(.compact) .definitions > li[dir=rtl] { display:flex; gap:inherit }
+body:not(.compact) .definitions > li::before { content:counter(definition) "."; direction:ltr;
+  text-align:right; color:var(--muted) }
+.meaning { min-width:0 }
 article::-webkit-scrollbar { width:var(--scrollbar); height:3px }
 article::-webkit-scrollbar-button { display:none }
 article::-webkit-scrollbar-track { background:transparent }

@@ -222,12 +222,15 @@ fn definition_section(
             ""
         };
         let dir = definition.as_str().map(direction).unwrap_or("auto");
-        write!(
-            html,
-            "<{tag}{class} dir=\"{dir}\">{}</{tag}>",
-            &body[start..end]
-        )
-        .unwrap();
+        write!(html, "<{tag}{class} dir=\"{dir}\">").unwrap();
+        if list {
+            html.push_str(r#"<div class="meaning">"#)
+        }
+        html.push_str(&body[start..end]);
+        if list {
+            html.push_str("</div>")
+        }
+        write!(html, "</{tag}>").unwrap();
         start = end;
     }
     if list {

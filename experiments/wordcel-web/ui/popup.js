@@ -227,7 +227,7 @@ function previewMeanings(block, maximum) {
     let count = 0;
     for (const item of block.querySelectorAll("li,.sense")) {
         if (item.closest(".related,.example,.grammar,details:not(.dictionary > details)")) continue;
-        if (item.parentElement.closest("li,.sense") || item.matches(":has(> details:only-child)")) continue;
+        if (item.parentElement.closest("li,.sense") || item.matches(":has(> details:only-child, > .meaning > details:only-child)")) continue;
         if (++count > maximum) item.classList.add("extra-meaning");
     }
 }
