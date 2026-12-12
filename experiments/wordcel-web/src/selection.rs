@@ -40,6 +40,53 @@ impl Capture {
 }
 
 #[cfg(windows)]
+fn edit_selection(field: windows::Win32::Foundation::HWND) -> Option<String> {
+    use windows::Win32::{
+        Foundation::{LPARAM, WPARAM},
+        UI::WindowsAndMessaging::*,
+    };
+    unsafe {
+        let mut name = [0u16; 64];
+        let length = GetClassNameW(field, &mut name);
+        if !String::from_utf16_lossy(&name[..length as usize]).eq_ignore_ascii_case("Edit") {
+            return None;
+        }
+        if GetWindowLongW(field, GWL_STYLE) & ES_PASSWORD != 0 {
+            return Some(String::new());
+        }
+        let message = |id, w, l| {
+            let mut value = 0;
+            let sent = SendMessageTimeoutW(
+                field,
+                id,
+                WPARAM(w),
+                LPARAM(l),
+                SMTO_ABORTIFHUNG,
+                100,
+                Some(&mut value),
+            );
+            (sent.0 != 0).then_some(value)
+        };
+        // EM_GETSEL returns UTF-16 offsets packed in the low and high words.
+        let offsets = message(0xb0, 0, 0)?;
+        if offsets as u32 == u32::MAX {
+            return None;
+        }
+        let start = offsets & 0xffff;
+        let end = (offsets >> 16) & 0xffff;
+        if end <= start {
+            return Some(String::new());
+        }
+        let mut buffer = vec![0u16; end + 1];
+        let length = message(WM_GETTEXT, buffer.len(), buffer.as_mut_ptr() as isize)?;
+        if length < end || message(0xb0, 0, 0)? != offsets {
+            return None;
+        }
+        Some(String::from_utf16_lossy(&buffer[start..end]))
+    }
+}
+
+#[cfg(windows)]
 fn selected() -> Option<String> {
     use windows::Win32::{
         System::Com::*,
@@ -49,6 +96,16 @@ fn selected() -> Option<String> {
         let source = GetForegroundWindow();
         if source.is_invalid() {
             return None;
+        }
+        let mut info = GUITHREADINFO {
+            cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+            ..Default::default()
+        };
+        if let Some(text) = GetGUIThreadInfo(0, &mut info)
+            .ok()
+            .and_then(|_| edit_selection(info.hwndFocus))
+        {
+            return (GetForegroundWindow() == source).then_some(text);
         }
         CoInitializeEx(None, COINIT_MULTITHREADED).ok().ok()?;
         let text = (|| {
@@ -115,4 +172,39 @@ fn selected() -> Option<String> {
         let text = attribute(&focused, "AXSelectedText")?;
         Some(text.downcast_ref::<CFString>()?.to_string())
     }
+}
+
+#[cfg(windows)]
+#[test]
+fn standard_edit_utf16_selection_and_password() -> windows::core::Result<()> {
+    use windows::{
+        core::w,
+        Win32::{
+            Foundation::{LPARAM, WPARAM},
+            UI::WindowsAndMessaging::*,
+        },
+    };
+    unsafe {
+        for (style, expected) in [(0, "ran"), (ES_PASSWORD, "")] {
+            let field = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("EDIT"),
+                w!("😀 ran home"),
+                WINDOW_STYLE(style as u32),
+                0,
+                0,
+                200,
+                30,
+                None,
+                None,
+                None,
+                None,
+            )?;
+            SendMessageW(field, 0xb1, Some(WPARAM(3)), Some(LPARAM(6)));
+            let result = edit_selection(field);
+            DestroyWindow(field)?;
+            assert_eq!(result.as_deref(), Some(expected));
+        }
+    }
+    Ok(())
 }

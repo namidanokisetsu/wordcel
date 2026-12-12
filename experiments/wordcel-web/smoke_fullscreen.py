@@ -129,12 +129,17 @@ def main():
             assert field.value
             user.SetFocus(field)
             user.SendMessageW(field, 0xB1, 3, 6)  # EM_SETSEL
+            user.GetFocus.restype = wintypes.HWND
+            assert user.GetFocus() == field.value
+            assert user.SendMessageW(field, 0xB0, 0, 0) == (6 << 16) + 3
             sequence = user.GetClipboardSequenceNumber()
             key(0x76, True)
             key(0x76, False)
             assert wait(lambda: visible() and user.GetForegroundWindow() == hwnd.value), "Search shortcut failed"
             assert 0x76 not in received, "Search shortcut reached fixture"
-            assert wait(lambda: recorded((("run",), ("ran",)))), "Search did not use selected text"
+            if not wait(lambda: recorded((("run",), ("ran",)))):
+                with sqlite3.connect((root / "history.sqlite3").as_uri() + "?mode=ro", uri=True) as db:
+                    raise AssertionError(("Search selection", db.execute("SELECT form FROM encounters ORDER BY id").fetchall()))
             assert sequence == user.GetClipboardSequenceNumber(), "Clipboard changed"
             print("Borderless capture, pointed run, preview, pin, dismissal, focus and selected-text Search passed", flush=True)
         finally:
