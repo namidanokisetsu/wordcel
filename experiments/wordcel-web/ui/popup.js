@@ -22,6 +22,7 @@ function painted(id, start) {
     requestAnimationFrame(() => Promise.all(ready).then(() => requestAnimationFrame(() => {
         const page = probe && id && current ? {text: current.article.innerText,
             pitch: [...current.article.querySelectorAll(".mora")].map(m => [m.textContent, m.className]),
+            kanji: [...current.article.querySelectorAll("button.kanji")].map(b => b.textContent),
             headings: [...current.article.querySelectorAll("h2")].map(h => [h.textContent, h.dir]),
             senses: [...current.article.querySelectorAll("li")].map(li => getComputedStyle(li).direction),
             images: [...current.article.querySelectorAll("img")].map(i => [i.alt, i.naturalWidth, i.naturalHeight]), span: current.data.span,
@@ -85,7 +86,7 @@ function controls() {
     element("scan").disabled = pinned || Boolean(dictionaries.dataset.busy);
     pin.setAttribute("aria-pressed", String(pinned));
     pin.textContent = pinned ? "Unpin" : "Pin";
-    back.hidden = !history.length;
+    back.hidden = !history.length && !current?.kanjiPanel;
     element("open").hidden = !current?.fromHover;
     document.body.classList.toggle("from-hover", Boolean(current?.fromHover));
     document.body.classList.toggle("compact", Boolean(current?.preview));
@@ -109,9 +110,77 @@ async function fit(placeAtSource = false) {
         anchor: placeAtSource && page.preview ? anchor : null, generation: page.data.generation || undefined});
 }
 
+function closeKanji() {
+    const page = current;
+    if (!page?.kanjiPanel) return;
+    page.kanjiPanel.remove();
+    page.kanjiPanel = null;
+    page.article.firstElementChild.hidden = false;
+    page.article.scrollTop = page.previousScroll;
+    if (page.previousSelection) getSelection().setBaseAndExtent(...page.previousSelection);
+    controls();
+}
+
+function showKanji(heading, character) {
+    const page = current;
+    if (page.preview) pin.click();
+    const article = page.article;
+    if (!page.kanjiPanel) {
+        const selection = getSelection();
+        page.previousSelection = article.contains(selection.anchorNode) && article.contains(selection.focusNode)
+            ? [selection.anchorNode, selection.anchorOffset, selection.focusNode, selection.focusOffset] : null;
+        page.previousScroll = article.scrollTop;
+        page.kanjiPanel = document.createElement("section");
+        page.kanjiPanel.lang = "ja";
+        page.kanjiPanel.setAttribute("aria-label", "Kanji details");
+        article.firstElementChild.hidden = true;
+        article.append(page.kanjiPanel);
+    }
+    const panel = page.kanjiPanel;
+    const title = heading.cloneNode(true);
+    for (const button of title.querySelectorAll("button"))
+        button.setAttribute("aria-pressed", String(button.textContent === character));
+    panel.replaceChildren(title);
+    const rows = page.data.kanji.filter(row => row.character === character);
+    for (const key of ["meanings", "onyomi", "kunyomi"]) {
+        const values = new Set(rows.flatMap(row => row[key] || []));
+        if (!values.size) continue;
+        const line = document.createElement("p");
+        line.textContent = [...values].join(key === "meanings" ? ", " : "、");
+        panel.append(line);
+    }
+    article.scrollTop = 0;
+    controls();
+}
+
+pages.addEventListener("click", event => {
+    const button = event.target.closest("button.kanji");
+    if (button && current?.article.contains(button)) showKanji(button.closest("h2"), button.textContent);
+});
+
 function display(article, html) {
     const body = document.createElement("section");
     body.append(content(html, current.data.images));
+    const characters = new Set((current.data.kanji || []).map(k => k.character));
+    if (characters.size) {
+        let headings = body.querySelectorAll(".headword h2");
+        if (!headings.length && !current.data.entries.length) {
+            const heading = document.createElement("h2");
+            heading.textContent = current.data.text;
+            body.prepend(heading);
+            headings = [heading];
+        }
+        for (const heading of headings) {
+            heading.replaceChildren(...Array.from(heading.textContent, char => {
+                if (!characters.has(char)) return char;
+                const button = document.createElement("button");
+                button.className = "kanji";
+                button.textContent = char;
+                button.onmousedown = event => event.preventDefault();
+                return button;
+            }));
+        }
+    }
     article.replaceChildren(body);
 }
 
@@ -490,6 +559,7 @@ language.onchange = () => {
 pin.onclick = () => {
     if (!current) return;
     ++revision; pending = null;
+    if (pinned) closeKanji();
     pinned = !pinned;
 
     const article = current.article;
@@ -524,6 +594,7 @@ element("open").onclick = () => {
     controls(); fit(); query.focus(); query.select();
 };
 back.onclick = () => {
+    if (current?.kanjiPanel) return closeKanji();
     if (!history.length) return;
     ++revision; pending = null;
     current.article.remove();
@@ -556,7 +627,7 @@ document.onkeydown = event => {
     if (event.isComposing || profileEditor.open || keyEditor.open || packDialog.open || element("editor").open) return;
     if (event.key === "Escape") send("close");
     const binding = current?.data.backShortcut;
-    if (!history.length || !binding) return;
+    if ((!history.length && !current?.kanjiPanel) || !binding) return;
     const names = {Enter:event.location === 3 ? "enter" : "return", " ":"space", Delete:"del",
                    Insert:"ins", PageUp:"pgup", PageDown:"pgdown", Escape:"esc"};
     const key = names[event.key] || event.key.replace(/^Arrow/, "").toLowerCase();

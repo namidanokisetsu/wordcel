@@ -47,7 +47,8 @@ window.onload = () => {
         element("scan").click();
         check(sent.at(-1).action === "scan" && sent.at(-1).language === "game", "start");
         receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",
-            sharedMarkup:true, full:'<p>Preview</p><div class="example">Example</div><details><summary>More</summary></details>' + "<p>Meaning</p>".repeat(100)});
+            kanji:[{character:"猫", meanings:["cat"],source:"A"}, {character:"猫", meanings:["feline"],source:"B"}],
+            sharedMarkup:true, full:'<header class="headword"><h2>猫犬</h2></header><p>Preview</p><div class="example">Example</div><details><summary>More</summary></details>' + "<p>Meaning</p>".repeat(100)});
         const example = current.article.querySelector(".example");
         const disclosure = current.article.querySelector("details");
         disclosure.open = true;
@@ -61,6 +62,11 @@ window.onload = () => {
         check(getSelection().toString() === "Prev", "selection");
         scrollScan(34);
         check(current.article.scrollTop > 0, "page down");
+        const top = current.article.scrollTop;
+        current.article.querySelector(".kanji").click();
+        check(current.kanjiPanel.innerText.includes("cat, feline"), "meanings");
+        back.click();
+        check(current.article.scrollTop === top && getSelection().toString() === "Prev", "kanji back");
         scrollScan(36);
         check(current.article.scrollTop === 0, "home");
         unpinScan();

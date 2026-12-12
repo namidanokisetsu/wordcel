@@ -327,7 +327,7 @@ impl Desktop {
         let images = self.images.resolve(&self.search.library, uris);
         Ok(
             json!({"version":1,"type":"result","id":id,"text":shown,"source":result.source,"target":result.target,
-            "context":text,"span":[start,end],"entries":result.entries,"full":full,"sharedMarkup":true,"images":images,
+            "context":text,"span":[start,end],"entries":result.entries,"kanji":result.kanji,"full":full,"sharedMarkup":true,"images":images,
             "selectionLookup":false, "backShortcut":["left",false,false,true,false]}),
         )
     }

@@ -56,6 +56,9 @@ def create_library(directory, importer=import_yomitan):
                                     "sourceLanguage": source, "targetLanguage": target},
                      "term_bank_1.json": entries}
             if source == "ja":
+                files["kanji_bank_1.json"] = [
+                    ["日", "ニチ ジツ", "ひ", "", ["day", "sun"], {"strokes": "4"}],
+                    ["本", "ホン", "もと", "", ["book"], {"strokes": "5"}]]
                 files["term_meta_bank_1.json"] = [
                     ["日本", "freq", 1234],
                     ["日本", "pitch", {"reading": "にほん", "pitches": [{"position": 2}]}]]
