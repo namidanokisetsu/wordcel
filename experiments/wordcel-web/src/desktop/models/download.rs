@@ -1,4 +1,5 @@
 use super::*;
+mod resume;
 struct Asset {
     url: &'static str,
     size: u64,
@@ -36,6 +37,7 @@ impl Asset {
         &self,
         mut source: impl Read,
         mut output: impl Write,
+        prefix: u64,
         cancel: &AtomicBool,
         mut advance: impl FnMut(u64),
     ) -> Result<()> {
@@ -53,7 +55,11 @@ impl Asset {
                 return Err("Unexpected download size.".into());
             }
             hash.update(&buf[..n]);
-            output.write_all(&buf[..n])?;
+            // The retained prefix contributes to the digest but is already on disk.
+            if size > prefix {
+                let fresh = n.min((size - prefix) as usize);
+                output.write_all(&buf[n - fresh..n])?;
+            }
             advance(n as u64);
         }
         if size != self.size || format!("{:x}", hash.finalize()) != self.digest {
@@ -72,20 +78,26 @@ impl Asset {
         check(cancel)?;
         let agent = ureq::Agent::config_builder()
             .https_only(true)
+            .http_status_as_error(false)
             .timeout_connect(Some(Duration::from_secs(15)))
             .timeout_recv_response(Some(Duration::from_secs(30)))
             .timeout_per_read(Some(Duration::from_secs(30)))
             .tls_config(super::super::native_tls())
             .build()
             .new_agent();
-        let mut response = agent
-            .get(self.url)
-            .call()
-            .map_err(|_| format!("Cannot download {}.", self.name()))?;
-        let mut stage = tempfile::NamedTempFile::new_in(dir)?;
-        self.verify(response.body_mut().as_reader(), &mut stage, cancel, advance)?;
-        stage.as_file().sync_all()?;
-        Ok(stage)
+        self.resume(dir, cancel, advance, |offset, validator| {
+            let mut request = agent.get(self.url).header("Accept-Encoding", "identity");
+            if offset > 0 {
+                request = request.header("Range", format!("bytes={offset}-"));
+                if let Some(tag) = validator {
+                    request = request.header("If-Range", tag);
+                }
+            }
+            request
+                .call()
+                .map(|response| response.map(|body| body.into_reader()))
+                .map_err(|_| format!("Cannot download {}.", self.name()).into())
+        })
     }
 }
 
@@ -215,6 +227,7 @@ pub(in crate::desktop) fn download(
             asset.verify(
                 fs::File::open(&target)?,
                 std::io::sink(),
+                0,
                 cancel,
                 &mut advance,
             )?;
@@ -256,6 +269,7 @@ mod tests {
                     .verify(
                         input.as_bytes(),
                         std::io::sink(),
+                        0,
                         &AtomicBool::new(cancel),
                         |_| {}
                     )
@@ -279,7 +293,32 @@ mod tests {
         } else {
             "gguf:test"
         };
-        download(root, id, "automatic", &AtomicBool::new(false), |_, _| {}).unwrap();
+        let cancel = AtomicBool::new(false);
+        let interrupted = download(root, id, "automatic", &cancel, |bytes, _| {
+            if bytes >= 1024 * 1024 {
+                cancel.store(true, Ordering::Release)
+            }
+        });
+        assert!(interrupted.is_err() && cancel.load(Ordering::Acquire));
+        assert!(registry(root).unwrap()["runtimes"].is_null());
+        assert!(root
+            .read_dir()
+            .unwrap()
+            .flatten()
+            .any(|e| e.path().extension().is_some_and(|ext| ext == "part")));
+        cancel.store(false, Ordering::Release);
+        let mut final_progress = (0, 0);
+        download(root, id, "automatic", &cancel, |bytes, total| {
+            final_progress = (bytes, total)
+        })
+        .unwrap();
+        assert_eq!(final_progress.0, final_progress.1);
+        assert!(final_progress.0 > 0);
+        assert!(!root
+            .read_dir()
+            .unwrap()
+            .flatten()
+            .any(|e| e.path().extension().is_some_and(|ext| ext == "part")));
         let data = registry(root).unwrap();
         let key = data["automatic_backend"].as_str().unwrap();
         assert!(root
