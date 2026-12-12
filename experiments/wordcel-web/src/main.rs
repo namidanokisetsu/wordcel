@@ -102,7 +102,12 @@ enum Action {
         bindings: shortcuts::Bindings,
     },
     #[cfg(any(windows, target_os = "macos"))]
+    #[serde(skip)]
+    RememberRegion(scan::area::Saved),
+    #[cfg(any(windows, target_os = "macos"))]
     ScanKeys {
+        #[serde(default)]
+        startup: bool,
         language: String,
         keys: scan::live::Keys,
     },
@@ -444,6 +449,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         serde_json::json!(e.to_string())
                     ));
                 } else if selected && area.selected.is_some() {
+                    if let Some(saved) = area.saved.clone() {
+                        let _ = commands.send(Action::RememberRegion(saved));
+                    }
                     let _ = view.evaluate_script("window.beginHover()");
                 }
             }
@@ -654,6 +662,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             popup.end_scan(&window);
                             let _ = view.evaluate_script("window.endScan()");
                         }
+                        if action == "hover" && area.restore(&window) {
+                            let _ = view.evaluate_script("window.beginHover()");
+                            return;
+                        }
                         if let Err(e) = area.start(
                             &window,
                             language.clone(),
@@ -834,6 +846,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 #[cfg(any(windows, target_os = "macos"))]
                 let data = if !bridge && data.get("shortcuts").is_some() {
                     let mut data = data;
+                    if data["type"] == "init" {
+                        area.saved = serde_json::from_value(data["hoverRegion"].take()).ok();
+                        if data["startHover"] == true && area.restore(&window) {
+                            data["startScan"] = true.into();
+                        }
+                    }
                     if let Err(error) = shortcuts.restore(&data) {
                         data["shortcutError"] = error.into();
                     }

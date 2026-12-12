@@ -436,7 +436,7 @@ for (const op of ["save","new","duplicate"]) {
 }
 const keyEditor = element("key-editor");
 const standardKeys = {hold:"Shift", pin:"Click", dismiss:"Escape"};
-let scanKeys = {}, draftKeys, recording;
+let scanKeys = {}, draftKeys, recording, hoverStartup = false;
 const keyLabel = code => code.split(",").map(group => group.split("+").map(key =>
     key.replace(/^Key/, "").replace(/(Left|Right)$/, " $1")).join("+")).join(" / ");
 let shortcuts = {}, draftShortcuts = {}, shortcutKey = null;
@@ -490,6 +490,7 @@ function showKeys(keys, active = null) {
     }
 }
 element("keys").onclick = () => {
+    element("hover-startup").checked = hoverStartup;
     draftShortcuts = {...shortcuts};
     shortcutRows();
     showKeys(scanKeys[language.value] || standardKeys);
@@ -551,7 +552,7 @@ element("default-keys").onclick = () => showKeys(standardKeys);
 element("middle-key").onclick = () => showKeys({...draftKeys, hold:"Middle"});
 element("game-keys").onclick = () => showKeys({hold:"F8", pin:"F9", dismiss:"F10"});
 element("cancel-keys").onclick = () => keyEditor.close();
-element("save-keys").onclick = () => send("scankeys", {language:language.value, keys:draftKeys});
+element("save-keys").onclick = () => send("scankeys", {language:language.value, keys:draftKeys, startup:element("hover-startup").checked});
 let beforeScan = null, resumeScan = false;
 window.switchProfile = id => {
     resumeScan = Boolean(beforeScan);
@@ -613,6 +614,7 @@ window.receive = data => {
         translations.configure(data.translation);
         shortcutSettings(data);
         cards.configure(data.anki);
+        hoverStartup = Boolean(data.hoverStartup);
         visits.preferences(data.history);
         element("reserve-option").hidden = element("scroll-option").hidden = !data.scrollKeys;
         element("scan").hidden = element("keys").hidden = !data.scan;
@@ -693,6 +695,7 @@ window.receive = data => {
         if (data.error) element("key-error").textContent = data.error;
         else {
             scanKeys[data.profile] = data.keys;
+            hoverStartup = Boolean(data.hoverStartup);
             keyHint();
             keyEditor.close();
         }

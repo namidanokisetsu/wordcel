@@ -617,16 +617,31 @@ pub fn serve(
                 json!({"version":1,"type":"shortcuts","shortcuts":app.settings["shortcuts"][&app.active],"error":error})
             }
             #[cfg(any(windows, target_os = "macos"))]
-            Action::ScanKeys { language, keys } => {
+            Action::RememberRegion(region) => {
+                let mut next = app.settings.clone();
+                next["hoverRegion"] = json!(region);
+                if save(&app.settings_path, &next).is_ok() {
+                    app.settings = next;
+                    continue;
+                }
+                json!({"version":1,"type":"keys","error":"Could not save hover area."})
+            }
+            #[cfg(any(windows, target_os = "macos"))]
+            Action::ScanKeys {
+                language,
+                keys,
+                startup,
+            } => {
                 let mut next = app.settings.clone();
                 next["scanKeys"][&language] = json!(keys);
+                next["hoverStartup"] = json!(startup);
                 if !app.profiles.contains(&language) || !keys.valid() {
                     json!({"version":1,"type":"keys","error":"Choose different keys."})
                 } else if save(&app.settings_path, &next).is_err() {
                     json!({"version":1,"type":"keys","error":"Could not save keys."})
                 } else {
                     app.settings = next;
-                    json!({"version":1,"type":"keys","profile":language,"keys":keys})
+                    json!({"version":1,"type":"keys","profile":language,"keys":keys,"hoverStartup":startup})
                 }
             }
             #[cfg(any(windows, target_os = "macos"))]
@@ -897,7 +912,13 @@ pub fn serve(
                         })
                         .map_err(|_| "Import queue closed")?;
                 }
-                json!({"version":1,"type":"init","audio":app.recordings(),"translation":app.translation(),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
+                let start_hover = app.settings["hoverStartup"] == true
+                    && !importing
+                    && !options.scan
+                    && !options.hover
+                    && options.query.is_empty()
+                    && options.report.is_none();
+                json!({"version":1,"type":"init","startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"translation":app.translation(),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"],"layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "vertical":options.vertical,"probe":options.report.is_some(),
                 "timing":options.report.is_some() || std::env::var("WORDCEL_TIMING").as_deref()==Ok("1")})

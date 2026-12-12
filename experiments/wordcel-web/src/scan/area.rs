@@ -16,6 +16,48 @@ use wordcel_web::{
     Result,
 };
 
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub struct Saved {
+    monitor: String,
+    bounds: [i32; 4],
+    scale: f64,
+    pixels: [u32; 2],
+    crop: [u32; 4],
+}
+impl Saved {
+    fn identity(m: &MonitorHandle) -> String {
+        #[cfg(target_os = "macos")]
+        use tao::platform::macos::MonitorHandleExtMacOS;
+        #[cfg(windows)]
+        use tao::platform::windows::MonitorHandleExtWindows;
+        m.native_id().to_string()
+    }
+    fn valid(&self) -> bool {
+        (0..2).all(|i| {
+            self.crop[i + 2] > 0
+                && self.crop[i]
+                    .checked_add(self.crop[i + 2])
+                    .is_some_and(|end| end <= self.pixels[i])
+        })
+    }
+    fn restore(&self, window: &Window) -> Option<Region> {
+        if !self.valid() {
+            return None;
+        }
+        let screen = window.available_monitors().find(|m| {
+            Self::identity(m) == self.monitor
+                && m.scale_factor() == self.scale
+                && [m.size().width, m.size().height] == self.pixels
+        })?;
+        let screen = Display::from_handle(&screen).ok()?;
+        (screen.bounds == self.bounds).then_some(Region {
+            screen,
+            pixels: self.pixels,
+            crop: self.crop,
+        })
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub struct Region {
     pub screen: Display,
@@ -175,8 +217,13 @@ pub struct Area {
     busy: bool,
     hover: bool,
     pub selected: Option<Region>,
+    pub saved: Option<Saved>,
 }
 impl Area {
+    pub fn restore(&mut self, window: &Window) -> bool {
+        self.selected = self.saved.as_ref().and_then(|s| s.restore(window));
+        self.selected.is_some()
+    }
     pub fn start(
         &mut self,
         window: &Window,
@@ -264,6 +311,18 @@ impl Area {
                 }
             }
             Event::Selected(id, region) if self.generation == id => {
+                let monitor = self
+                    .monitors
+                    .iter()
+                    .find(|m| Display::from_handle(m).is_ok_and(|s| s.same_monitor(region.screen)))
+                    .ok_or("Displays changed.")?;
+                self.saved = Some(Saved {
+                    monitor: Saved::identity(monitor),
+                    bounds: region.screen.bounds,
+                    scale: monitor.scale_factor(),
+                    pixels: region.pixels,
+                    crop: region.crop,
+                });
                 self.restore = false;
                 self.cancel(window);
                 self.selected = Some(region);
@@ -365,4 +424,20 @@ fn overlay_shades_only_outside_drag() {
     assert_eq!(buf[10..15], [11, 0xffffff, 22, 0xffffff, 11]);
     assert_eq!(buf[0..5], [11; 5]);
     assert_eq!(buf[6..9], [0xffffff; 3]);
+}
+
+#[test]
+fn persisted_rect_must_fit_the_original_frame() {
+    let mut saved = Saved {
+        monitor: "1".into(),
+        bounds: [-1280, 0, 1280, 720],
+        scale: 2.,
+        pixels: [2560, 1440],
+        crop: [1600, 1000, 960, 440],
+    };
+    assert!(saved.valid());
+    for crop in [[1600, 1000, 961, 440], [0, 0, 1, 0], [0, u32::MAX, 1, 2]] {
+        saved.crop = crop;
+        assert!(!saved.valid());
+    }
 }
