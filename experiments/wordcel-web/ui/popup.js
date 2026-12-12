@@ -990,6 +990,7 @@ window.receive = data => {
         }
         element("profile").hidden = !data.profiles;
         populate(data);
+        if (data.settingsOnly) { element("more").click(); return; }
         timing = data.timing;
         probe = data.probe;
         query.disabled = false;

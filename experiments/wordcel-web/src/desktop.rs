@@ -1315,9 +1315,12 @@ pub fn serve(
                     "languages":app.profiles.iter().collect::<Vec<_>>(),"packs":app.dictionaries(),"layouts":app.settings["layouts"],"scanKeys":app.settings["scanKeys"]})
                 }
             }
-            Action::Ready => {
+            Action::Ready | Action::SettingsReady => {
+                let settings_only = matches!(action, Action::SettingsReady);
                 #[cfg(any(windows, target_os = "macos"))]
-                if let Some((path, point)) = options.replay.take() {
+                if let Some((path, point)) =
+                    (!settings_only).then(|| options.replay.take()).flatten()
+                {
                     crate::scan::replay(
                         path,
                         point,
@@ -1326,7 +1329,7 @@ pub fn serve(
                         commands.clone(),
                     )
                 }
-                let importing = !options.archives.is_empty();
+                let importing = !settings_only && !options.archives.is_empty();
                 if importing {
                     commands
                         .send(Action::Archives {
@@ -1341,7 +1344,7 @@ pub fn serve(
                     && !options.hover
                     && options.query.is_empty()
                     && options.report.is_none();
-                json!({"version":1,"type":"init","catalogLanguages":include_str!("dictionary_languages.txt").split_whitespace().collect::<Vec<_>>(),"manageModels":manage_models,"modelChoices":models::choices(&models),"login":login::available(&options).then(||login::registration(None).unwrap_or(false)),"startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"translation":app.translation_for(&app.active),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"preload":app.settings["preload"]!=false,"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
+                json!({"version":1,"type":"init","settingsOnly":settings_only,"catalogLanguages":include_str!("dictionary_languages.txt").split_whitespace().collect::<Vec<_>>(),"manageModels":manage_models,"modelChoices":models::choices(&models),"login":login::available(&options).then(||login::registration(None).unwrap_or(false)),"startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"translation":app.translation_for(&app.active),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"preload":app.settings["preload"]!=false,"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"],"layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "cornerSize":app.settings["cornerSize"],"shortcutPreset":profiles::shortcut_preset(),"vertical":options.vertical,"ankiProbe":fixture.is_some(),"probe":options.report.is_some() && fixture.is_none(),
                 "timing":options.report.is_some() || timing})

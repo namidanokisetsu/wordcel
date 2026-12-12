@@ -289,6 +289,8 @@ enum Action {
         id: i64,
     },
     Ready,
+    #[serde(skip)]
+    SettingsReady,
     Painted {
         id: u64,
         elapsed: f64,
@@ -347,6 +349,104 @@ enum Message {
     Pin(bool),
     Fit(Option<u32>, Option<HoverAnchor>, Option<u64>),
     Close,
+}
+
+fn build_view(
+    window: &tao::window::Window,
+    context: &mut WebContext,
+    actions: tao::event_loop::EventLoopProxy<Message>,
+    sender: std::sync::mpsc::Sender<Action>,
+    writable: bool,
+    enable_tray: bool,
+    hover: bool,
+    settings: bool,
+) -> wry::Result<wry::WebView> {
+    let view = WebViewBuilder::new_with_web_context(context);
+    view.with_autoplay(true)
+        .with_initialization_script(if settings {
+            "window.wordcelSettings=true"
+        } else {
+            "window.wordcelSettings=false"
+        })
+        .with_focused(!hover)
+        .with_custom_protocol("wordcel".into(), |_, request| asset(request.uri().path()))
+        .with_navigation_handler(|url| matches!(url.as_str(), HOME | "http://wordcel.localhost/"))
+        .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+        .with_download_started_handler(|_, _| false)
+        .with_ipc_handler(move |request| {
+            let Ok(action) = serde_json::from_str::<Action>(request.body()) else {
+                return;
+            };
+            match action {
+                Action::Ready if settings => {
+                    let _ = sender.send(Action::SettingsReady);
+                }
+                Action::Close if settings => {
+                    let _ = actions.send_event(Message::Settings(false));
+                }
+                Action::Blur | Action::Fit { .. } | Action::Pin { .. } | Action::Resize { .. }
+                    if settings => {}
+                Action::Resize { edge } => {
+                    use tao::window::ResizeDirection::*;
+                    let direction = match edge.as_str() {
+                        "nw" => NorthWest,
+                        "n" => North,
+                        "ne" => NorthEast,
+                        "e" => East,
+                        "se" => SouthEast,
+                        "s" => South,
+                        "sw" => SouthWest,
+                        "w" => West,
+                        _ => return,
+                    };
+                    let _ = actions.send_event(Message::Resize(direction));
+                }
+                Action::Fit {
+                    height,
+                    anchor,
+                    generation,
+                } => {
+                    let _ = actions.send_event(Message::Fit(height, anchor, generation));
+                }
+                Action::Blur if enable_tray => {
+                    let _ = actions.send_event(Message::Blur);
+                }
+                Action::Settings { open } => {
+                    let _ = actions.send_event(Message::Settings(open));
+                }
+                Action::Pin { pinned } => {
+                    let _ = actions.send_event(Message::Pin(pinned));
+                }
+                Action::BundlePick { export } if writable => {
+                    let _ = actions.send_event(Message::PickBundle(export));
+                }
+                Action::ModelPick if writable => {
+                    let _ = actions.send_event(Message::PickModel);
+                }
+                Action::AudioPick => {
+                    let _ = actions.send_event(Message::PickAudio);
+                }
+                Action::Import if writable => {
+                    let _ = actions.send_event(Message::PickArchives(None));
+                }
+                Action::Replace { id } if writable => {
+                    let _ = actions.send_event(Message::PickArchives(Some(id)));
+                }
+                #[cfg(any(windows, target_os = "macos"))]
+                Action::Shortcuts { bindings } => {
+                    let _ = actions.send_event(Message::Bind(bindings));
+                }
+                #[cfg(any(windows, target_os = "macos"))]
+                Action::Close if enable_tray => {
+                    let _ = actions.send_event(Message::Tray("hide".into()));
+                }
+                _ => {
+                    let _ = sender.send(action);
+                }
+            }
+        })
+        .with_url(HOME)
+        .build(window)
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -422,80 +522,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let writable = options.writable;
     let commands = sender.clone();
     let worker = sender.clone();
-    let view = WebViewBuilder::new_with_web_context(&mut context);
-    let view = view
-        .with_autoplay(true)
-        .with_focused(!hover)
-        .with_custom_protocol("wordcel".into(), |_, request| asset(request.uri().path()))
-        .with_navigation_handler(|url| matches!(url.as_str(), HOME | "http://wordcel.localhost/"))
-        .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
-        .with_download_started_handler(|_, _| false)
-        .with_ipc_handler(move |request| {
-            let Ok(action) = serde_json::from_str::<Action>(request.body()) else {
-                return;
-            };
-            match action {
-                Action::Resize { edge } => {
-                    use tao::window::ResizeDirection::*;
-                    let direction = match edge.as_str() {
-                        "nw" => NorthWest,
-                        "n" => North,
-                        "ne" => NorthEast,
-                        "e" => East,
-                        "se" => SouthEast,
-                        "s" => South,
-                        "sw" => SouthWest,
-                        "w" => West,
-                        _ => return,
-                    };
-                    let _ = actions.send_event(Message::Resize(direction));
-                }
-                Action::Fit {
-                    height,
-                    anchor,
-                    generation,
-                } => {
-                    let _ = actions.send_event(Message::Fit(height, anchor, generation));
-                }
-                Action::Blur if enable_tray => {
-                    let _ = actions.send_event(Message::Blur);
-                }
-                Action::Settings { open } => {
-                    let _ = actions.send_event(Message::Settings(open));
-                }
-                Action::Pin { pinned } => {
-                    let _ = actions.send_event(Message::Pin(pinned));
-                }
-                Action::BundlePick { export } if writable => {
-                    let _ = actions.send_event(Message::PickBundle(export));
-                }
-                Action::ModelPick if writable => {
-                    let _ = actions.send_event(Message::PickModel);
-                }
-                Action::AudioPick => {
-                    let _ = actions.send_event(Message::PickAudio);
-                }
-                Action::Import if writable => {
-                    let _ = actions.send_event(Message::PickArchives(None));
-                }
-                Action::Replace { id } if writable => {
-                    let _ = actions.send_event(Message::PickArchives(Some(id)));
-                }
-                #[cfg(any(windows, target_os = "macos"))]
-                Action::Shortcuts { bindings } => {
-                    let _ = actions.send_event(Message::Bind(bindings));
-                }
-                #[cfg(any(windows, target_os = "macos"))]
-                Action::Close if enable_tray => {
-                    let _ = actions.send_event(Message::Tray("hide".into()));
-                }
-                _ => {
-                    let _ = sender.send(action);
-                }
-            }
-        })
-        .with_url(HOME)
-        .build(&window)?;
+    let mut settings_context =
+        WebContext::new(Some(options.web_data().with_file_name("settings-view")));
+    let view = build_view(
+        &window,
+        &mut context,
+        actions,
+        sender,
+        writable,
+        enable_tray,
+        hover,
+        false,
+    )?;
     std::thread::spawn(move || {
         if let Err(e) = desktop::serve(options, inbox, worker, input.clone()) {
             eprintln!("Wordcel startup: {e}");
@@ -512,7 +550,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(any(windows, target_os = "macos"))]
     let mut gestures: Option<selection::Gestures> = None;
     let mut popup = PopupWindow::default();
-    let mut settings_window = None;
+    let mut settings_window: Option<(wry::WebView, tao::window::Window)> = None;
     #[cfg(windows)]
     let mut shape_size = None;
     #[cfg(any(windows, target_os = "macos"))]
@@ -573,13 +611,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Some(keys) = &trigger {
             if matches!(event, Event::NewEvents(_)) && live.is_none() && !window.is_visible() {
                 let down = keys.down();
-                if down
-                    && !held
-                    && keys.background()
-                    && settings_window.is_none()
-                    && !area.busy()
-                    && tray.is_some()
-                {
+                if down && !held && keys.background() && !area.busy() && tray.is_some() {
                     let _ = view.evaluate_script("window.beginHold()");
                 }
                 held = down;
@@ -589,8 +621,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Some(listener) = &mut gestures {
             if matches!(event, Event::NewEvents(_)) {
                 let action = listener.poll(|| {
-                    settings_window.is_none()
-                        && live.is_none()
+                    live.is_none()
                         && !area.busy()
                         && (!window.is_visible()
                             || (!window.is_focused() && !popup_window::contains_cursor(&window)))
@@ -620,6 +651,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             )
         );
         match event {
+            Event::WindowEvent {
+                window_id, event, ..
+            } if settings_window
+                .as_ref()
+                .is_some_and(|(_, panel)| panel.id() == window_id) =>
+            {
+                if matches!(event, WindowEvent::CloseRequested) {
+                    settings_window = None;
+                }
+            }
+            Event::RedrawRequested(id)
+                if settings_window
+                    .as_ref()
+                    .is_some_and(|(_, panel)| panel.id() == id) => {}
             #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(Message::Area(event)) => {
                 let selected = matches!(event, scan::area::Event::Selected(..));
@@ -658,12 +703,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 match action {
                     Control::Start(language, keys, screenshot, automatic) if live.is_none() => {
-                        if automatic
-                            && (window.is_visible()
-                                || area.busy()
-                                || settings_window.is_some()
-                                || !keys.background())
-                        {
+                        if automatic && (window.is_visible() || area.busy() || !keys.background()) {
                             let _ = view.evaluate_script("window.endScan()");
                             return;
                         }
@@ -785,7 +825,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         if !text.is_empty()
                             && live.is_none()
                             && !area.busy()
-                            && settings_window.is_none()
                             && !window.is_visible()
                             && HoverAnchor::place_selection(&window, corner_size).is_some()
                         {
@@ -805,9 +844,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(Message::Shortcut(id)) => {
-                if settings_window.is_some() {
-                    return;
-                }
                 if let Some(action) = shortcuts.command(id) {
                     if let Some(id) = action.strip_prefix("select:") {
                         indicator.pending = Some(id.to_owned());
@@ -840,18 +876,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             },
             #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(Message::Tray(action)) => {
-                if settings_window.is_some() && action != "quit" && !action.starts_with("select:") {
-                    window.set_minimized(false);
-                    window.set_focus();
-                    return;
-                }
                 if action != "grab" {
                     area.cancel(&window);
                 }
                 selection.generation += 1;
                 if matches!(action.as_str(), "quit" | "hide")
                     && live.is_none()
-                    && settings_window.is_none()
                     && popup.is_search()
                     && window.is_visible()
                 {
@@ -932,15 +962,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         };
                         let _ = activation.send_event(Message::Activate(request, false));
                     }
-                    "visits" | "more" => {
+                    "more" => {
+                        let _ = activation.send_event(Message::Settings(true));
+                    }
+                    "visits" => {
                         if let Some(session) = &live {
                             let _ = activation.send_event(Message::Live(
                                 session.id,
                                 scan::live::Event::End(None),
                             ));
                             let _ = activation.send_event(Message::Tray(action));
-                        } else if action == "more" {
-                            let _ = view.evaluate_script("window.openPanel('more')");
                         } else {
                             if let Some(icon) = &tray {
                                 if !window.is_visible() {
@@ -957,11 +988,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             Event::UserEvent(Message::Activate(request, translate)) => {
-                if settings_window.is_some() {
-                    window.set_minimized(false);
-                    window.set_focus();
-                    return;
-                }
                 #[cfg(any(windows, target_os = "macos"))]
                 area.cancel(&window);
                 #[cfg(any(windows, target_os = "macos"))]
@@ -1049,11 +1075,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ..
             } => {
                 #[cfg(any(windows, target_os = "macos"))]
-                if settings_window.is_some() {
-                    let _ = view.evaluate_script("window.closeSettings()");
-                    return;
-                }
-                #[cfg(any(windows, target_os = "macos"))]
                 if tray.is_some() {
                     let _ = activation.send_event(Message::Tray("hide".into()));
                     return;
@@ -1064,7 +1085,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Event::UserEvent(Message::Blur) => {
                 if tray.is_some()
                     && window.is_visible()
-                    && settings_window.is_none()
                     && live.is_none()
                     && !area.busy()
                     && !window.is_focused()
@@ -1078,63 +1098,45 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Event::WindowEvent {
                 event: WindowEvent::Resized(size),
                 ..
-            } if settings_window.is_none() && shape_size != Some(size) => {
+            } if shape_size != Some(size) => {
                 shape_size = Some(size);
                 popup_window::shape(&window, true);
             }
             Event::UserEvent(Message::Resize(direction)) => {
-                if settings_window.is_none() {
-                    #[cfg(any(windows, target_os = "macos"))]
-                    {
-                        resized = live.is_some();
-                    }
-                    let _ = window.drag_resize_window(direction);
+                #[cfg(any(windows, target_os = "macos"))]
+                {
+                    resized = live.is_some();
                 }
+                let _ = window.drag_resize_window(direction);
             }
             Event::UserEvent(Message::Settings(open)) => {
-                if open && settings_window.is_none() {
-                    let scale = window.scale_factor();
-                    settings_window = Some((
-                        window.is_visible(),
-                        window.outer_position().ok(),
-                        window.inner_size(),
-                    ));
-                    window.set_visible(false);
-                    window.set_always_on_top(false);
-                    #[cfg(windows)]
-                    {
-                        shape_size = None;
-                        popup_window::shape(&window, false);
-                    }
-                    window.set_decorations(true);
-                    window.set_title("Wordcel Settings");
-                    let size = LogicalSize::new(900., 620.).to_physical::<u32>(scale);
-                    window.set_inner_size(size);
-                    if let Some(screen) = window.current_monitor() {
-                        let space = screen.size();
-                        let origin = screen.position();
-                        let frame = window.outer_size();
-                        window.set_outer_position(tao::dpi::PhysicalPosition::new(
-                            origin.x + (space.width.saturating_sub(frame.width) / 2) as i32,
-                            origin.y + (space.height.saturating_sub(frame.height) / 2) as i32,
-                        ));
-                    }
-                    window.set_visible(true);
-                    window.set_focus();
-                } else if !open {
-                    if let Some((visible, pos, size)) = settings_window.take() {
-                        window.set_visible(false);
-                        window.set_decorations(false);
-                        window.set_always_on_top(true);
-                        window.set_title("Wordcel Rust Dev · Search");
-                        if let Some(pos) = pos {
-                            window.set_outer_position(pos);
-                        }
-                        window.set_inner_size(size);
-                        if visible {
-                            window.set_visible(true);
-                            window.set_focus();
-                        }
+                if !open {
+                    settings_window = None;
+                } else if let Some((_, panel)) = &settings_window {
+                    panel.set_minimized(false);
+                    panel.set_focus();
+                } else {
+                    let mut create = || -> Result<_, Box<dyn std::error::Error>> {
+                        let panel = WindowBuilder::new()
+                            .with_title("Wordcel Settings")
+                            .with_inner_size(LogicalSize::new(900., 620.))
+                            .with_visible(false)
+                            .build(target)?;
+                        let page = build_view(
+                            &panel,
+                            &mut settings_context,
+                            activation.clone(),
+                            commands.clone(),
+                            writable,
+                            enable_tray,
+                            false,
+                            true,
+                        )?;
+                        Ok((page, panel))
+                    };
+                    match create() {
+                        Ok(panel) => settings_window = Some(panel),
+                        Err(error) => eprintln!("Settings: {error}"),
                     }
                 }
             }
@@ -1182,6 +1184,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             Event::UserEvent(Message::Result(data)) => {
+                if data["settingsOnly"] == true {
+                    if let Some((page, panel)) = &settings_window {
+                        let _ = page.evaluate_script(&format!("window.receive({data})"));
+                        panel.set_visible(true);
+                        panel.set_focus();
+                    }
+                    return;
+                }
                 #[cfg(any(windows, target_os = "macos"))]
                 if let Some(generation) = data["generation"].as_u64().filter(|n| *n != 0) {
                     if live.as_ref().is_none_or(|s| {
@@ -1328,6 +1338,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 }
                             }
                         });
+                    }
+                }
+                if let Some((page, _)) = &settings_window {
+                    if !matches!(
+                        data["type"].as_str(),
+                        Some(
+                            "init"
+                                | "result"
+                                | "scan"
+                                | "clip"
+                                | "ankiStatus"
+                                | "ankiSaved"
+                                | "translationResult"
+                        )
+                    ) {
+                        let _ = page.evaluate_script(&format!("window.receive({data})"));
                     }
                 }
                 let test = if data["type"] == "init" && data["ankiProbe"] == true {

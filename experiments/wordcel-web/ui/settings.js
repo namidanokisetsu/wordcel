@@ -70,8 +70,9 @@ function settingsNavigation(tools, element, send) {
     },true);
     function open() {
         if (tools.open) return;
+        if (window.wordcelSettings === false) return send("settings",{open:true});
         tools.showModal();
-        send("settings",{open:true});
+        if (!window.wordcelSettings) send("settings",{open:true});
         select(links.find(link => !link.hidden && link.dataset.page === (section || "lookup")) || links[0]);
         tools.focus();
     }
