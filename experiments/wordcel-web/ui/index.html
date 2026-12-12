@@ -46,14 +46,7 @@
 <button id="new-profile">New profile…</button><button id="manage-profile" data-page="switching">Edit profile</button>
 </div>
 <input id="settings-filter" type="search" placeholder="Search settings…" aria-label="Search settings">
-<details open><summary>App settings</summary>
-<div>
-<button data-page="startup">Startup</button>
-<button data-page="history" id="visits" hidden>History</button>
-<button data-page="storage">Storage</button>
-<button data-page="about">About</button>
-</div></details>
-<details open><summary>Profile settings</summary>
+<details open id="profile-settings"><summary>Profile settings</summary>
 <div>
 <button data-page="lookup" id="profile" hidden>Lookup</button>
 <button data-page="dictionaries" id="dictionaries" hidden>Dictionaries</button>
@@ -64,6 +57,13 @@
 <button data-page="translation" id="translation-options" hidden>Translation</button>
 <button data-page="anki" id="anki-options" hidden>Anki</button>
 </div></details>
+<details open><summary>App settings</summary>
+<div>
+<button data-page="startup">Startup</button>
+<button data-page="history" id="visits" hidden>History</button>
+<button data-page="storage">Storage</button>
+<button data-page="about">About</button>
+</div></details>
 </nav>
 <div id="settings-content">
 <div id="settings-title"></div><div id="settings-page"></div>
@@ -72,7 +72,7 @@
 </dialog>
 <dialog id="storage"><h3>Dictionaries</h3>
 <div id="bundle-controls" class="buttons" hidden><button id="check-updates">Check for updates</button><button id="update-all" disabled>Update all</button>
-<button id="bundle-export">Export dictionaries…</button><button id="bundle-import">Import dictionaries…</button><button id="bundle-stop" hidden>Stop</button></div>
+<button id="bundle-export">Back up all dictionaries…</button><button id="bundle-import">Restore backup…</button><button id="bundle-stop" hidden>Stop</button></div>
 <p id="bundle-status" role="status"></p><div id="storage-list"></div></dialog>
 <dialog id="about"><h3>Wordcel Rust Dev</h3><p>Wordcel contributors</p><p>GNU General Public License v3.0</p></dialog>
 <dialog id="audio-panel" aria-label="Audio">
@@ -228,14 +228,17 @@
 <div class="buttons"><button id="keep-pack" autofocus>Cancel</button><button id="remove-pack">Remove</button></div>
 </dialog>
 <dialog id="packs" aria-label="Dictionaries">
-<div id="recommended" class="buttons" hidden>
-<select id="recommended-pack" aria-label="Recommended dictionary"></select>
-<button id="download-pack">Download</button><button id="stop-download" hidden>Stop</button>
-</div>
-<div id="pack-list"></div>
+<section id="recommended" hidden>
+<h3>Recommended</h3>
+<div id="recommended-packs"></div>
+</section>
+<div class="buttons"><button id="import">Import ZIP…</button><button id="stop-download" hidden>Stop</button></div>
 <p role="status" id="pack-error"></p>
-<div class="buttons"><button id="import">Import ZIP</button><button id="save-packs">Apply</button>
-<button id="close-packs">Cancel</button></div>
+<section id="installed-packs" hidden>
+<h3>Installed</h3>
+<div id="pack-list"></div>
+<div class="buttons"><button id="save-packs">Apply</button><button id="close-packs">Revert</button></div>
+</section>
 </dialog>
 <dialog id="editor" aria-label="Popup layouts">
 <label>Layout <select id="preset"></select></label><button id="duplicate">Duplicate</button>

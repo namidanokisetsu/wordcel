@@ -476,36 +476,44 @@ function refreshPacks(data) {
     }
     if (!pinned && !composing && query.value.trim()) lookup(query.value);
 }
-const recommended = element("recommended-pack"), downloadPack = element("download-pack");
-let downloading = false;
-downloadPack.onclick = () => send("downloaddictionary",{owner:activeProfile,id:recommended.value});
+const recommended = element("recommended-packs");
+let downloading = false, startupImport = false;
 element("stop-download").onclick = () => send("canceljob");
 function packControls() {
     const rows = [...packList.children], visible = profilePacks();
-    element("import").disabled = downloading || rows.some((row, i) => {
+    const dirty = rows.some((row, i) => {
         const check = row.querySelector("input");
         return check.value !== visible[i]?.id || check.checked !== visible[i].enabled;
     });
-    downloadPack.disabled = element("import").disabled;
-    recommended.disabled = downloading;
-    element("stop-download").hidden = !downloading;
-    element("save-packs").disabled = downloading || !rows.length;
+    const busy = downloading || Boolean(dictionaries.dataset.busy);
+    element("import").disabled = busy || dirty;
+    for (const button of recommended.querySelectorAll("button")) button.disabled = busy || dirty;
+    element("stop-download").hidden = !busy;
+    element("save-packs").parentElement.hidden = !dirty;
+    element("save-packs").disabled = busy;
+    element("installed-packs").hidden = !rows.length;
     rows.forEach((row, i) => {
-        row.querySelector("input").disabled = downloading;
+        row.querySelector("input").disabled = busy;
         row.children[3].disabled = row.children[4].disabled = element("import").disabled;
-        row.children[1].disabled = downloading || i === 0;
-        row.children[2].disabled = downloading || i === rows.length - 1;
+        row.children[1].disabled = busy || i === 0;
+        row.children[2].disabled = busy || i === rows.length - 1;
     });
 }
 dictionaries.onclick = () => {
-    if (dictionaries.dataset.busy) return send("canceljob");
-    element("pack-error").textContent = "";
-    const available = (profiles?.[activeProfile]?.recommendations || []).filter(d => !packs.some(p => p.id === d.id));
-    recommended.replaceChildren(...available.map(d => new Option(d.title,d.id)));
-    element("recommended").hidden = !available.length && !downloading;
-    if (downloading) element("pack-error").textContent = "Downloading…";
-    packList.replaceChildren();
     const owner=activeProfile;
+    const available = (profiles?.[owner]?.recommendations || []).filter(d => !profilePacks().some(p => p.id === d.id));
+    recommended.replaceChildren(...available.map(item => {
+        const row = document.createElement("div");
+        const button = document.createElement("button");
+        button.value = item.id;
+        button.textContent = "Download";
+        button.onclick = () => send("downloaddictionary",{owner,id:item.id});
+        row.append(item.title, button);
+        return row;
+    }));
+    element("recommended").hidden = !available.length;
+    if (!downloading && !dictionaries.dataset.busy) element("pack-error").textContent = "";
+    packList.replaceChildren();
     for (const pack of profilePacks()) {
         const row = document.createElement("div"), label = document.createElement("label");
         const check = document.createElement("input");
@@ -513,7 +521,7 @@ dictionaries.onclick = () => {
         check.checked = pack.enabled;
         check.value = pack.id;
         check.onchange = packControls;
-        label.append(check, " " + pack.title + " · " + pack.language.toUpperCase());
+        label.append(check, " " + pack.title);
         row.append(label);
         for (const up of [true, false]) {
             const button = document.createElement("button");
@@ -552,7 +560,7 @@ element("save-packs").onclick = () => {
     const checks = [...packList.querySelectorAll("input")];
     send("preferences", {owner:activeProfile,order: checks.map(c => c.value), disabled: checks.filter(c => !c.checked).map(c => c.value)});
 };
-element("close-packs").onclick = () => packDialog.close();
+element("close-packs").onclick = dictionaries.onclick;
 element("import").onclick = () => send("import",{owner:activeProfile});
 const profileEditor = element("profile-editor"), target = element("profile-target"), profileName = element("profile-name");
 const sourceSelect = element("profile-source");
@@ -982,6 +990,7 @@ window.receive = data => {
         scanKeys = data.scanKeys || {};
         element("bundle-controls").hidden = dictionaries.hidden = !data.writable;
         translations.models(data.modelChoices, data.manageModels);
+        startupImport = Boolean(data.importing);
         packs = data.packs || [];
         editor.init(data.layouts);
         if (data.css) {
@@ -1126,18 +1135,23 @@ window.receive = data => {
     } else if (data.type === "preferences") {
         if (data.error) element("pack-error").textContent = data.error;
         else {
-            packDialog.close();
             refreshPacks(data);
+            if (packDialog.open) dictionaries.onclick();
         }
     } else if (data.type === "import") {
-        packDialog.close();
         dictionaries.dataset.busy = data.busy ? "1" : "";
         element("scan").disabled = pinned || data.busy;
-        dictionaries.textContent = data.busy ? "Cancel" : "Dictionaries";
+        if (!data.busy) refreshPacks(data);
+        if (packDialog.open) {
+            if (!data.busy) dictionaries.onclick();
+            packControls();
+            element("pack-error").textContent = data.busy ? (data.removing ? "Removing…" : "Importing…") : data.error || "";
+        }
+        if (!startupImport) return;
+        if (!data.busy) startupImport = false;
         importStatus.textContent = data.busy ? (data.removing ? "Removing…" : "Importing…") :
             data.error || "Dictionaries updated.";
         importStatus.hidden = false;
-        if (!data.busy) refreshPacks(data);
     } else if (data.type === "preset") editor.saved(data);
     else if (data.type === "result" && data.id === inFlight) {
         inFlight = null;

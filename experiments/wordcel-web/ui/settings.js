@@ -45,7 +45,7 @@ function settingsNavigation(tools, element, send) {
         tools.dataset.page = section;
         const title = element("settings-title");
         title.textContent = link.textContent;
-        if (link.closest("details") === tools.querySelector("nav details:last-child") || section === "switching") {
+        if (link.closest("details") === element("profile-settings") || section === "switching" || section === "storage") {
             const source = document.createElement("span");
             source.textContent = languageName(profiles?.[activeProfile]?.language || activeProfile);
             title.append(source);

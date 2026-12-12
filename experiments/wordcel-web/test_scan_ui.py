@@ -123,8 +123,8 @@ window.onload = () => {
         popup.click();
         check(tools.dataset.page === "popup" && element("display-options").open, "popup settings");
         tools.querySelector('[data-page="dictionaries"]').click();
-        check(element("recommended-pack").value === "jmdict","profile catalog");
-        element("download-pack").click();
+        check(recommended.querySelector("button").value === "jmdict","profile catalog");
+        recommended.querySelector("button").click();
         check(sent.at(-1).action === "downloaddictionary" && sent.at(-1).id === "jmdict","catalog download");
         receive({version:1,type:"download",busy:true,bytes:2500000});
         check(element("import").disabled && element("pack-error").textContent.includes("2 MB"),"dictionary transfer");
@@ -138,7 +138,9 @@ window.onload = () => {
         editSections({});
         check(element("section-list").rows.length === 1 && element("section-list").textContent.includes("wty-ja-en"),"profile sections");
         check(element("recommended").hidden && !element("import").disabled,"installed recommendation");
+        check(!element("save-packs").offsetHeight, "clean dictionary list");
         packList.children[1].children[1].click();
+        check(element("save-packs").offsetHeight, "changed dictionary order");
         element("save-packs").click();
         check(sent.at(-1).order.join() === "wty-ja-en,jmdict" && sent.at(-1).disabled.join() === "wty-ja-en","save visible dictionaries");
         tools.querySelector('[data-page="storage"]').click();
