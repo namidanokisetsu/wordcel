@@ -30,6 +30,7 @@ article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Word
 #actions, .entry-actions { display:flex; align-items:center; gap:2px }
 #actions { margin-top:3px }
 .spacer { flex:1 }
+.entry-actions:not(:has(> :not([hidden]))), #actions:not(:has(> button:not([hidden]))) { display:none }
 .entry-actions { float:right; margin-inline-start:.35em }
 .headword { display:flow-root }
 :is(#actions,.entry-actions) button { width:25px; height:25px; padding:4px; background:transparent;
@@ -180,7 +181,7 @@ rt { font-size: var(--ruby,50%) }
 article .context:not([hidden]) { display:block; white-space:pre-wrap; text-align:start; overflow-wrap:anywhere;
   color:var(--muted); background:transparent; padding:0; margin-bottom:.25em; opacity:1 }
 article .context:enabled:hover { text-decoration:underline }
-#font-sizes, #custom-colors:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit,minmax(11em,1fr)); gap:0 .6em }
+#popup-buttons, #font-sizes, #custom-colors:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit,minmax(11em,1fr)); gap:0 .6em }
 #font-sizes input { width:5em }
 article.hideRuby .dictionary rt, article.hidePitch .pitch, article:not(.hidePitch) .pitch-reading,
 article.hideFrequency .frequency { display: none }

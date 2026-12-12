@@ -191,7 +191,7 @@ window.onload = () => {
         query.value = "original";
         element("scan").click();
         check(sent.at(-1).action === "scan" && sent.at(-1).language === "game", "start");
-        receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",context:"a test",target:"en",display:{pinnedSentence:true,copyButton:true},recordings:[["猫","ねこ"]],token:1,ankiToken:9,
+        receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",context:"a test",target:"en",display:{pinnedSentence:true,copyButton:true,sentenceAudioButton:true},recordings:[["猫","ねこ"]],token:1,ankiToken:9,
             kanji:[{character:"猫", meanings:["cat"],onyomi:["ビョウ"],source:"A"}, {character:"猫", meanings:["cat","feline"],kunyomi:["ねこ"],source:"B",examples:[{w:"子猫",r:"こねこ",m:"kitten"}],components:[{c:"苗",m:"seedling"}]}],
              full:'<section data-group><header class="headword"><h2>猫犬</h2></header></section><p>Preview</p><div class="example">Example</div><details><summary>More</summary></details>' + "<p>Meaning</p>".repeat(100)});
         const example = current.article.querySelector(".example");
@@ -210,6 +210,15 @@ window.onload = () => {
         check(!sent.some(s => s.action === "play"), "no sound before pin");
         pinScan();
         check(sent.filter(s => s.action === "play").length === 1, "play on pin");
+        const readSentence = element("sentence-audio");
+        check(readSentence.offsetHeight && readSentence.closest(".entry-actions"), "inline sentence audio");
+        current.data.display.sentenceAudioButton = false;
+        current.data.display.closeButton = false;
+        current.data.display.translateButton = false;
+        controls();
+        check(readSentence.hidden && element("dismiss").hidden && element("translate").hidden, "hidden popup buttons");
+        current.data.display.closeButton = current.data.display.translateButton = true;
+        controls();
         const playedKeys = new Set();
         recordings.autoplay(current,"pin",playedKeys);
         recordings.autoplay(current,"pin",playedKeys);

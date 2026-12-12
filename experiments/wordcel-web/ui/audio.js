@@ -51,6 +51,18 @@ function localAudio(element, send, page, status) {
             player = null;
         }
     }
+    const sentence = element("sentence-audio");
+    sentence.append(element("audio-mark").content.cloneNode(true));
+    sentence.onclick = () => {
+        const item = page();
+        const text = item?.data.context || item?.data.text;
+        if (!text?.trim()) return;
+        stop();
+        entry = item;
+        status.textContent = "";
+        const playback = (item.data.otherAudio || settings).playback;
+        speak(text, item.data.source, {volume:playback.volume});
+    };
     function render() {
         element("audio-name").textContent = settings.file || "";
         element("audio-remove").disabled = !settings.file;
@@ -102,6 +114,7 @@ function localAudio(element, send, page, status) {
             if (!pair) return;
             const [term,reading] = pair;
             const button = document.createElement("button");
+            button.hidden = item.data.display?.wordAudioButton === false;
             const text = !playback || playback.speech === "off" ? "" :
                 playback.speech === "term" ? term : playback.speech === "reading" ? reading : reading || term;
             const icons = header.querySelector(".entry-actions") || header;
@@ -169,7 +182,19 @@ function localAudio(element, send, page, status) {
             settings = value;
             element("audio-options").hidden = !value;
         },
-        display() { if (entry && page() !== entry) stop(); },
+        display() {
+            const item = page();
+            if (entry && item !== entry) stop();
+            sentence.hidden = !item?.data.display?.sentenceAudioButton || !!item.kanjiPanel ||
+                !(item.data.otherAudio || settings)?.playback;
+            sentence.disabled = !(item?.data.context || item?.data.text)?.trim();
+            const icons = !sentence.hidden && item.fromHover && item.article.querySelector(".entry-actions");
+            const container = icons || element("actions");
+            if (sentence.parentNode !== container) {
+                const before = icons ? icons.querySelector(".play-clip,.audio-settings") : element("translate");
+                container.insertBefore(sentence, before);
+            }
+        },
         receive(data) {
             if (data.type === "audio") {
                 element("audio-error").textContent = data.error || "";

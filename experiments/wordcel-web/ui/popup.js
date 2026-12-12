@@ -148,7 +148,9 @@ function controls() {
     copy.hidden = !current?.data.display?.copyButton || !current?.data.context || Boolean(current.kanjiPanel);
     copy.disabled = !current;
     copy.title = current ? "Copy sentence\n\n" + (current.data.context || current.data.text) : "Copy sentence";
-    back.hidden = !history.length && !current?.kanjiPanel;
+    const display = current?.data.display || profiles?.[language.value]?.display;
+    back.hidden = display?.backButton === false || (!history.length && !current?.kanjiPanel);
+    element("dismiss").hidden = display?.closeButton === false;
     document.body.classList.toggle("from-hover", Boolean(current?.fromHover));
     document.body.classList.toggle("preview", Boolean(current?.preview));
     document.body.classList.toggle("compact", Boolean(current?.preview && current.data.display?.compactPreview !== false));
@@ -635,7 +637,7 @@ element("profile").onclick = () => {
     editSections(profiles[id]?.display || {});
     previewLimit.value = String(profiles[id]?.display?.previewDefinitions ?? 3);
     profileName.value = language.selectedOptions[0].text;
-    for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? !["headwordFurigana","pinnedSentence","copyButton","previewGrammar","pinnedGrammar"].includes(field.id);
+    for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? !["headwordFurigana","pinnedSentence","sentenceAudioButton","copyButton","previewGrammar","pinnedGrammar"].includes(field.id);
     const showJapanese = () => {
         for (const node of profileEditor.querySelectorAll("[data-japanese]"))
             node.hidden = ![sourceSelect.value, target.value].includes("ja");
@@ -1049,7 +1051,7 @@ window.openPanel = id => {
     if (!document.querySelector("dialog[open]")) element(id).click();
 };
 window.translateCurrent = () => {
-    if (!document.querySelector("dialog[open]") && !element("translate").hidden && !element("translate").disabled) element("translate").click();
+    if (!document.querySelector("dialog[open]") && !element("translate").disabled) element("translate").click();
 };
 window.activateSearch = (text, translate = false, passive = false) => {
     if (document.querySelector("dialog[open]")) return;
@@ -1186,7 +1188,7 @@ document.onkeydown = event => {
     else if (chord === shortcuts.anki) button = current?.article.querySelector(".save-note");
     else if (chord === shortcuts.replay) button = current?.article.querySelector(".play-clip");
     else if (chord === shortcuts.history) button = element("visits");
-    if (button && !button.hidden && !button.disabled) {
+    if (button && !button.disabled) {
         event.preventDefault();
         button.click();
     }

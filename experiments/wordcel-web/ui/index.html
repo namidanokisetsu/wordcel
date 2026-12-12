@@ -12,6 +12,7 @@
 <button id="back" title="Back" aria-label="Back" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
 <button id="more" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h5m4 0h9M3 18h9m4 0h5M3 12h12m4 0h2"/><circle cx="10" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="14" cy="18" r="2"/></svg></button>
 <span class="spacer"></span>
+<button id="sentence-audio" aria-label="Read sentence" title="Read sentence" hidden></button>
 <button id="translate" title="Translate" aria-label="Translate" hidden disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h12M8 2v3M5 8q2 5 7 8M12 5Q10 13 2 17m10 5 5-13 5 13m-8-4h6"/></svg></button>
 <button id="copy" title="Copy sentence" aria-label="Copy sentence" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="1"/><path d="M5 16H3V3h13v2"/></svg></button>
 <button id="dismiss" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
@@ -157,7 +158,15 @@
 <label><input id="compactPreview" type="checkbox"> Compact preview</label>
 <label>Preview meanings <select id="previewDefinitions"><option value="0">All</option></select></label>
 <label><input id="dictionaryLabels" type="checkbox"> Dictionary labels</label>
-<label><input id="copyButton" type="checkbox"> Copy sentence button</label>
+<details><summary>Buttons</summary><div id="popup-buttons">
+<label><input id="sentenceAudioButton" type="checkbox"> Sentence audio</label>
+<label><input id="wordAudioButton" type="checkbox"> Word audio</label>
+<label><input id="ankiButton" type="checkbox"> Add to Anki</label>
+<label><input id="translateButton" type="checkbox"> Translate</label>
+<label><input id="copyButton" type="checkbox"> Copy</label>
+<label><input id="closeButton" type="checkbox"> Close</label>
+<label><input id="backButton" type="checkbox"> Back</label>
+</div></details>
 <label><input id="pinnedSentence" type="checkbox"> Show sentence when pinned</label>
 <table><thead><tr><th></th><th>Preview</th><th>Pinned</th></tr></thead><tbody>
 <tr data-japanese><th>Pitch</th><td><input type="checkbox" id="previewPitch" aria-label="Preview pitch"></td>

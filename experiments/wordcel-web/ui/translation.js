@@ -11,16 +11,17 @@ function localTranslation(element, send, page) {
     }
     function display() {
         if (active && page() !== active) cancel();
-        button.hidden = !settings || !!page()?.preview || page()?.data.otherTranslation === false;
-        button.disabled = !page();
+        const unavailable = !settings || !!page()?.preview || page()?.data.otherTranslation === false || !!page()?.kanjiPanel;
+        button.hidden = unavailable || page()?.data.display?.translateButton === false;
+        button.disabled = unavailable || !page();
         if (!active) button.title = enabled() ? "Translate" : "Translation settings";
         if (page()?.sentence) {
-            page().sentence.disabled = button.hidden || !enabled();
+            page().sentence.disabled = unavailable || !enabled();
             page().sentence.title = page().sentence.disabled ? "" : active ? "Stop translation" : "Translate sentence";
         }
         if (!active) {
             output.textContent = page()?.translation || "";
-            box.hidden = !output.textContent || button.hidden;
+            box.hidden = !output.textContent || unavailable;
         }
     }
     const provider = element("translation-provider"), models = element("translation-profile");

@@ -84,6 +84,8 @@ def check_settings(command, root, library, env):
                 "profiles/game/audio_autoplay_mode":"lookup", "profiles/game/audio_volume":55,
                 "profiles/game/snap_scrolling":False, "profiles/game/pinned_grammar":True,
                 "profiles/game/preview_parts_of_speech":False, "profiles/game/buttons/copy":True,
+                "profiles/game/buttons/audio_sentence":True, "profiles/game/buttons/audio":False,
+                "profiles/game/buttons/translate":False, "profiles/game/buttons/close":False,
                 "profiles/game/scale":120, "profiles/game/theme_name":"Tokyo Night",
                 "profiles/game/popup/back_shortcut":"Ctrl+Alt+J",
                 "profiles/game/hotkey":"<ctrl>+<shift>+d","profiles/game/copy_hotkey":"<ctrl>+<shift>+x",
@@ -121,6 +123,8 @@ def check_settings(command, root, library, env):
     playback = data["audio"]["game"]["playback"]
     assert playback["volume"] == 55 and playback["autoplay"] == "lookup"
     display = game["display"]
+    assert display["sentenceAudioButton"] and not display["wordAudioButton"]
+    assert display["ankiButton"] and display["backButton"] and not display["translateButton"] and not display["closeButton"]
     assert display["pinnedGrammar"] and not display["previewGrammar"] and display["copyButton"]
     assert not display["previewPartsOfSpeech"] and display["pinnedPartsOfSpeech"]
     assert display["shownGrammar"] == ["A"] and display["hiddenExamples"] == ["B"] and not display["snapScrolling"]

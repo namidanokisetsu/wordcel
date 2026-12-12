@@ -91,7 +91,14 @@ fn activation(value: &str) -> Option<String> {
     (!groups.is_empty()).then(|| groups.into_iter().collect::<Vec<_>>().join(","))
 }
 
-const LABELS: [(&str, &str); 6] = [
+const LABELS: [(&str, &str); 13] = [
+    ("buttons/audio_sentence", "sentenceAudioButton"),
+    ("buttons/audio", "wordAudioButton"),
+    ("buttons/anki", "ankiButton"),
+    ("buttons/translate", "translateButton"),
+    ("buttons/copy", "copyButton"),
+    ("buttons/close", "closeButton"),
+    ("buttons/back", "backButton"),
     ("compact_preview", "compactPreview"),
     ("dictionary_labels", "dictionaryLabels"),
     ("preview_grammar", "previewGrammar"),
@@ -128,8 +135,13 @@ pub(super) fn restore_labels(settings: &mut Value) {
                 .entry("previewDefinitions")
                 .or_insert(json!(limit.min(50)));
         }
+        let buttons = key.open("buttons").ok();
         for (old, new) in LABELS {
-            if let Ok(value) = key.get_string(old) {
+            let value = match old.strip_prefix("buttons/") {
+                Some(name) => buttons.as_ref().and_then(|b| b.get_string(name).ok()),
+                None => key.get_string(old).ok(),
+            };
+            if let Some(value) = value {
                 display
                     .entry(new)
                     .or_insert(json!(matches!(value.as_str(), "true" | "1")));
@@ -239,7 +251,6 @@ fn convert(ini: &Ini) -> Result<Value> {
             ("preview_frequency", "previewFrequency"),
             ("pinned_frequency", "pinnedFrequency"),
             ("pinned_sentence", "pinnedSentence"),
-            ("buttons/copy", "copyButton"),
             ("parts_of_speech", "previewPartsOfSpeech"),
             ("parts_of_speech", "pinnedPartsOfSpeech"),
         ]

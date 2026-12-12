@@ -149,6 +149,7 @@ function ankiCards(element, send, status, recordings) {
             body.querySelectorAll("[data-group] > .headword").forEach((header, group) => {
                 const button = document.createElement("button");
                 button.className = "save-note";
+                button.hidden = page.data.display?.ankiButton === false;
                 button.title = "Save to Anki";
                 button.append(element("anki-mark").content.cloneNode(true));
                 button.onmousedown = e => e.preventDefault();
@@ -169,7 +170,7 @@ function ankiCards(element, send, status, recordings) {
         },
         check(page) {
             const token = page?.data.ankiToken;
-            if (!token || page.preview || checking === token) return;
+            if (!token || page.preview || page.data.display?.ankiButton === false || checking === token) return;
             const buttons = page.article.querySelectorAll(".save-note");
             if (!buttons.length) return;
             checking = token;
