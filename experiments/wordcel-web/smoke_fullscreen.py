@@ -79,7 +79,7 @@ def main(turkish=False):
         if turkish:
             settings = {"profiles":{"tr":{"paddle":True,"display":{"closeOnCursorLeave":True}}},
                         "audio":{"tr":{"playback":{"volume":0}}},
-                        "scanKeys":{"tr":{"hold":"Shift","pin":"F9","dismiss":"F10"}},
+                        "scanKeys":{"tr":{"hold":"Shift","pin":"F9","dismiss":"F10","reserve":True}},
                         "shortcuts":{"tr":{"search":"Control+Shift+KeyD"}},
                         "history":{"enabled":True,"pinned":True}}
         (root / "settings.json").write_text(json.dumps(settings))
@@ -106,6 +106,15 @@ def main(turkish=False):
             hwnd = wait(ready)[0]
             visible = lambda: user.IsWindowVisible(hwnd)
             assert not visible() and focused()
+            def recorded(expected=(("run",),)):
+                db = root / "history.sqlite3"
+                if not db.exists():
+                    return False
+                try:
+                    with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as connection:
+                        return connection.execute("SELECT form FROM encounters ORDER BY id").fetchall() == list(expected)
+                except sqlite3.OperationalError:
+                    return False
             if turkish:
                 def registered():
                     if user.RegisterHotKey(None, 1, 6, 0x44):
@@ -122,16 +131,16 @@ def main(turkish=False):
                         print(f"Turkish Shift to visible preview {attempt+1}: {elapsed:.1f} ms", flush=True)
                         if attempt:
                             key(0x78, True)
-                            key(0x78, False)
-                            wait(lambda: False, .2)
+                            try:
+                                assert wait(lambda: recorded((("kitap",),))), "Turkish pin did not record kitap"
+                            finally:
+                                key(0x78, False)
                     finally:
                         key(0xA0, False)
                     if attempt:
                         assert focused() and visible(), "Turkish pin"
                         user.SetCursorPos(rect.left + 2, rect.top + 2)
                     assert wait(lambda: not visible()) and focused(), "Turkish preview dismissal"
-                with sqlite3.connect((root / "history.sqlite3").as_uri() + "?mode=ro", uri=True) as db:
-                    assert db.execute("SELECT form FROM encounters ORDER BY id DESC LIMIT 1").fetchone() == ("kitap",)
                 print("Turkish Shift, repeated hold, pin and cursor exit passed", flush=True)
                 return
             def reserved():
@@ -146,15 +155,6 @@ def main(turkish=False):
                 assert focused(), "Preview activated the overlay"
                 key(0x78, True)
                 key(0x78, False)
-                def recorded(expected=(("run",),)):
-                    db = root / "history.sqlite3"
-                    if not db.exists():
-                        return False
-                    try:
-                        with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as connection:
-                            return connection.execute("SELECT form FROM encounters ORDER BY id").fetchall() == list(expected)
-                    except sqlite3.OperationalError:
-                        return False
                 assert wait(recorded), "Missing pointed OCR pin"
             finally:
                 key(0x77, False)
