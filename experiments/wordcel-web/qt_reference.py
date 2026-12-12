@@ -37,7 +37,7 @@ def main():
         for language in ("tr", "ja", "ar"):
             prefix = f"profiles/{language}/"
             for key, value in {"target": "en", "audio_autoplay_mode": "off", "snap_scrolling": False,
-                               "headword_furigana": language == "ja", "pinned_grammar": language == "tr"}.items():
+                               "buttons/copy": False, "headword_furigana": language == "ja", "pinned_grammar": language == "tr"}.items():
                 settings.setValue(prefix + key, value)
         window = QuickLookupWindow(args.library, settings=settings)
         traces, cases = [], {}
@@ -72,7 +72,7 @@ def main():
         try:
             # Keep desktop activity outside the harness from dismissing a timed search.
             window.open_search(passive=True)
-            window.resize(480, 360)
+            window.resize(480, 340)
             if not QTest.qWaitForWindowExposed(window, 5000):
                 raise RuntimeError("Qt window did not appear")
             app.processEvents()

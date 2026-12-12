@@ -1203,7 +1203,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 #[cfg(any(windows, target_os = "macos"))]
-                let data = if data.get("shortcuts").is_some() {
+                let mut data = if data.get("shortcuts").is_some() {
                     let mut data = data;
                     if data["type"] == "init" {
                         area.saved = serde_json::from_value(data["hoverRegion"].take()).ok();
@@ -1239,6 +1239,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 window.set_visible(true);
                                 window.set_focus();
                             }
+                            data["tray"] = true.into();
                             tray = Some(icon);
                         }
                         Err(error) => {

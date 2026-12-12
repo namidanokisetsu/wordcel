@@ -781,6 +781,7 @@ window.pinScan = () => { if (!pinned && current?.fromHover) togglePin(); };
 window.receive = data => {
     if (data.version !== 1) return;
     if (data.type === "init") {
+        element("more").hidden = !!data.tray;
         recordings.configure(data.audio);
         translations.configure(data.translation);
         shortcutSettings(data);

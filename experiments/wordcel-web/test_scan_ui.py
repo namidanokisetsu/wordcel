@@ -25,7 +25,7 @@ window.ipc = {postMessage: value => sent.push(JSON.parse(value))};
 window.onload = () => {
     const check = (condition, name) => {if (!condition) throw Error(name)};
     try {
-        receive({version:1,type:"init",scan:true,login:false,shortcutPreset:{anki:"Shift+KeyA",back:"Alt+ArrowLeft",next:"Control+PageDown"},scrollKeys:true,language:"ja",languages:["ja","en"],
+        receive({version:1,type:"init",tray:true,scan:true,login:false,shortcutPreset:{anki:"Shift+KeyA",back:"Alt+ArrowLeft",next:"Control+PageDown"},scrollKeys:true,language:"ja",languages:["ja","en"],
             profiles:{ja:{language:"ja",target:"en",recommendations:[{id:"jmdict",title:"JMdict"}]},en:{language:"en",target:"ja"}}});
         translations.configure({enabled:true,profile:"compact",provider:"server"});
         translations.models({},true);
@@ -86,7 +86,8 @@ window.onload = () => {
         element("anki-close").click();
         check(!sectionVisible({},"shownGrammar","wty-tr-en","id") && sectionVisible({},"hiddenExamples","wty-tr-en","id"), "Wiktionary defaults");
         check(sectionVisible({shownGrammar:["id"]},"shownGrammar","wty-tr-en","id"), "Saved grammar choice");
-        element("more").click();
+        check(element("more").hidden, "settings in tray");
+        window.openPanel("more");
         check(tools.open && tools.dataset.page === "lookup" && element("profile-editor").open, "open settings");
         element("lookup-freeze").click();
         check(sent.at(-1).operation === "lookup" && sent.at(-1).lookup.refresh, "save lookup immediately");
