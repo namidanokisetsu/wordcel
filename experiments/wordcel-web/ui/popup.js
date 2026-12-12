@@ -190,12 +190,13 @@ function packControls() {
         return check.value !== packs[i].id || check.checked !== packs[i].enabled;
     });
     rows.forEach((row, i) => {
+        row.children[3].disabled = element("import").disabled;
         row.children[1].disabled = i === 0;
         row.children[2].disabled = i === rows.length - 1;
     });
 }
 dictionaries.onclick = () => {
-    if (dictionaries.dataset.busy) return send("cancelimport");
+    if (dictionaries.dataset.busy) return send("canceljob");
     element("pack-error").textContent = "";
     packList.replaceChildren();
     for (const pack of packs) {
@@ -219,6 +220,19 @@ dictionaries.onclick = () => {
             };
             row.append(button);
         }
+        const remove = document.createElement("button");
+        remove.textContent = "Remove";
+        remove.onclick = () => {
+            const confirm = element("confirm-remove");
+            element("remove-title").textContent = "Remove all revisions of " + pack.title + "?";
+            element("keep-pack").onclick = () => confirm.close();
+            element("remove-pack").onclick = () => {
+                confirm.close();
+                send("remove", {id: pack.id});
+            };
+            confirm.showModal();
+        };
+        row.append(remove);
         packList.append(row);
     }
     packControls();
@@ -260,8 +274,9 @@ window.receive = data => {
     } else if (data.type === "import") {
         packDialog.close();
         dictionaries.dataset.busy = data.busy ? "1" : "";
-        dictionaries.textContent = data.busy ? "Cancel import" : "Dictionaries";
-        importStatus.textContent = data.busy ? "Importing…" : data.error || "Import complete.";
+        dictionaries.textContent = data.busy ? "Cancel" : "Dictionaries";
+        importStatus.textContent = data.busy ? (data.removing ? "Removing…" : "Importing…") :
+            data.error || "Dictionaries updated.";
         importStatus.hidden = false;
         if (!data.busy) refreshPacks(data);
     } else if (data.type === "preset") editor.saved(data);

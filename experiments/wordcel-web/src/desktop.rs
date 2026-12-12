@@ -297,7 +297,7 @@ pub fn serve(
     let mut closing = false;
     for action in inbox {
         let data = match action {
-            Action::Close | Action::CancelImport => {
+            Action::Close | Action::CancelJob => {
                 closing |= matches!(action, Action::Close);
                 if let Some(cancel) = &job {
                     cancel.store(true, Ordering::Relaxed);
@@ -306,6 +306,51 @@ pub fn serve(
                     break;
                 }
                 continue;
+            }
+            Action::Refresh(ready) => {
+                let _ = ready.send(app.reload(&options.library, None).is_ok());
+                continue;
+            }
+            Action::Remove { id }
+                if options.writable
+                    && job.is_none()
+                    && app
+                        .search
+                        .library
+                        .packs
+                        .iter()
+                        .any(|p| p.value("resource_id") == id) =>
+            {
+                let cancel = Arc::new(AtomicBool::new(false));
+                job = Some(cancel.clone());
+                let directory = options.library.clone();
+                let sender = commands.clone();
+                std::thread::spawn(move || {
+                    let refresh = || -> Result<()> {
+                        let (reply, ready) = std::sync::mpsc::channel();
+                        sender
+                            .send(Action::Refresh(reply))
+                            .map_err(|_| "Reader closed")?;
+                        if !ready.recv()? {
+                            return Err("Could not release dictionary readers.".into());
+                        }
+                        Ok(())
+                    };
+                    let error = wordcel_web::inventory::remove(&directory, &id, refresh, || {
+                        cancel.load(Ordering::Relaxed)
+                    })
+                    .err()
+                    .map(|e| {
+                        eprintln!("Dictionary removal: {e}");
+                        if cancel.load(Ordering::Relaxed) {
+                            "Removal cancelled.".into()
+                        } else {
+                            "Could not remove dictionary.".into()
+                        }
+                    });
+                    let _ = sender.send(Action::JobDone(error));
+                });
+                json!({"version":1,"type":"import","busy":true,"removing":true})
             }
             Action::Archives(paths) if options.writable && job.is_none() => {
                 let cancel = Arc::new(AtomicBool::new(false));
@@ -330,11 +375,11 @@ pub fn serve(
                             break;
                         }
                     }
-                    let _ = sender.send(Action::Imported(error));
+                    let _ = sender.send(Action::JobDone(error));
                 });
                 json!({"version":1,"type":"import","busy":true})
             }
-            Action::Imported(mut error) => {
+            Action::JobDone(mut error) => {
                 job = None;
                 if closing {
                     let _ = proxy.send_event(Message::Close);

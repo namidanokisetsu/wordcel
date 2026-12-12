@@ -82,7 +82,12 @@ struct DictionaryStyle {
 #[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
 enum Action {
     Import,
-    CancelImport,
+    CancelJob,
+    Remove {
+        id: String,
+    },
+    #[serde(skip)]
+    Refresh(std::sync::mpsc::Sender<bool>),
     Preferences {
         order: Vec<String>,
         disabled: Vec<String>,
@@ -90,7 +95,7 @@ enum Action {
     #[serde(skip)]
     Archives(Vec<std::path::PathBuf>),
     #[serde(skip)]
-    Imported(Option<String>),
+    JobDone(Option<String>),
     Ready,
     Painted {
         id: u64,

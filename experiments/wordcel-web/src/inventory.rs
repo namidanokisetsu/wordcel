@@ -186,3 +186,93 @@ impl Library {
             .collect()
     }
 }
+
+pub fn remove(
+    directory: &Path,
+    identity: &str,
+    refresh: impl FnOnce() -> Result<()>,
+    cancelled: impl Fn() -> bool,
+) -> Result<()> {
+    let root = directory.canonicalize()?;
+    let lock = fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(root.join(".import.lock"))?;
+    lock.lock()?;
+    let mut paths = Vec::new();
+    for file in fs::read_dir(&root)? {
+        let path = file?.path();
+        if path.extension().is_none_or(|e| e != "sqlite3") || path.canonicalize()? != path {
+            continue;
+        }
+        let Ok((pack, _, _)) = open(&path) else {
+            continue;
+        };
+        if pack.value("resource_id") != identity {
+            continue;
+        }
+        let assets = path.with_extension("assets");
+        paths.push(path);
+        if assets.try_exists()? {
+            if assets.canonicalize()? != assets || !assets.is_dir() {
+                return Err("Invalid dictionary assets directory.".into());
+            }
+            paths.push(assets);
+        }
+    }
+    if paths.is_empty() {
+        return Err("Dictionary no longer exists.".into());
+    }
+    let mut markers = vec![];
+    let result = (|| -> Result<()> {
+        for path in paths
+            .iter()
+            .filter(|p| p.extension().is_some_and(|e| e == "sqlite3"))
+        {
+            let marker = path.with_extension("removing");
+            fs::File::create_new(&marker)?;
+            markers.push(marker);
+        }
+        refresh()?;
+        let stage = tempfile::Builder::new()
+            .prefix(".remove-")
+            .tempdir_in(&root)?;
+        let mut moved = vec![];
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        for path in &paths {
+            let target = stage.path().join(path.file_name().unwrap());
+            let outcome = loop {
+                if cancelled() {
+                    break Err("Removal cancelled.".into());
+                }
+                match fs::rename(path, &target) {
+                    Ok(()) => break Ok(()),
+                    Err(e)
+                        if e.kind() == std::io::ErrorKind::PermissionDenied
+                            && std::time::Instant::now() < deadline =>
+                    {
+                        std::thread::sleep(std::time::Duration::from_millis(50))
+                    }
+                    Err(e) => break Err(e.into()),
+                }
+            };
+            if let Err(e) = outcome {
+                // Keep the staging directory if a concurrent writer prevents rollback.
+                let stage = stage.keep();
+                for (from, to) in moved.into_iter().rev() {
+                    fs::rename(from, to)?;
+                }
+                fs::remove_dir(stage)?;
+                return Err(e);
+            }
+            moved.push((target, path));
+        }
+        stage.close()?;
+        Ok(())
+    })();
+    for marker in markers {
+        let _ = fs::remove_file(marker);
+    }
+    result
+}

@@ -43,5 +43,20 @@ fn cancel_during_publication_then_retry() -> Result<()> {
     assert_ne!(original, updated);
     assert_eq!(opened.packs[0].path, original);
     assert_eq!(Library::open(&directory, None)?.packs[0].path, updated);
+    let id = opened.packs[0].value("resource_id").to_owned();
+    drop(opened);
+    let assets = original.with_extension("assets");
+    fs::create_dir(&assets)?;
+    fs::write(assets.join("test.png"), b"fixture")?;
+    let hidden = || -> Result<()> {
+        assert!(Library::open(&directory, None)?.packs.is_empty());
+        Ok(())
+    };
+    let failed = wordcel_web::inventory::remove(&directory, &id, hidden, || !original.exists());
+    assert!(failed.is_err());
+    assert!(original.exists() && updated.exists() && assets.exists());
+    wordcel_web::inventory::remove(&directory, &id, hidden, || false)?;
+    assert!(!original.exists() && !updated.exists() && !assets.exists());
+    assert_eq!(fs::read_dir(&directory)?.count(), 1);
     Ok(())
 }
