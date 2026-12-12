@@ -109,3 +109,42 @@ fn replace_renamed_resource() -> Result<()> {
         .contains("another dictionary"));
     Ok(())
 }
+
+#[test]
+fn interrupted_publication_preserves_previous_pack() -> Result<()> {
+    const CHILD: &str = "WORDCEL_TEST_INTERRUPTED_IMPORT";
+    if let Some(root) = std::env::var_os(CHILD) {
+        let root = Path::new(&root);
+        let dir = root.join("packs");
+        import(&root.join("test.zip"), &dir, None, || {
+            // Exit under the publication lock without running any destructors.
+            if dir.join(".import.lock").exists() {
+                std::process::exit(42);
+            }
+            false
+        })?;
+        panic!("Publication checkpoint missed");
+    }
+    let root = tempfile::tempdir()?;
+    let dir = root.path().join("packs");
+    let source = root.path().join("test.zip");
+    archive(&source, "first")?;
+    let original = import(&source, &dir, None, || false)?;
+    let bytes = fs::read(&original)?;
+    fs::remove_file(dir.join(".import.lock"))?;
+    archive(&source, "second")?;
+    let status = std::process::Command::new(std::env::current_exe()?)
+        .args(["--exact", "interrupted_publication_preserves_previous_pack"])
+        .env(CHILD, root.path())
+        .status()?;
+    assert_eq!(status.code(), Some(42));
+    let library = Library::open(&dir, None)?;
+    assert!(library.errors.is_empty());
+    assert_eq!(library.packs.len(), 1);
+    assert_eq!(library.packs[0].path, original);
+    assert_eq!(fs::read(&original)?, bytes);
+    let next = import(&source, &dir, None, || false)?;
+    assert_ne!(original, next);
+    assert_eq!(Library::open(&dir, None)?.packs[0].path, next);
+    Ok(())
+}
