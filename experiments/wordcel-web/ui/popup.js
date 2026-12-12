@@ -355,10 +355,13 @@ function groupHomonyms(block, word) {
 function previewMeanings(block, maximum) {
     if (!maximum) return;
     let count = 0;
+    const shown = new Set();
     for (const item of block.querySelectorAll("li,.sense")) {
         if (item.closest(".related,.example,.grammar,details:not(.dictionary > details)")) continue;
         if (item.parentElement.closest("li,.sense") || item.matches(":has(> details:only-child, > .meaning > details:only-child)")) continue;
-        if (++count > maximum) item.classList.add("extra-meaning");
+        const section = item.closest(".entry-senses");
+        if (++count <= maximum) shown.add(section);
+        else (section && !shown.has(section) ? section : item).classList.add("extra-meaning");
     }
 }
 function display(article, html) {
@@ -370,6 +373,15 @@ function display(article, html) {
     for (const block of body.querySelectorAll("[data-dictionary]")) {
         const name = block.dataset.dictionary;
         if (name === "turkdict") groupHomonyms(block, block.closest("[data-group]")?.querySelector("h2")?.textContent.trim());
+        if (current.data.source !== "ja") {
+            for (const tag of block.querySelectorAll("li .sense-tags > .part-of-speech")) {
+                const label = tag.textContent.trim().toLowerCase();
+                if (["vt","vi","transitive verb","intransitive verb"].includes(label)) {
+                    tag.className = "grammar-label";
+                    tag.textContent = ["vt","transitive verb"].includes(label) ? "[transitive]" : "[intransitive]";
+                }
+            }
+        }
         if (current.preview) previewMeanings(block, prefs.previewDefinitions ?? 3);
         if (!wiktionary(name)) continue;
         const pack = packs.find(p => p.title === name && p.language === current.data.source);

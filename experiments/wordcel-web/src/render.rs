@@ -121,6 +121,7 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
             let class = match kind {
                 "related-words" | "synonyms" | "antonyms" | "references" => "related",
                 "sense" => "sense",
+                "tags" => "sense-tags",
                 "explanation" => "explanation",
                 "details-entry-Grammar" => "grammar-section",
                 "details-entry-Etymology" => "etymology-section",

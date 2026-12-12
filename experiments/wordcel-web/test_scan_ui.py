@@ -115,6 +115,9 @@ window.onload = () => {
         meanings.innerHTML = "<details open><summary>Test</summary><ol><li><details><summary>Usage</summary>More</details></li><li>one<ul><li>nested</li></ul></li><li>two</li></ol><div class='related'><ul><li>other</li></ul></div></details>";
         previewMeanings(meanings, 1);
         check(meanings.querySelectorAll(".extra-meaning").length === 1 && meanings.querySelector(".extra-meaning").textContent === "two", "meaning limit");
+        meanings.innerHTML = '<details open><summary>Test</summary><div class="entry-senses">Verb<div><ol><li>one</li><li>two</li></ol></div></div><div class="entry-senses">Noun<div><ol><li>three</li></ol></div></div></details>';
+        previewMeanings(meanings, 2);
+        check(meanings.querySelector(".entry-senses:last-child").classList.contains("extra-meaning"), "hide heading when all nested senses are cut");
         const homonyms = document.createElement("section");
         homonyms.className = "dictionary";
         homonyms.innerHTML = '<details open><div class="entry-senses"><div class="sense"><div class="explanation"><div><div><div style="font-weight:bold">hal</div><div>1. <i>eskimiş</i> Çözme</div><div>2. çözüm</div></div><div><div style="font-weight:bold">hal</div><div>Pazar</div></div></div></div></div></div></details>';
