@@ -20,17 +20,20 @@ use wordcel_web::{
     Result,
 };
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 pub struct Provider {
     pub language: String,
     pub paddle: bool,
 }
 
-enum Recognizer {
+mod recognizer;
+use recognizer::Recognizer;
+
+enum Engine {
     System(ocr::Recognizer),
     Paddle,
 }
-impl Recognizer {
+impl Engine {
     fn new(provider: &Provider) -> Result<Self> {
         if provider.paddle && provider.language == "tr" {
             ocr::paddle::prepare()?;

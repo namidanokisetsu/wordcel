@@ -225,12 +225,13 @@ impl Desktop {
         }
         out
     }
-    pub(super) fn startup(&mut self, id: &str) -> Result<()> {
+    pub(super) fn startup(&mut self, id: &str, preload: bool) -> Result<()> {
         if !id.is_empty() && !self.profiles.contains(id) {
             return Err("Unknown profile.".into());
         }
         let mut next = self.settings.clone();
         next["startup"] = json!(id);
+        next["preload"] = json!(preload);
         save(&self.settings_path, &next)?;
         self.settings = next;
         Ok(())

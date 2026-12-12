@@ -1071,9 +1071,9 @@ pub fn serve(
                 });
                 continue;
             }
-            Action::Startup { id } => {
-                let error = app.startup(&id).err().map(|e| e.to_string());
-                json!({"version":1,"type":"startup","startup":app.settings["startup"],"error":error})
+            Action::Startup { id, preload } => {
+                let error = app.startup(&id, preload).err().map(|e| e.to_string());
+                json!({"version":1,"type":"startup","preload":app.settings["preload"]!=false,"startup":app.settings["startup"],"error":error})
             }
             Action::Profile {
                 id,
@@ -1091,7 +1091,7 @@ pub fn serve(
                 if operation == "lookup" {
                     json!({"version":1,"type":"lookupSettings","language":app.active,"profiles":app.descriptions(),"scanKeys":app.settings["scanKeys"],"shortcuts":app.settings["shortcuts"][&app.active],"error":error})
                 } else {
-                    json!({"version":1,"type":"profile","audio":app.recordings(),"translation":app.translation_for(&app.active),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"error":error,"language":app.active,"startup":app.settings["startup"],"profiles":app.descriptions(),
+                    json!({"version":1,"type":"profile","audio":app.recordings(),"translation":app.translation_for(&app.active),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"error":error,"language":app.active,"preload":app.settings["preload"]!=false,"startup":app.settings["startup"],"profiles":app.descriptions(),
                     "languages":app.profiles.iter().collect::<Vec<_>>(),"packs":app.dictionaries(),"layouts":app.settings["layouts"],"scanKeys":app.settings["scanKeys"]})
                 }
             }
@@ -1121,7 +1121,7 @@ pub fn serve(
                     && !options.hover
                     && options.query.is_empty()
                     && options.report.is_none();
-                json!({"version":1,"type":"init","startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"translation":app.translation_for(&app.active),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
+                json!({"version":1,"type":"init","startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"translation":app.translation_for(&app.active),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"preload":app.settings["preload"]!=false,"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"],"layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "cornerSize":app.settings["cornerSize"],"shortcutPreset":profiles::shortcut_preset(),"vertical":options.vertical,"ankiProbe":fixture.is_some(),"probe":options.report.is_some() && fixture.is_none(),
                 "timing":options.report.is_some() || timing})
@@ -1322,11 +1322,11 @@ mod tests {
         )?;
         assert_eq!(app.dictionaries(), expected);
         assert_eq!(app.partner("ja"), "en");
-        app.startup(&copy)?;
+        app.startup(&copy, false)?;
         assert_eq!(Desktop::open(&options)?.active, copy);
-        app.startup("")?;
+        app.startup("", true)?;
         assert_eq!(Desktop::open(&options)?.active, "ja");
-        app.startup(&copy)?;
+        app.startup(&copy, false)?;
         app.change_profile(
             &copy,
             "delete",

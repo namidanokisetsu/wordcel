@@ -163,6 +163,7 @@ enum Action {
     JobDone(Option<String>),
     Startup {
         id: String,
+        preload: bool,
     },
     Profile {
         id: String,
@@ -462,6 +463,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut shown = 0;
     #[cfg(any(windows, target_os = "macos"))]
     let mut area = scan::area::Area::default();
+    #[cfg(any(windows, target_os = "macos"))]
+    let mut preload_ocr = true;
     #[cfg(any(windows, target_os = "macos"))]
     let mut provider = scan::Provider::default();
     #[cfg(any(windows, target_os = "macos"))]
@@ -1064,6 +1067,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     shown = 0;
                 }
                 #[cfg(any(windows, target_os = "macos"))]
+                if let Some(preload) = data["preload"].as_bool() {
+                    preload_ocr = preload;
+                    if enable_tray && preload && data["type"] == "startup" {
+                        provider.preload();
+                    }
+                }
+                #[cfg(any(windows, target_os = "macos"))]
                 if let Some(id) = data["language"]
                     .as_str()
                     .filter(|_| data["profiles"].is_object())
@@ -1081,11 +1091,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         held = keys.down();
                         trigger = (!keys.manual_only).then_some(keys);
                     }
+                    let old = provider.clone();
                     provider.paddle = data["profiles"][id]["paddle"] == true;
                     provider.language = data["profiles"][id]["language"]
                         .as_str()
                         .unwrap_or(id)
                         .to_string();
+                    if enable_tray && preload_ocr && provider != old {
+                        provider.preload();
+                    }
                 }
                 #[cfg(any(windows, target_os = "macos"))]
                 if enable_tray && data["type"] == "keys" && data["error"].is_null() {

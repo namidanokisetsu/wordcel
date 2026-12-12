@@ -124,6 +124,13 @@ fn convert(ini: &Ini) -> Result<Value> {
         return Err("No Wordcel profiles in this settings backup.".into());
     }
     out["active"] = json!(active.as_ref().unwrap_or(&order[0]));
+    if let Some(startup) = ini.get("initial_profile").filter(|id| order.contains(id)) {
+        out["startup"] = json!(startup);
+    }
+    out["preload"] = json!(!matches!(
+        ini.get("ocr/preload").as_deref(),
+        Some("false" | "0")
+    ));
     out["profileOrder"] = json!(order.iter().collect::<Vec<_>>());
     for id in order {
         let prefix = format!("profiles/{id}/");

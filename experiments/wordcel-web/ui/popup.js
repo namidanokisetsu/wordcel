@@ -500,7 +500,9 @@ function populate(data) {
     startup.replaceChildren(new Option("Last used", ""));
     for (const id of data.languages) startup.add(new Option(profiles?.[id]?.name || id.toUpperCase(), id));
     startup.value = data.startup || "";
-    startup.onchange = () => send("startup", {id:startup.value});
+    const preload = element("preload");
+    preload.checked = data.preload !== false;
+    preload.onchange = startup.onchange = () => send("startup", {id:startup.value, preload:preload.checked});
     language.replaceChildren();
     for (const code of data.languages) {
         language.add(new Option(profiles?.[code]?.name || data.profileNames?.[code] || code.toUpperCase(), code));
@@ -799,6 +801,7 @@ window.receive = data => {
     } else if (data.type.startsWith("history")) {
         visits.receive(data);
     } else if (data.type === "startup") {
+        element("preload").checked = data.preload !== false;
         element("startup").value = data.startup || "";
         element("profile-error").textContent = data.error || "";
     } else if (data.type === "lookupSettings") {
