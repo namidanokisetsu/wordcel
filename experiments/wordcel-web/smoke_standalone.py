@@ -1,6 +1,8 @@
 """Launch the standalone application and compare its painted page with reference lookup."""
 import argparse
+import io
 import json
+import wave
 import os
 import sqlite3
 from contextlib import closing
@@ -33,6 +35,21 @@ def native_ocr_cases(root):
         ImageDraw.Draw(image).text((40, 20), text, fill="black", font=font)
         image.save(path)
         yield language, text, [visible], path
+
+
+def recording(root):
+    data = io.BytesIO()
+    with wave.open(data, "wb") as clip:
+        clip.setparams((1, 2, 8000, 0, "NONE", ""))
+        clip.writeframes(bytes(1600))
+    path = root / "android.db"
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("CREATE TABLE entries(id INTEGER PRIMARY KEY, expression, reading, source, file)")
+        db.execute("CREATE TABLE android(id INTEGER PRIMARY KEY, file, source, data)")
+        db.execute("INSERT INTO entries VALUES (1,'日本','にほん','Voice','fixture.wav')")
+        db.execute("INSERT INTO android VALUES (1,'fixture.wav','Voice',?)", (data.getvalue(),))
+    settings = {"audio": {"ja": {"path":str(path), "names":["Voice"], "enabled":["Voice"]}}}
+    (root / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
 
 
 def smoke(app):
@@ -70,6 +87,8 @@ def smoke(app):
             report.unlink(missing_ok=True)
             args = ["--data-dir", str(root), "--paint-report", str(report)]
             profile = language
+            if text == "nihon":
+                recording(root)
             if hover or image:
                 profile = "profile-1"
                 settings = {"history": {"enabled": True}, "startup": profile, "active": "ar", "custom": [profile], "serial": 1,
@@ -104,6 +123,10 @@ def smoke(app):
                 assert not history.exists(), "Unexpected history recording"
             page = json.loads(report.read_bytes())
             assert "error" not in page, page
+            if text == "nihon":
+                clip = page["playback"]
+                assert clip.get("ended") and clip["source"] == "Voice" and abs(clip["duration"] - .1) < .001, clip
+                print("Japanese reading, muted WAV decoding and playback completion passed", flush=True)
             assert page["query"] == text[slice(*span)] and page["language"] == profile, page
             assert page["ids"] == [e["id"] for e in expected["entries"]], page
             if language == "ja":

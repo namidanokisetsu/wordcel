@@ -1,7 +1,7 @@
 "use strict";
 function localAudio(element, send, page, status) {
     const panel = element("audio-panel"), list = element("audio-list");
-    let settings, request = 0, player, entry;
+    let settings, request = 0, player, entry, probe;
     function stop() {
         request++;
         entry = null;
@@ -77,6 +77,12 @@ function localAudio(element, send, page, status) {
     }
     return {
         stop, attach,
+        exercise(button) {
+            return new Promise(resolve => {
+                probe = resolve;
+                button.click();
+            });
+        },
         configure(value) {
             stop();
             settings = value;
@@ -94,11 +100,24 @@ function localAudio(element, send, page, status) {
                 return;
             }
             if (data.request !== request || !entry || entry !== page()) return;
-            if (data.data.error) { status.textContent = data.data.error; return; }
+            const report = probe;
+            probe = null;
+            if (data.data.error) {
+                status.textContent = data.data.error;
+                report?.({error:data.data.error});
+                return;
+            }
             const uri = data.data.uri;
             if (!uri?.startsWith("data:audio/")) return;
             player = new Audio(uri);
-            player.play().catch(() => {
+            if (report) {
+                const clip = player;
+                clip.muted = true;
+                clip.onended = () => report({source:data.data.source, duration:clip.duration, ended:clip.ended});
+                clip.onerror = () => report({error:"decode"});
+            }
+            player.play().catch(error => {
+                report?.({error:error.name});
                 if (request === data.request) status.textContent = "Cannot play this recording.";
             });
         }

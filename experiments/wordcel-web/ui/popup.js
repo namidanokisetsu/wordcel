@@ -31,11 +31,14 @@ function painted(id, start) {
     const layout = current?.layout || "";
     if (!timing) return;
     const ready = [document.fonts.ready];
+    let playback;
     if (probe && current) {
+        const play = current.article.querySelector(".play-clip");
+        if (play && id) ready.push(recordings.exercise(play).then(result => { playback = result; }));
         for (const image of current.article.querySelectorAll("img")) ready.push(image.decode().catch(() => {}));
     }
     requestAnimationFrame(() => Promise.all(ready).then(() => requestAnimationFrame(() => {
-        const page = probe && id && current ? {text: current.article.innerText,
+        const page = probe && id && current ? {text: current.article.innerText, playback,
             pitch: [...current.article.querySelectorAll(".mora")].map(m => [m.textContent, m.className]),
             ruby: [...current.article.querySelectorAll("h2 rt")].map(rt => rt.textContent),
             kanji: [...current.article.querySelectorAll("button.kanji")].map(b => b.textContent),
