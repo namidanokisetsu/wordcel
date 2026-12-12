@@ -589,7 +589,7 @@ class ScanWorkerTests(unittest.TestCase):
                 engine = Mock()
                 engine.search.return_value = SearchResult(text, language, "en", (SimpleNamespace(term=term),), matched_length=matched)
                 with patch("wordcel.dictionary.search.SearchEngine", return_value=engine), \
-                        patch("wordcel.gui.unified_ocr.config.max_lookup_length", 100):
+                        patch("wordcel.ocr.lookup.config.max_lookup_length", 100):
                     worker.run()
                 delivered = sink.emit.call_args.args[2][1]
                 self.assertEqual((delivered.query, delivered.text, delivered.start, delivered.end),

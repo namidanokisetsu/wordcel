@@ -9,7 +9,6 @@ from PyQt6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, Qt, QTimer, QSi
 from PyQt6.QtGui import QCursor, QImage
 from PyQt6.QtWidgets import QApplication, QTextEdit
 
-from wordcel.config.config import config
 from wordcel.ocr.context import hit_paragraphs, join_wrapped_lines, paddle_paragraphs
 from wordcel.ocr.scan_cache import ScanCache
 from wordcel.ocr.frames import RecognizedFrame
@@ -17,57 +16,7 @@ from wordcel.utils.lastest_queue import LatestValueQueue
 from wordcel.utils.capture import CaptureRequest, PixelFrame, RegionCapture
 from wordcel.utils.timing import mark
 from wordcel.gui.lookup_session import LookupSession
-from wordcel.language.profiles import get_profile
-
-
-def _matched_hit(hit, result, language):
-    if result.entries:
-        if language == "ja":
-            surface = result.entries[0].term
-            if hit.text.startswith(surface, hit.start):
-                return replace(hit, end=hit.start + len(surface))
-        elif get_profile(language).word_mode == "unspaced" and result.matched_length:
-            return replace(hit, end=min(len(hit.text), hit.start + result.matched_length))
-    return hit
-
-
-def _lookup_hit(engine, hit, language, morphology):
-    options = dict(source=language, foreign=language)
-    profile = get_profile(language)
-    if profile.word_mode == "unspaced":
-        options["max_lookup_length"] = config.max_lookup_length
-    else:
-        for start, end in hit.phrase_spans(config.max_lookup_length):
-            surface = hit.text[start:end]
-            if language == "tr" and morphology:
-                result = engine.search(surface, phrase=True, morphology=True, context=(hit.text, start, end), **options)
-            else:
-                result = engine.search(" ".join(surface.split()), exact_only=True, **options)
-            if result.entries:
-                if language == "tr":
-                    result = _with_phrase_words(engine, result, profile, hit.text, start, end, morphology, options)
-                return result, replace(hit, start=start, end=end, pointed_start=hit.start)
-    if morphology:
-        options.update(morphology=True, context=(hit.text, hit.start, hit.end))
-    result = engine.search(hit.query, **options)
-    return result, _matched_hit(hit, result, language)
-
-
-def _with_phrase_words(engine, result, profile, text, start, end, morphology, options):
-    entries = {entry.id: entry for entry in result.entries}
-    alternatives = {}
-    for left, right in profile.word_spans(text[start:end]):
-        left, right = start + left, start + right
-        word = engine.search(text[left:right], morphology=morphology, context=(text, left, right), **options)
-        if not word.entries:
-            continue
-        primary = word.entries[0].term, word.entries[0].reading
-        for entry in word.entries:
-            target = entries if (entry.term, entry.reading) == primary else alternatives
-            target.setdefault(entry.id, entry)
-    for entry_id, entry in alternatives.items():
-        entries.setdefault(entry_id, entry)
-    return replace(result, entries=tuple(entries.values()))
+from wordcel.ocr.lookup import lookup_hit
 
 
 class PaddleScan:
@@ -307,7 +256,7 @@ class ScanWorker(threading.Thread):
                         continue
                     engine.refresh_if_changed()
                     morphology = bool(options[1]) if len(options) > 1 else False
-                    result, hit = _lookup_hit(engine, hit, language, morphology)
+                    result, hit = lookup_hit(engine, hit, language, morphology)
                     self._emit(generation, result, hit, "")
                 except Exception as error:
                     detail = str(error).strip() or type(error).__name__
@@ -410,7 +359,7 @@ class HitWorker(threading.Thread):
                         if before != engine.library.revision:
                             engine.cache.clear()
                     mark("hit_lookup_begin", frame.request.revision)
-                    result, hit = _lookup_hit(engine, hit, frame.language, morphology)
+                    result, hit = lookup_hit(engine, hit, frame.language, morphology)
                     mark("hit_lookup_done", frame.request.revision)
                     if not self.stopped.is_set():
                         self.completed.emit(generation, result, (frame, hit), "")

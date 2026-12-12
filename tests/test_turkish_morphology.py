@@ -152,19 +152,19 @@ class TurkishLookupTests(unittest.TestCase):
         self.assertEqual(self.search(result.text, context=(text, start, end)).entries, result.entries)
 
     def test_longer_inflected_phrase_beats_shorter_exact_phrase_at_hover(self):
-        from wordcel.gui.unified_ocr import _lookup_hit
+        from wordcel.ocr.lookup import lookup_hit
         from wordcel.ocr.context import ContextHit
 
         self.analyzer.candidates.return_value = (TrAnalysis('almak', 'VERB'),)
         text = 'Rahat bir nefes aldım.'
         hit = ContextHit('Rahat', text, 0, 5, 'tr')
-        result, matched = _lookup_hit(self.engine, hit, 'tr', True)
+        result, matched = lookup_hit(self.engine, hit, 'tr', True)
         self.assertEqual([entry.term for entry in result.entries], ['rahat bir nefes almak'])
         self.assertEqual(matched.sentence, (text, 0, len(text) - 1))
         self.assertEqual(self.analyzer.candidates.call_args_list[0].args, (text, text.index('aldım'), len(text) - 1))
 
     def test_bookmarks_hover_preserves_phrase_and_component_word_matches(self):
-        from wordcel.gui.unified_ocr import _lookup_hit
+        from wordcel.ocr.lookup import lookup_hit
         from wordcel.ocr.context import ContextHit
 
         text = 'Topluluk yer işaretleri'
@@ -172,7 +172,7 @@ class TurkishLookupTests(unittest.TestCase):
             with self.subTest(word=word):
                 start = text.index(word)
                 hit = ContextHit(word, text, start, start + len(word), 'tr')
-                result, matched = _lookup_hit(self.engine, hit, 'tr', True)
+                result, matched = lookup_hit(self.engine, hit, 'tr', True)
                 self.assertEqual([entry.term for entry in result.entries], ['yer işaretleri', 'yer', 'işaret'])
                 self.assertEqual(matched.sentence, (text, 9, len(text)))
                 self.assertEqual(matched.anchor, hit.anchor)
