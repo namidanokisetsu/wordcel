@@ -63,6 +63,7 @@ pub struct Page {
 }
 
 struct Job {
+    recording: Option<Arc<audio::Recording>>,
     library: PathBuf,
     preferences: Option<Value>,
     page: Arc<Page>,
@@ -77,7 +78,7 @@ fn send(job: Job, timeout: Duration) -> Result<()> {
     let client = Client::new(&s.endpoint, s.key, timeout)?;
     let page = job.page;
     let note = render::anki::Note::new(&page.entries, job.group).ok_or("Entry unavailable.")?;
-    let options = client.check(
+    let (options, recheck) = client.check(
         &s.deck,
         &s.model,
         &s.fields,
@@ -101,6 +102,30 @@ fn send(job: Job, timeout: Duration) -> Result<()> {
             .then(|| Library::open(&job.library, job.preferences.as_ref()))
             .transpose()?;
         values["sentence_furigana"] = note.sentence_readings(&page.sentence, db.as_ref())?.into();
+    }
+    if mapped("word_audio") {
+        values["word_audio"] = "".into();
+        if let Some(recording) = job
+            .recording
+            .filter(|r| note.matches_recording(&r.term, &r.reading))
+        {
+            let clip = &recording.clip;
+            let ext = Path::new(&clip.filename)
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            if matches!(
+                ext.as_str(),
+                "mp3" | "ogg" | "wav" | "m4a" | "flac" | "opus"
+            ) {
+                let name = client.store_media(&clip.data, &ext)?;
+                values["word_audio"] = format!("[sound:{name}]").into();
+                if let Some(query) = recheck {
+                    client.ensure_new(&query)?;
+                }
+            }
+        }
     }
     let mut fields = BTreeMap::new();
     for (target, source) in &s.fields {
@@ -139,10 +164,11 @@ impl Queue {
         }
         self.seq
     }
-    pub fn enqueue(
+    pub(super) fn enqueue(
         &mut self,
         proxy: &EventLoopProxy<Message>,
         settings: Settings,
+        recording: Option<Arc<audio::Recording>>,
         library: &Path,
         preferences: Option<&Value>,
         profile: &str,
@@ -160,6 +186,7 @@ impl Queue {
             .1
             .clone();
         let job = Job {
+            recording,
             library: library.to_owned(),
             preferences: preferences.cloned(),
             page,
@@ -247,7 +274,7 @@ mod tests {
             morphology: vec![],
             lookup_length: 1,
         };
-        Job{library:PathBuf::new(),preferences:None,page:Arc::new(Page{kanji:vec![],entries:vec![entry],sentence:"猫だ".into(),form:"猫".into(),profile:"ja".into()}),group:0,selection:"cat & dog".into(),translation:String::new(),
+        Job{recording:None,library:PathBuf::new(),preferences:None,page:Arc::new(Page{kanji:vec![],entries:vec![entry],sentence:"猫だ".into(),form:"猫".into(),profile:"ja".into()}),group:0,selection:"cat & dog".into(),translation:String::new(),
  settings:serde_json::from_value(json!({"endpoint":url,"key":"fixture","deck":"Original","enabled":true,"model":"Basic","fields":{"Front":"expression","Back":"popup-selection-text"},"tags":["wordcel"]})).unwrap()}
     }
 

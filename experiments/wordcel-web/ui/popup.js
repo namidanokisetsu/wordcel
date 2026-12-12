@@ -16,7 +16,7 @@ tools.addEventListener("click", event => {
 }, true);
 const recordings = localAudio(element, send, () => current, statusText);
 const translations = localTranslation(element, send, () => current);
-const cards = ankiCards(element, send, statusText);
+const cards = ankiCards(element, send, statusText, recordings);
 const editor = layoutEditor(() => current, () => language.value, (language, name, layout) =>
     send("preset", {language, name, layout}));
 

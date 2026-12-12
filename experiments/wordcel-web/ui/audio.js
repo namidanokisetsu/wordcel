@@ -77,6 +77,7 @@ function localAudio(element, send, page, status) {
     }
     return {
         stop, attach,
+        clip() { return player && entry === page() ? request : undefined; },
         exercise(button) {
             return new Promise(resolve => {
                 probe = resolve;

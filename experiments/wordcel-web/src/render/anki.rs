@@ -49,6 +49,9 @@ impl<'a> Note<'a> {
         })
     }
 
+    pub fn matches_recording(&self, term: &str, reading: &str) -> bool {
+        self.entries[0].term == term && self.entries[0].reading == reading
+    }
     pub fn kanji_details(&self, rows: &[Value]) -> String {
         let entry = self.entries[0];
         if entry.language != "ja" {

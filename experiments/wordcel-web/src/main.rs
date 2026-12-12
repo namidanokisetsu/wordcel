@@ -189,6 +189,7 @@ enum Action {
         model: Option<String>,
     },
     AnkiSave {
+        clip: Option<u64>,
         token: u64,
         group: usize,
         selection: String,

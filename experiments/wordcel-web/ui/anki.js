@@ -1,7 +1,7 @@
 "use strict";
-function ankiCards(element, send, status) {
+function ankiCards(element, send, status, recordings) {
     const panel = element("anki-panel"), rows = element("anki-fields");
-    const sources = {"":"Skip", expression:"Word", reading:"Reading", glossary:"Definitions", "glossary-first":"First definition group",
+    const sources = {"":"Skip", expression:"Word", reading:"Reading", word_audio:"Word audio", glossary:"Definitions", "glossary-first":"First definition group",
         encountered_form:"Encountered form", dictionary_term:"Dictionary form", sentence:"Sentence", sentence_furigana:"Sentence furigana", sentence_translation:"Translation",
         "popup-selection-text":"Selection", source:"Dictionary", language:"Language", frequency:"Frequency",
         "kanji-details":"Kanji details", pitch:"Pitch accent", pitch_positions:"Pitch positions", pitch_categories:"Pitch categories"};
@@ -147,7 +147,7 @@ function ankiCards(element, send, status) {
                     const selection = body.contains(range.anchorNode) && body.contains(range.focusNode) ? range.toString() : "";
                     button.disabled = true;
                     pending.set(++request, button);
-                    send("ankisave", {token,group,selection,translation:page.translation || "",request});
+                    send("ankisave", {token,group,selection,clip:recordings.clip(),translation:page.translation || "",request});
                 };
                 header.append(button);
             });

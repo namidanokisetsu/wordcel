@@ -83,6 +83,7 @@ impl Desktop {
         let tx = worker.tx.get_or_insert_with(|| {
             let (tx, rx) = std::sync::mpsc::channel::<Request>();
             let proxy = proxy.clone();
+            let current = worker.current.clone();
             std::thread::spawn(move || {
                 let mut db = None;
                 while let Ok(mut job) = rx.recv() {
@@ -90,7 +91,16 @@ impl Desktop {
                         job = next;
                     }
                     let data = match job.load(&mut db) {
-                        Ok((source, uri)) => json!({"source":source,"uri":uri}),
+                        Ok((clip, uri)) => {
+                            let data = json!({"source":clip.source,"uri":uri});
+                            *current.lock().unwrap() = Some(Arc::new(Recording {
+                                request: job.request,
+                                term: job.term,
+                                reading: job.reading,
+                                clip,
+                            }));
+                            data
+                        }
                         Err(e) => json!({"error":e.to_string()}),
                     };
                     let _ = proxy.send_event(Message::Result(
@@ -111,6 +121,24 @@ impl Desktop {
 #[derive(Default)]
 pub(super) struct Worker {
     tx: Option<Sender<Request>>,
+    current: Arc<std::sync::Mutex<Option<Arc<Recording>>>>,
+}
+pub(super) struct Recording {
+    request: u64,
+    pub term: String,
+    pub reading: String,
+    pub clip: wordcel_web::audio::Clip,
+}
+impl Worker {
+    pub(super) fn snapshot(&self, request: Option<u64>) -> Option<Arc<Recording>> {
+        let id = request?;
+        self.current
+            .lock()
+            .ok()?
+            .as_ref()
+            .filter(|r| r.request == id)
+            .cloned()
+    }
 }
 struct Request {
     request: u64,
@@ -119,7 +147,10 @@ struct Request {
     reading: String,
 }
 impl Request {
-    fn load(&self, db: &mut Option<(PathBuf, Repository)>) -> Result<(String, String)> {
+    fn load(
+        &self,
+        db: &mut Option<(PathBuf, Repository)>,
+    ) -> Result<(wordcel_web::audio::Clip, String)> {
         let settings = &self.settings;
         if settings.enabled.is_empty() {
             return Err("No recording source enabled.".into());
@@ -151,9 +182,7 @@ impl Request {
             "webm" => "webm",
             _ => "mpeg",
         };
-        Ok((
-            clip.source,
-            format!("data:audio/{mime};base64,{}", STANDARD.encode(clip.data)),
-        ))
+        let uri = format!("data:audio/{mime};base64,{}", STANDARD.encode(&clip.data));
+        Ok((clip, uri))
     }
 }

@@ -780,6 +780,7 @@ pub fn serve(
                 }
             }
             Action::AnkiSave {
+                clip,
                 token,
                 group,
                 selection,
@@ -789,6 +790,7 @@ pub fn serve(
                 match app.anki.enqueue(
                     &proxy,
                     app.anki_settings(),
+                    audio.snapshot(clip),
                     &options.library,
                     app.settings["dictionaries"].get(&app.active),
                     &app.active,

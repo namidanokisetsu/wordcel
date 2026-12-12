@@ -140,6 +140,22 @@ impl Client {
             .collect()
     }
 
+    pub fn store_media(&self, data: &[u8], extension: &str) -> Result<String> {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        use sha2::{Digest, Sha256};
+        let digest = format!("{:x}", Sha256::digest(data));
+        let filename = format!("wordcel-{}.{extension}", &digest[..24]);
+        let result = self.call(
+            "storeMediaFile",
+            json!({"filename":filename,"data":STANDARD.encode(data)}),
+        )?;
+        result
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .ok_or_else(|| "Anki did not confirm the media upload.".into())
+    }
+
     pub fn check(
         &self,
         deck: &str,
@@ -148,7 +164,7 @@ impl Client {
         expression: &str,
         allow: bool,
         duplicates: &Duplicates,
-    ) -> Result<Value> {
+    ) -> Result<(Value, Option<String>)> {
         let root = deck.split("::").next().unwrap();
         let tree = duplicates.scope == Scope::DeckRoot;
         let collection = duplicates.scope == Scope::Collection;
@@ -185,7 +201,7 @@ impl Client {
             return Err("Choose a word to add.".into());
         }
         if allow {
-            return Ok(options);
+            return Ok((options, None));
         }
         let models = ids(&meta[1])?;
         if !models.contains_key(model) {
@@ -219,6 +235,11 @@ impl Client {
             .map(|(_, id)| format!("\"dupe:{id},{text}\""))
             .collect::<Vec<_>>();
         query.push_str(&format!("({})", terms.join(" or ")));
+        self.ensure_new(&query)?;
+        Ok((options, (!collection).then_some(query)))
+    }
+
+    pub fn ensure_new(&self, query: &str) -> Result<()> {
         let results = self.batch(vec![self.action("findNotes", json!({"query":query}))])?;
         let found = results[0]
             .as_array()
@@ -227,6 +248,6 @@ impl Client {
         if !found.is_empty() {
             return Err("Note already exists.".into());
         }
-        Ok(options)
+        Ok(())
     }
 }

@@ -50,6 +50,7 @@ def recording(root):
         db.execute("INSERT INTO android VALUES (1,'fixture.wav','Voice',?)", (data.getvalue(),))
     settings = {"audio": {"ja": {"path":str(path), "names":["Voice"], "enabled":["Voice"]}}}
     (root / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
+    return data.getvalue()
 
 
 def smoke(app):
