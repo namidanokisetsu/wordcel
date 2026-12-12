@@ -1,0 +1,56 @@
+/* Wordcel dark popup for Chibipop's Windows Popup Studio. */
+:root {
+  --accent: #b8b8b8;
+}
+
+.popup {
+  background-color: #000;
+  border: 1px solid #404040;
+  border-radius: 8px;
+  padding: 6px;
+  color: #fff;
+  font-family: "Noto Sans", "Yu Gothic UI", sans-serif;
+}
+
+.headword {
+  color: #fff;
+  font-size: 20px;
+  font-weight: normal;
+}
+
+.reading {
+  color: #b8b8b8;
+  font-size: 16px;
+}
+
+.body {
+  color: #fff;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.dict-label, .dimmed, .frequency, .collapsed {
+  color: #b3b3b3;
+  font-size: 12px;
+  font-weight: normal;
+}
+
+.popup .gloss-plain-list {
+  list-style-position: inside;
+  padding-inline-start: 0;
+  margin: 0;
+}
+
+.popup .gloss-plain-list li::marker {
+  color: #b3b3b3;
+}
+
+.popup .gloss-plain-list > li:only-child {
+  list-style-type: none;
+}
+
+.popup .popup-action-bar {
+  order: 1;
+  border: 0;
+  padding: 0;
+}
