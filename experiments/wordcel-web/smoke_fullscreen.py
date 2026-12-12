@@ -67,7 +67,7 @@ def main():
         settings = {"scanKeys": {"en": {"hold":"F8", "pin":"F9", "dismiss":"F10"}},
                     "history": {"enabled":True, "pinned":True, "hover":False}}
         (root / "settings.json").write_text(json.dumps(settings))
-        proc = subprocess.Popen([exe.resolve(), "--data-dir", root, "--profile", "en", "--scan"], cwd=root)
+        proc = subprocess.Popen([exe.resolve(), "--data-dir", root, "--profile", "en", "--scan", "--exit-on-close"], cwd=root)
         windows = []
 
         @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)

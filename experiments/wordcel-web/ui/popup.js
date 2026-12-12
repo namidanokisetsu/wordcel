@@ -613,6 +613,9 @@ window.receive = data => {
 window.hover = (context, offset, profile, vertical = false, source = null) =>
     lookup(context, true, offset, profile, false, vertical, source);
 
+window.openPanel = id => {
+    if (!document.querySelector("dialog[open]")) element(id).click();
+};
 window.activateSearch = text => {
     if (document.querySelector("dialog[open]")) return;
     if (pinned) pin.click();

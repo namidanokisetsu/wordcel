@@ -12,7 +12,7 @@ caseless = "0.2.2"
 directories = "6.0.0"
 flate2 = "1.1.11"
 getrandom = "0.4.4"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }
 indexmap = "2"
 interprocess = "2.4.11"
 lru = "0.19.2"
@@ -29,6 +29,7 @@ wry = "0.58"
 zip = { version = "6", default-features = false, features = ["deflate"] }
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+tray-icon = {version="0.24",default-features=false}
 rfd = { version = "0.15", default-features = false }
 
 [target.'cfg(windows)'.dependencies]

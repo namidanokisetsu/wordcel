@@ -24,6 +24,8 @@ pub struct Options {
     #[cfg(any(windows, target_os = "macos"))]
     replay: Option<(PathBuf, [i32; 2])>,
     pub scan: bool,
+    pub background: bool,
+    pub exit_on_close: bool,
     pub writable: bool,
     archives: Vec<PathBuf>,
     pub root: PathBuf,
@@ -52,6 +54,8 @@ impl Options {
         let mut bridge = false;
         let mut hover = false;
         let mut scan = false;
+        let mut background = false;
+        let mut exit_on_close = false;
         let mut offset = 0;
         let mut vertical = false;
         let mut args = std::env::args_os().skip(1);
@@ -83,6 +87,9 @@ impl Options {
                 }
                 #[cfg(any(windows, target_os = "macos"))]
                 Some("--scan") => scan = true,
+                #[cfg(any(windows, target_os = "macos"))]
+                Some("--background") => background = true,
+                Some("--exit-on-close") => exit_on_close = true,
                 Some("--hover") => hover = true,
                 Some("--offset") => offset = value()?.to_string_lossy().parse()?,
                 Some("--vertical") => vertical = true,
@@ -93,6 +100,17 @@ impl Options {
             && (bridge || hover || !archives.is_empty() || !query.is_empty() || report.is_some())
         {
             return Err("Use --scan with a profile or library.".into());
+        }
+        if background
+            && (bridge
+                || exit_on_close
+                || hover
+                || scan
+                || !archives.is_empty()
+                || !query.is_empty()
+                || report.is_some())
+        {
+            return Err("Use --background on its own.".into());
         }
         let writable = !bridge && library.is_none();
         if !writable && !archives.is_empty() {
@@ -107,6 +125,8 @@ impl Options {
             #[cfg(any(windows, target_os = "macos"))]
             replay,
             scan,
+            background,
+            exit_on_close,
             writable,
             archives,
             root,
@@ -736,6 +756,8 @@ mod tests {
             #[cfg(any(windows, target_os = "macos"))]
             replay: None,
             scan: false,
+            background: false,
+            exit_on_close: true,
             writable: true,
             archives: vec![],
             profile: None,

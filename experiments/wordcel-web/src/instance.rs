@@ -35,7 +35,13 @@ fn forward(path: &Path, request: &Launch) -> Result<()> {
     Ok(())
 }
 
-pub fn acquire(root: &Path, text: &str, scan: bool, forwardable: bool) -> Result<Option<Owner>> {
+pub fn acquire(
+    root: &Path,
+    text: &str,
+    scan: bool,
+    background: bool,
+    forwardable: bool,
+) -> Result<Option<Owner>> {
     fs::create_dir_all(root)?;
     let file = File::options()
         .create(true)
@@ -46,9 +52,13 @@ pub fn acquire(root: &Path, text: &str, scan: bool, forwardable: bool) -> Result
     match file.try_lock() {
         Ok(()) => {}
         Err(TryLockError::WouldBlock) => {
+            if background {
+                return Ok(None);
+            }
             if !forwardable {
                 return Err("This data directory is already in use.".into());
             }
+
             let request = Launch {
                 text: text.chars().take(2000).collect(),
                 scan,
@@ -114,13 +124,14 @@ impl Owner {
 fn forwards_text_and_releases_lock() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path();
-    let owner = acquire(root, "", false, true)?.unwrap();
-    assert!(acquire(root, "猫", false, true)?.is_none());
+    let owner = acquire(root, "", false, false, true)?.unwrap();
+    assert!(acquire(root, "猫", false, false, true)?.is_none());
     assert_eq!(owner.next()?.text, "猫");
-    assert!(acquire(root, "", true, true)?.is_none());
+    assert!(acquire(root, "", false, true, true)?.is_none());
+    assert!(acquire(root, "", true, false, true)?.is_none());
     assert!(owner.next()?.scan);
-    assert!(acquire(root, "", false, false).is_err());
+    assert!(acquire(root, "", false, false, false).is_err());
     drop(owner);
-    assert!(acquire(root, "", false, true)?.is_some());
+    assert!(acquire(root, "", false, false, true)?.is_some());
     Ok(())
 }

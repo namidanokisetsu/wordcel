@@ -5,6 +5,8 @@ mod placement;
 mod popup_window;
 #[cfg(any(windows, target_os = "macos"))]
 mod scan;
+#[cfg(any(windows, target_os = "macos"))]
+mod tray;
 
 use popup_window::{HoverAnchor, PopupWindow};
 use serde::{Deserialize, Serialize};
@@ -186,6 +188,8 @@ enum Action {
 enum Message {
     Activate(instance::Launch),
     #[cfg(any(windows, target_os = "macos"))]
+    Tray(String),
+    #[cfg(any(windows, target_os = "macos"))]
     Live(u64, scan::live::Event),
     PickArchives(Option<String>),
     Result(Value),
@@ -224,6 +228,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             &options.root,
             &options.query,
             options.scan,
+            options.background,
             options.forwardable(),
         )?
         else {
@@ -232,9 +237,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(owner)
     };
     let event_loop = EventLoopBuilder::<Message>::with_user_event().build();
-    let hover = options.hover || options.scan;
+    let background = options.background;
+    let hover = options.hover || options.scan || background;
+    #[cfg(any(windows, target_os = "macos"))]
+    let enable_tray = !options.bridge && options.report.is_none() && !options.exit_on_close;
     let window = WindowBuilder::new()
-        .with_visible(!options.scan)
+        .with_visible(!options.scan && !background)
         .with_title(if options.bridge {
             "Wordcel · Search"
         } else {
@@ -277,6 +285,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Action::Replace { id } if writable => {
                     let _ = actions.send_event(Message::PickArchives(Some(id)));
+                }
+                #[cfg(any(windows, target_os = "macos"))]
+                Action::Close if enable_tray => {
+                    let _ = actions.send_event(Message::Tray("hide".into()));
                 }
                 Action::Close if bridge => {
                     let _ = actions.send_event(Message::Close);
@@ -321,6 +333,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     let mut owner = owner;
     let activation = event_loop.create_proxy();
+    #[cfg(any(windows, target_os = "macos"))]
+    let mut tray: Option<tray_icon::TrayIcon> = None;
     let mut popup = PopupWindow::default();
     #[cfg(target_os = "macos")]
     let mut saved_behavior = None;
@@ -430,6 +444,47 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
             }
+            #[cfg(target_os = "macos")]
+            Event::Reopen { .. } if tray.is_some() => {
+                let _ = activation.send_event(Message::Tray("search".into()));
+            }
+            #[cfg(any(windows, target_os = "macos"))]
+            Event::UserEvent(Message::Tray(action)) => match action.as_str() {
+                "quit" => {
+                    let _ = commands.send(Action::Close);
+                }
+                "hide" if tray.is_none() => {
+                    let _ = commands.send(Action::Close);
+                }
+                "hide" => {
+                    if let Some(session) = &live {
+                        let _ = activation
+                            .send_event(Message::Live(session.id, scan::live::Event::End(None)));
+                    } else {
+                        window.set_visible(false);
+                    }
+                }
+                "search" | "scan" => {
+                    let request = instance::Launch {
+                        text: String::new(),
+                        scan: action == "scan",
+                    };
+                    let _ = activation.send_event(Message::Activate(request));
+                }
+                "visits" | "profile" => {
+                    if let Some(session) = &live {
+                        let _ = activation
+                            .send_event(Message::Live(session.id, scan::live::Event::End(None)));
+                        let _ = activation.send_event(Message::Tray(action));
+                    } else {
+                        window.set_minimized(false);
+                        window.set_visible(true);
+                        window.set_focus();
+                        let _ = view.evaluate_script(&format!("window.openPanel('{action}')"));
+                    }
+                }
+                _ => {}
+            },
             Event::UserEvent(Message::Activate(request)) => {
                 #[cfg(any(windows, target_os = "macos"))]
                 if let Some(session) = &live {
@@ -473,6 +528,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 event: WindowEvent::CloseRequested,
                 ..
             } if !bridge => {
+                #[cfg(any(windows, target_os = "macos"))]
+                if tray.is_some() {
+                    let _ = activation.send_event(Message::Tray("hide".into()));
+                    return;
+                }
                 let _ = commands.send(Action::Close);
             }
             Event::UserEvent(Message::Close)
@@ -547,6 +607,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         return;
                     }
                     shown = 0;
+                }
+                #[cfg(any(windows, target_os = "macos"))]
+                if data["type"] == "init" && enable_tray {
+                    match tray::build(activation.clone()) {
+                        Ok(icon) => tray = Some(icon),
+                        Err(error) => {
+                            eprintln!("Tray: {error}");
+                            if background {
+                                window.set_visible(true);
+                            }
+                        }
+                    }
+                }
+                #[cfg(any(windows, target_os = "macos"))]
+                if let (Some(icon), Some(id)) = (&tray, data["language"].as_str()) {
+                    let label = data["profiles"][id]["name"].as_str().unwrap_or(id);
+                    let _ = icon.set_tooltip(Some(format!("Wordcel Rust Dev · {label}")));
                 }
                 if data["type"] == "init" {
                     if let Some(server) = owner.take() {
