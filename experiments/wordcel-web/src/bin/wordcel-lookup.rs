@@ -1,5 +1,5 @@
 //! Read indexed rows for the trial's persistent Search worker.
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{params, Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
@@ -7,8 +7,16 @@ use std::path::PathBuf;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 #[derive(Deserialize)]
-struct Exact {
-    key: String,
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Lookup {
+    Exact { key: String },
+    ExactGloss { query: String, plain: String },
+}
+
+#[derive(Deserialize)]
+struct Request {
+    #[serde(flatten)]
+    lookup: Lookup,
     packs: Vec<usize>,
     limit: i64,
 }
@@ -35,26 +43,44 @@ fn open_packs(paths: Vec<PathBuf>) -> Result<Vec<Connection>> {
         .collect()
 }
 
-fn exact(packs: &[Connection], request: Exact) -> Result<Vec<EntryRow>> {
+fn read_entries(packs: &[Connection], request: Request) -> Result<Vec<EntryRow>> {
+    let sql = match request.lookup {
+        Lookup::Exact { .. } => {
+            "SELECT id,term,reading,rules,definitions FROM terms
+             WHERE key=?1 OR reading_key=?1 ORDER BY score DESC,id LIMIT ?2"
+        }
+        Lookup::ExactGloss { .. } => {
+            "SELECT t.id,t.term,t.reading,t.rules,t.definitions
+             FROM gloss_search g JOIN terms t ON t.id=g.rowid
+             WHERE gloss_search MATCH ?1 AND EXISTS (
+                 SELECT 1 FROM json_tree(t.definitions) j WHERE j.type='text' AND (
+                     lower(j.value) IN (?2, 'to ' || ?2)
+                     OR lower(j.value) LIKE ?2 || ';%'
+                     OR lower(j.value) LIKE ?2 || ' (%'
+                     OR lower(j.value) LIKE 'to ' || ?2 || ' (%'
+                     OR lower(j.value) LIKE ?2 || ',%'))
+             ORDER BY t.score DESC, length(t.term), rank LIMIT ?3"
+        }
+    };
     let mut entries = Vec::new();
     for pack in request.packs {
         let db = packs.get(pack).ok_or("Unknown dictionary pack")?;
-        let mut stmt = db.prepare_cached(
-            "SELECT id,term,reading,rules,definitions FROM terms
-             WHERE key=?1 OR reading_key=?1 ORDER BY score DESC,id LIMIT ?2",
-        )?;
-        let rows = stmt.query_map((&request.key, request.limit), |row| {
-            Ok(EntryRow {
+        let mut stmt = db.prepare_cached(sql)?;
+        let mut rows = match &request.lookup {
+            Lookup::Exact { key } => stmt.query(params![key, request.limit])?,
+            Lookup::ExactGloss { query, plain } => {
+                stmt.query(params![query, plain, request.limit])?
+            }
+        };
+        while let Some(row) = rows.next()? {
+            entries.push(EntryRow {
                 pack,
                 id: row.get(0)?,
                 term: row.get(1)?,
                 reading: row.get(2)?,
                 rules: row.get(3)?,
                 definitions: row.get(4)?,
-            })
-        })?;
-        for row in rows {
-            entries.push(row?);
+            });
         }
     }
     Ok(entries)
@@ -69,7 +95,7 @@ fn main() -> Result<()> {
     out.flush()?;
     for line in input {
         let request = serde_json::from_str(&line?)?;
-        serde_json::to_writer(&mut out, &exact(&packs, request)?)?;
+        serde_json::to_writer(&mut out, &read_entries(&packs, request)?)?;
         writeln!(out)?;
         out.flush()?;
     }
@@ -91,10 +117,10 @@ mod tests {
         )?;
         let packs = [db];
         for (limit, ids) in [(1, vec![2]), (-1, vec![2, 3, 1])] {
-            let rows = exact(
+            let rows = read_entries(
                 &packs,
-                Exact {
-                    key: "a".into(),
+                Request {
+                    lookup: Lookup::Exact { key: "a".into() },
                     packs: vec![0],
                     limit,
                 },

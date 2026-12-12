@@ -662,19 +662,23 @@ class Library:
         if not words:
             return ()
         query = " AND ".join('"' + word.replace('"', '""') + '"' for word in words)
+        plain = " ".join(words).lower()
+        result = self._reverse_rows(self._active(language), query, plain, limit, exact_gloss)
+        return self._with_frequencies(tuple(result[:limit]), language)
+
+    def _reverse_rows(self, packs, query, plain, limit, exact_gloss):
         result = []
         meaning_match = """EXISTS(SELECT 1 FROM json_tree(t.definitions) j WHERE j.type='text' AND
             (lower(j.value) IN (?,?) OR lower(j.value) LIKE ? OR lower(j.value) LIKE ?
              OR lower(j.value) LIKE ? OR lower(j.value) LIKE ?))"""
-        for path, meta, db in self._active(language):
-            plain = " ".join(words).lower()
+        for path, meta, db in packs:
             clause = f"AND {meaning_match} ORDER BY" if exact_gloss else f"ORDER BY {meaning_match} DESC,"
             rows = db.execute(f"""SELECT t.* FROM gloss_search g JOIN terms t ON t.id=g.rowid
                 WHERE gloss_search MATCH ? {clause}
                 t.score DESC, length(t.term), rank LIMIT ?""",
                 (query, plain, 'to ' + plain, plain + ";%", plain + " (%", 'to ' + plain + " (%", plain + ",%", limit))
             result.extend(self._entry(path, meta, row, "English gloss") for row in rows)
-        return self._with_frequencies(tuple(result[:limit]), language)
+        return result
 
     def suggest(self, text, language="tr", limit=8):
         """Bounded typo candidates; normalized accent recovery happens in lookup."""

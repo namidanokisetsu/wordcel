@@ -13,7 +13,7 @@ from unittest.mock import patch
 from PyQt6.QtCore import QSettings
 from PyQt6.QtWidgets import QApplication
 
-from fixtures import PACKS, REFERENCE, create_library, term
+from fixtures import PACKS, REFERENCE, create_library, node, term
 from rust_library import RustLibrary
 from trial_engine import PopupLookup
 from wordcel.dictionary.search import SearchEngine
@@ -36,7 +36,11 @@ class RustLookupTests(unittest.TestCase):
         high[4] = 2
         packs = [*PACKS, ("Older", "tr", "en", [
             term("iz", ["track"]), high, term("iz", ["trail"]),
-            term("kitap", ["volume"], "kitab"), term("izler", [["iz", ["plural"]]])]),
+            term("kitap", ["volume"], "kitab"), term("izler", [["iz", ["plural"]]]),
+            term("eş", ["to race"]), term("madalya", ["win a race", "a strong contender"]),
+            term("sürat", [{"type": "structured-content", "content": node("span", "foot race; sprint")}]),
+            term("yarış", ["foot race (sport)"]), term("koşu", ["to foot race (rare)"]),
+            term("müsabaka", ["foot race, sprint"])]),
             ("Other direction", "en", "ja", [term("run", ["wrong target"])])]
         with patch("fixtures.PACKS", packs):
             create_library(self.directory)
@@ -103,6 +107,28 @@ class RustLookupTests(unittest.TestCase):
             ["Older", "TDK", "Turkish Wiktionary"], ["Turkish Wiktionary", "TDK", "Older"],
             ["Turkish Wiktionary"], ["Older"], ["Older"] * 3, ["Older"] * 3,
             ["English Wiktionary"], [], ["Japanese"], ["Arabic"]])
-        keys = {data["key"] for (data,), _ in reader.call_args_list if isinstance(data, dict)}
+        keys = {data["key"] for (data,), _ in reader.call_args_list if isinstance(data, dict) and "key" in data}
         self.assertTrue({"kitap", "kitab", "iz", "run", "unlisted"} <= keys)
         self.assertTrue({"日本", "كِتَاب"}.isdisjoint(keys))
+
+    def test_reverse_english_gloss_in_turkish_search(self):
+        with patch.object(self.library, "_native_rows", wraps=self.library._native_rows) as reader:
+            sources = self.compare_search([
+                ("tr", "race"), ("ordered", "race"), ("disabled", "race"),
+                ("tr", 'FOOT_"race"'), ("tr", "contender"), ("tr", "run")])
+        self.assertEqual(sources, [
+            ["Older", "TDK", "TDK"], ["TDK", "TDK", "Older"], [], ["Older"] * 4, [], ["English Wiktionary"]])
+        queries = {kwargs["plain"] for _, kwargs in reader.call_args_list if kwargs["kind"] == "exact_gloss"}
+        self.assertEqual(queries, {"race", "foot race", "contender"})
+
+    def test_reader_exit_replays_query_in_python_until_inventory_refresh(self):
+        self.library.reader.kill()
+        self.library.reader.wait()
+        with self.assertLogs("rust_library", level="WARNING"):
+            result = self.engine.search("race", source="en", foreign="tr")
+        self.assertEqual([e.term for e in result.entries], ["eş", "koşmak", "yarışmak"])
+        self.assertIsNone(self.library.reader)
+        self.engine.refresh()
+        self.assertIsNotNone(self.library.reader)
+        with patch.object(self.library, "_fallback", side_effect=AssertionError("Reader failed")):
+            self.assertEqual(self.engine.search("race", source="en", foreign="tr"), result)
