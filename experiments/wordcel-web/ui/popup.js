@@ -21,6 +21,7 @@ function painted(id, start) {
     }
     requestAnimationFrame(() => Promise.all(ready).then(() => requestAnimationFrame(() => {
         const page = probe && id && current ? {text: current.article.innerText,
+            pitch: [...current.article.querySelectorAll(".mora")].map(m => [m.textContent, m.className]),
             headings: [...current.article.querySelectorAll("h2")].map(h => [h.textContent, h.dir]),
             senses: [...current.article.querySelectorAll("li")].map(li => getComputedStyle(li).direction),
             images: [...current.article.querySelectorAll("img")].map(i => [i.alt, i.naturalWidth, i.naturalHeight]), span: current.data.span,

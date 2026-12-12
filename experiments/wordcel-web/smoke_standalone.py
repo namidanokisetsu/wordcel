@@ -56,6 +56,9 @@ def smoke(app):
             page = json.loads(report.read_bytes())
             assert page["query"] == text[slice(*span)] and page["language"] == language, page
             assert page["ids"] == [e["id"] for e in expected["entries"]], page
+            if language == "ja":
+                assert page["pitch"] == [["に", "mora"], ["ほ", "mora high drop"], ["ん", "mora"]], page
+                assert "にほん [2]" in page["text"], page
             if language == "ar":
                 assert page["headings"] == [["كِتَاب", "rtl"]], page
                 assert page["senses"] == ["ltr", "rtl"], page

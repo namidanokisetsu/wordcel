@@ -1,3 +1,4 @@
+mod pitch;
 use crate::{lookup::Entry, search::SearchResult};
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -120,18 +121,35 @@ pub fn render(result: &SearchResult, preview: bool, images: &mut HashSet<String>
     }
     for ((word, reading), sources) in groups {
         write!(html, "<section class=\"word-group\" data-group><header class=\"headword\" data-slot=\"headword\"><h2 dir=\"{}\">", direction(word)).unwrap();
-        if !reading.is_empty() && reading != word {
+        html.push_str(&escape(word));
+        html.push_str("</h2>");
+        let pitches: Vec<_> = sources
+            .values()
+            .flatten()
+            .filter(|_| result.source == "ja")
+            .flat_map(|e| &e.pitches)
+            .collect();
+        let mut metadata = indexmap::IndexSet::new();
+        if !reading.is_empty()
+            && reading != word
+            && !pitches.iter().any(|p| p["reading"] == reading)
+        {
+            metadata.insert(if result.source == "ja" {
+                format!("[{}]", escape(reading))
+            } else {
+                escape(reading)
+            });
+        }
+        metadata.extend(pitches.into_iter().filter_map(pitch::notation));
+        if !metadata.is_empty() {
             write!(
                 html,
-                "<ruby>{}<rt>{}</rt></ruby>",
-                escape(word),
-                escape(reading)
+                "<span class=\"metadata\">{}</span>",
+                metadata.into_iter().collect::<Vec<_>>().join(" ")
             )
             .unwrap();
-        } else {
-            html.push_str(&escape(word));
         }
-        html.push_str("</h2></header><div class=\"dictionaries\" data-slot=\"dictionaries\">");
+        html.push_str("</header><div class=\"dictionaries\" data-slot=\"dictionaries\">");
         for (source, entries) in sources {
             let name = escape(source);
             write!(html,"<section class=\"dictionary\" data-dictionary=\"{name}\"><details open><summary class=\"source\"><small>{name}</small></summary>").unwrap();
