@@ -278,3 +278,69 @@ fn committed_removal_cleans_only_marked_members() -> Result<()> {
     assert_eq!(fs::read(original)?, b"new file");
     Ok(())
 }
+
+#[test]
+fn interrupted_image_repair_can_retry_with_a_live_reader() -> Result<()> {
+    use std::io::Write;
+    const CHILD: &str = "WORDCEL_TEST_IMAGE_REPAIR";
+    if let Some(path) = std::env::var_os(CHILD) {
+        let path = Path::new(&path);
+        let assets = path.with_extension("assets");
+        let dir = path.parent().unwrap();
+        import(&dir.join("media.zip"), dir, None, || {
+            if fs::read_dir(&assets).unwrap().count() == 1 {
+                std::process::exit(42);
+            }
+            false
+        })?;
+        panic!("Media checkpoint missed");
+    }
+    let root = tempfile::tempdir()?;
+    let dir = root.path();
+    let source = dir.join("media.zip");
+    let mut zip = ZipWriter::new(File::create(&source)?);
+    let options = SimpleFileOptions::default();
+    zip.start_file("index.json", options)?;
+    zip.write_all(br#"{"title":"Images","format":3,"sourceLanguage":"en"}"#)?;
+    for (n, name) in ["a.png", "b.png"].iter().enumerate() {
+        zip.start_file(format!("term_bank_{}.json", n + 1), options)?;
+        serde_json::to_writer(
+            &mut zip,
+            &serde_json::json!([[name,"","","",0,
+            [{"type":"image","path":name}],0,""]]),
+        )?;
+        zip.start_file(*name, options)?;
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::new(1 + n as u32, 4).write_to(&mut bytes, image::ImageFormat::Png)?;
+        zip.write_all(bytes.get_ref())?;
+    }
+    zip.finish()?;
+    let original = import(&source, dir, None, || false)?;
+    let bytes = fs::read(&original)?;
+    let library = Library::open(dir, None)?;
+    let assets = original.with_extension("assets");
+    let expected: Vec<_> = fs::read_dir(&assets)?.map(|e| e.unwrap().path()).collect();
+    assert_eq!(expected.len(), 2);
+    for file in &expected {
+        fs::remove_file(file)?;
+    }
+    let status = std::process::Command::new(std::env::current_exe()?)
+        .args([
+            "--exact",
+            "interrupted_image_repair_can_retry_with_a_live_reader",
+        ])
+        .env(CHILD, &original)
+        .status()?;
+    assert_eq!(status.code(), Some(42));
+    assert_eq!(fs::read(&original)?, bytes);
+    assert_eq!(fs::read_dir(&assets)?.count(), 1);
+    assert_eq!(import(&source, dir, None, || false)?, original);
+    assert_eq!(library.packs[0].value("images"), "2");
+    let mut widths: Vec<_> = expected
+        .iter()
+        .map(|p| image::open(p).unwrap().width())
+        .collect();
+    widths.sort();
+    assert_eq!(widths, [1, 2]);
+    Ok(())
+}

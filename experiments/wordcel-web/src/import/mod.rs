@@ -528,11 +528,11 @@ pub fn install(
     let mut added = vec![];
     let mut created = false;
     let publish = || -> Result<()> {
-        if !files.is_empty() {
-            if !assets.try_exists()? {
-                fs::create_dir(&assets)?;
-                created = true;
-            }
+        if !files.is_empty() && !assets.try_exists()? {
+            fs::rename(archive.stage.path(), &assets)?;
+            created = true;
+            added.extend(files.iter().map(|name| assets.join(name)));
+        } else if !files.is_empty() {
             if assets.canonicalize()? != directory.canonicalize()?.join(assets.file_name().unwrap())
             {
                 return Err("Invalid dictionary assets directory.".into());
