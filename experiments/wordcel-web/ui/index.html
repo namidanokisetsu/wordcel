@@ -80,8 +80,8 @@
 <label><input id="translation-enabled" type="checkbox"> Local translation</label>
 <label>Provider <select id="translation-provider"><option value="server">Hy-MT3</option><option value="custom">Custom server</option></select></label>
 <div id="managed-model">
-<label>Model <select id="translation-profile"><option value="compact">Compact</option><option value="lightweight">Lightweight</option><option value="quality">Quality</option></select></label>
-<div class="buttons"><button id="model-pick" hidden>Import GGUF…</button>
+<label>Model <select id="translation-profile"><option value="compact">Compact (1.35 GB)</option><option value="lightweight">Lightweight (1.91 GB)</option><option value="quality">Quality (8.73 GB)</option></select></label>
+<div class="buttons"><button id="model-download" hidden>Download</button><button id="model-pick" hidden>Import GGUF…</button>
 <progress id="model-progress" hidden max="100"></progress><button id="model-stop" hidden>Cancel import</button></div>
 <label>Backend <select id="translation-backend"><option value="automatic">Automatic</option><option value="cpu">CPU</option><option value="vulkan">Vulkan</option><option value="cuda">CUDA</option></select></label>
 <label><input id="translation-auto_start" type="checkbox"> Start server on demand</label>

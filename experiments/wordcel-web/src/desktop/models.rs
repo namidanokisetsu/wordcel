@@ -31,6 +31,26 @@ pub(super) fn choices(root: &Path) -> Value {
     items
 }
 
+mod download;
+pub(super) use download::download;
+fn model_folder(root: &Path) -> Result<PathBuf> {
+    let dir = root.join("models");
+    fs::create_dir_all(&dir)?;
+    if !dir.canonicalize()?.starts_with(root.canonicalize()?) {
+        return Err("Invalid translation folder.".into());
+    }
+    Ok(dir)
+}
+fn lock(root: &Path) -> Result<fs::File> {
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(root.join("install.lock"))?;
+    lock.try_lock()
+        .map_err(|_| "Another installation is running.")?;
+    Ok(lock)
+}
 pub(super) fn install(
     root: &Path,
     source: &Path,
@@ -51,11 +71,7 @@ pub(super) fn install(
     {
         return Err("Choose a GGUF file.".into());
     }
-    let dir = root.join("models");
-    fs::create_dir_all(&dir)?;
-    if !dir.canonicalize()?.starts_with(root.canonicalize()?) {
-        return Err("Invalid translation folder.".into());
-    }
+    let dir = model_folder(root)?;
     let mut stage = tempfile::NamedTempFile::new_in(&dir)?;
     let mut hash = Sha256::new();
     let mut buf = vec![0; 4 * 1024 * 1024];
@@ -93,13 +109,7 @@ pub(super) fn install(
         .captures(name)
         .and_then(|v| v.get(1))
         .map_or("unknown", |m| m.as_str());
-    let lock = fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(root.join("install.lock"))?;
-    lock.try_lock()
-        .map_err(|_| "Another installation is running.")?;
+    let _lock = lock(root)?;
     let mut data = registry(root)?;
     let custom = data["custom_models"].as_object().unwrap();
     if !custom.contains_key(&id) && custom.len() >= 64 {

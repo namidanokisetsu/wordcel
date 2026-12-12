@@ -26,7 +26,7 @@ tao = "0.38"
 tempfile = "3.27.0"
 unicode-general-category = "1.1.0"
 unicode-normalization = "0.1.26"
-ureq = { version = "3", default-features = false, features = ["json"] }
+ureq = { version = "3", default-features = false, features = ["json","native-tls"] }
 wry = "0.58"
 zip = { version = "6", default-features = false, features = ["deflate"] }
 

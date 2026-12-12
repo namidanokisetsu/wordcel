@@ -37,6 +37,8 @@ window.onload = () => {
         receive({version:1,type:"translationModels",items:{"gguf:test":"Test"},selected:"gguf:test"});
         check(!element("model-pick").disabled && element("model-progress").hidden &&
             element("translation-profile").selectedOptions[0].text === "Test","model installed");
+        element("model-download").click();
+        check(sent.at(-1).action === "modeldownload" && sent.at(-1).profile === "gguf:test", "model runtime");
         element("translation-cancel").click();
         translations.configure(null);
         visits.preferences({enabled:true,manual:true,pinned:true,hover:false,delay:0.5,retention:0});

@@ -25,6 +25,12 @@ function localTranslation(element, send, page) {
     }
     const provider = element("translation-provider"), models = element("translation-profile");
     const pick = element("model-pick"), progress = element("model-progress"), stop = element("model-stop");
+    const download = element("model-download"), backend = element("translation-backend");
+    if (navigator.platform.startsWith("Mac")) {
+        for (const option of [...backend.options]) if (["cuda","vulkan"].includes(option.value)) option.remove();
+    }
+    models.onchange = () => download.textContent = models.value.startsWith("gguf:") ? "Get runtime" : "Download";
+    download.onclick = () => send("modeldownload",{profile:models.value,backend:backend.value});
     pick.onclick = () => send("modelpick");
     stop.onclick = () => send("canceljob");
     function choices(items) {
@@ -45,6 +51,7 @@ function localTranslation(element, send, page) {
             field[field.type === "checkbox" ? "checked" : "value"] = value;
         }
         provider.onchange();
+        models.onchange();
         element("translation-error").textContent = "";
         navigation.present(panel);
     };
@@ -85,17 +92,17 @@ function localTranslation(element, send, page) {
         },
         display, cancel,
         models(items, writable) {
-            pick.hidden = !writable;
+            download.hidden = pick.hidden = !writable;
             choices(items || {});
         },
         receive(data) {
             if (data.type === "translationModels") {
                 const busy = data.progress !== undefined;
-                pick.disabled = element("translation-apply").disabled = busy;
+                download.disabled = pick.disabled = element("translation-apply").disabled = busy;
                 stop.hidden = progress.hidden = !busy;
                 progress.value = data.progress || 0;
                 if (data.items) choices(data.items);
-                if (data.selected && panel.open) models.value = data.selected;
+                if (data.selected && panel.open) {models.value = data.selected; models.onchange();}
                 element("translation-error").textContent = data.error || "";
                 return;
             }

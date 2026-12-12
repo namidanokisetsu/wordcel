@@ -700,7 +700,7 @@ pub fn serve(
                 });
                 json!({"version":1,"type":"import","busy":true})
             }
-            Action::ModelFile(path) if options.writable => {
+            request @ (Action::ModelFile(_) | Action::ModelDownload { .. }) if options.writable => {
                 if job.is_some() {
                     json!({"version":1,"type":"translationModels","error":"Another import is running."})
                 } else {
@@ -711,14 +711,23 @@ pub fn serve(
                     let events = proxy.clone();
                     std::thread::spawn(move || {
                         let mut percent = 0;
-                        let result = models::install(&root, &path, &cancel, |bytes, total| {
+                        let progress = |bytes: u64, total: u64| {
                             let value = bytes.saturating_mul(100) / total.max(1);
                             if value != percent {
                                 percent = value;
                                 let data = json!({"version":1,"type":"translationModels","progress":percent});
                                 let _ = events.send_event(Message::Result(data));
                             }
-                        });
+                        };
+                        let result = match request {
+                            Action::ModelFile(path) => {
+                                models::install(&root, &path, &cancel, progress)
+                            }
+                            Action::ModelDownload { profile, backend } => {
+                                models::download(&root, &profile, &backend, &cancel, progress)
+                            }
+                            _ => unreachable!(),
+                        };
                         let _ = sender.send(Action::ModelDone(result.map_err(|e| e.to_string())));
                     });
                     json!({"version":1,"type":"translationModels","progress":0})

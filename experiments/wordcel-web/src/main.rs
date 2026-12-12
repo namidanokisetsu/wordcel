@@ -191,6 +191,10 @@ enum Action {
     },
     CancelTranslation,
     ModelPick,
+    ModelDownload {
+        profile: String,
+        backend: String,
+    },
     #[serde(skip)]
     ModelFile(std::path::PathBuf),
     #[serde(skip)]
