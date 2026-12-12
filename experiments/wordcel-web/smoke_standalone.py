@@ -54,13 +54,13 @@ def recording(root):
 
 
 def check_settings(command, root, library, env):
-    from PyQt6.QtCore import QSettings
+    from PyQt6.QtCore import QSettings, QSize
     from wordcel.config.profiles import profile_ids, dictionary_preferences
     from wordcel.anki import load_settings
     source = root / "backup.ini"
     settings = QSettings(str(source), QSettings.Format.IniFormat)
     name = '日本語 "Game", A'
-    for k,v in {"profile":"game", "profile_order":["tr","game"], "removed_profiles":["ar"],
+    for k,v in {"profile":"game", "corner_size":QSize(509,716), "profile_order":["tr","game"], "removed_profiles":["ar"],
                 "profiles/tr/language":"tr", "profiles/tr/popup/back_shortcut":"",
                 "profiles/game/language":"ja","profiles/game/name":name, "profiles/game/target":"en",
                 "profiles/game/selected_text":True, "profiles/game/headword_furigana":True,
@@ -88,6 +88,7 @@ def check_settings(command, root, library, env):
     path = target / "settings.json"
     saved = path.read_bytes()
     data = json.loads(saved)
+    assert data["cornerSize"] == [509,716]
     assert data["profileOrder"] == list(profile_ids(settings)) and data["deleted"] == {"ar":True}
     assert data["dictionaries"]["game"] == dictionary_preferences(settings,"game")
     assert data["shortcuts"]["game"]["back"] == "Control+Alt+KeyJ" and not data["shortcuts"]["tr"]["back"]

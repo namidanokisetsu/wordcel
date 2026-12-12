@@ -327,6 +327,27 @@ impl Display {
         point
     }
 }
+pub fn place_search(window: &tao::window::Window, icon: Option<tray_icon::Rect>, size: [u32; 2]) {
+    use tao::dpi::{PhysicalPosition, PhysicalSize};
+    let center = icon.filter(|r| r.size.width > 0).map(|r| POINT {
+        x: (r.position.x + f64::from(r.size.width) / 2.).round() as i32,
+        y: (r.position.y + f64::from(r.size.height) / 2.).round() as i32,
+    });
+    let screen = match center {
+        Some(point) => {
+            Display::monitor(unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST) })
+        }
+        None => Display::pointer().map(|(screen, _)| screen),
+    };
+    let Ok(screen) = screen else { return };
+    let [x, y, w, h] = screen.work;
+    let width = ((size[0] as f64 * screen.scale).round() as i32).min(w);
+    let height = ((size[1] as f64 * screen.scale).round() as i32).min(h);
+    let left = (center.map_or(x + w, |p| p.x) - width / 2).clamp(x, x + w - width);
+    window.set_outer_position(PhysicalPosition::new(left, y + h - height));
+    window.set_inner_size(PhysicalSize::new(width as u32, height as u32));
+}
+
 pub fn disable_transitions(window: &tao::window::Window) {
     use tao::platform::windows::WindowExtWindows;
     use windows::Win32::{

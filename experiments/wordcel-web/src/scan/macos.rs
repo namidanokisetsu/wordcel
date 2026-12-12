@@ -58,6 +58,27 @@ pub fn restore(window: &Window, (behavior, mask): (Behavior, Style)) {
     native(window).setCollectionBehavior(behavior);
     native(window).setStyleMask(mask);
 }
+pub fn place_search(window: &Window, icon: Option<tray_icon::Rect>, size: [u32; 2]) {
+    let Some(screen) = native(window).screen() else {
+        return;
+    };
+    let area = screen.visibleFrame();
+    let w = f64::from(size[0]).min(area.size.width);
+    let h = f64::from(size[1]).min(area.size.height);
+    let right = area.origin.x + area.size.width;
+    let center = icon.map_or(right, |r| {
+        (r.position.x + f64::from(r.size.width) / 2.) / screen.backingScaleFactor()
+    });
+    let left = (center - w / 2.).clamp(area.origin.x, right - w);
+    native(window).setFrame_display(
+        CGRect::new(
+            CGPoint::new(left, area.origin.y + area.size.height - h),
+            CGSize::new(w, h),
+        ),
+        true,
+    );
+}
+
 pub fn disable_transitions(window: &Window) {
     native(window).setAnimationBehavior(objc2_app_kit::NSWindowAnimationBehavior::None);
 }

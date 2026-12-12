@@ -56,11 +56,13 @@ pub struct PopupWindow {
 }
 
 impl PopupWindow {
+    pub fn is_search(&self) -> bool {
+        self.search.is_none()
+    }
     #[cfg(any(windows, target_os = "macos"))]
     pub fn begin_scan(&mut self, window: &Window) {
         window.set_visible(false);
         window.set_focusable(false);
-        window.set_decorations(false);
         #[cfg(target_os = "macos")]
         {
             self.saved_behavior = Some(crate::scan::macos::configure(window));
@@ -71,12 +73,10 @@ impl PopupWindow {
     pub fn end_scan(&mut self, window: &Window) {
         crate::scan::live::visible(window, false);
         crate::scan::live::exclude(window, false);
-        window.set_always_on_top(false);
         #[cfg(target_os = "macos")]
         if let Some(behavior) = self.saved_behavior.take() {
             crate::scan::macos::restore(window, behavior);
         }
-        window.set_decorations(true);
         window.set_focusable(true);
         self.fit(window, None, None);
     }

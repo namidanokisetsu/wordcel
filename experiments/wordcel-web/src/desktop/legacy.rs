@@ -67,6 +67,17 @@ fn convert(ini: &Ini) -> Result<Value> {
     order.retain(|id| ids.contains(id.as_str()));
     order.extend(ids.iter().map(|id| id.to_string()));
     let mut out = json!({});
+    if let Some(size) = ini.get("corner_size") {
+        if let Some((w, h)) = size
+            .strip_prefix("@Size(")
+            .and_then(|s| s.strip_suffix(')'))
+            .and_then(|s| s.split_once(' '))
+        {
+            if let (Ok(w), Ok(h)) = (w.parse::<u32>(), h.parse::<u32>()) {
+                out["cornerSize"] = json!([w, h]);
+            }
+        }
+    }
     let removed = ini.list("removed_profiles")?;
     for id in &removed {
         if !order.contains(id) {

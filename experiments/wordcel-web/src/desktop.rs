@@ -639,6 +639,15 @@ pub fn serve(
                 json!({"version":1,"type":"shortcuts","shortcuts":app.settings["shortcuts"][&app.active],"error":error})
             }
             #[cfg(any(windows, target_os = "macos"))]
+            Action::RememberSize(size) => {
+                let mut next = app.settings.clone();
+                next["cornerSize"] = json!(size);
+                if save(&app.settings_path, &next).is_ok() {
+                    app.settings = next;
+                }
+                continue;
+            }
+            #[cfg(any(windows, target_os = "macos"))]
             Action::RememberRegion(region) => {
                 let mut next = app.settings.clone();
                 next["hoverRegion"] = json!(region);
@@ -978,7 +987,7 @@ pub fn serve(
                     && options.report.is_none();
                 json!({"version":1,"type":"init","startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"translation":app.translation(),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"],"layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
-                "shortcutPreset":profiles::shortcut_preset(),"vertical":options.vertical,"ankiProbe":fixture.is_some(),"probe":options.report.is_some() && fixture.is_none(),
+                "cornerSize":app.settings["cornerSize"],"shortcutPreset":profiles::shortcut_preset(),"vertical":options.vertical,"ankiProbe":fixture.is_some(),"probe":options.report.is_some() && fixture.is_none(),
                 "timing":options.report.is_some() || timing})
             }
             Action::Lookup {

@@ -137,6 +137,9 @@ def main():
             key(0x76, False)
             assert wait(lambda: visible() and user.GetForegroundWindow() == hwnd.value), "Search shortcut failed"
             assert 0x76 not in received, "Search shortcut reached fixture"
+            outer, client = wintypes.RECT(), wintypes.RECT()
+            assert user.GetWindowRect(hwnd, ctypes.byref(outer)) and user.GetClientRect(hwnd, ctypes.byref(client))
+            assert (outer.right-outer.left, outer.bottom-outer.top) == (client.right,client.bottom), "Search has a native title bar"
             if not wait(lambda: recorded((("run",), ("ran",)))):
                 with sqlite3.connect((root / "history.sqlite3").as_uri() + "?mode=ro", uri=True) as db:
                     raise AssertionError(("Search selection", db.execute("SELECT form FROM encounters ORDER BY id").fetchall()))

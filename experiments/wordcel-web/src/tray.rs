@@ -14,6 +14,9 @@ pub struct Tray {
     copy: MenuItem,
 }
 impl Tray {
+    pub fn place(&self, window: &tao::window::Window, size: [u32; 2]) {
+        crate::scan::place_search(window, self.icon.rect(), size);
+    }
     pub fn hover(&self, active: bool) {
         self.hover.set_checked(active);
         self.copy.set_enabled(active);

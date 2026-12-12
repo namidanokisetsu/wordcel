@@ -108,6 +108,9 @@ enum Action {
     #[serde(skip)]
     RememberRegion(scan::area::Saved),
     #[cfg(any(windows, target_os = "macos"))]
+    #[serde(skip)]
+    RememberSize([u32; 2]),
+    #[cfg(any(windows, target_os = "macos"))]
     ScanKeys {
         #[serde(default)]
         startup: bool,
@@ -315,12 +318,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let hover = options.hover || options.scan || background;
     #[cfg(any(windows, target_os = "macos"))]
     let enable_tray = options.report.is_none() && !options.exit_on_close;
-    let window = WindowBuilder::new()
-        .with_visible(!options.scan && !background)
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let enable_tray = false;
+    let initial_search = enable_tray && !hover;
+    let mut corner_size = [480u32, 340u32];
+    let builder = WindowBuilder::new();
+    #[cfg(windows)]
+    let builder = {
+        use tao::platform::windows::WindowBuilderExtWindows;
+        builder
+            .with_skip_taskbar(true)
+            .with_undecorated_shadow(false)
+    };
+    let window = builder
+        .with_decorations(false)
+        .with_always_on_top(true)
+        .with_visible(!options.scan && !background && !initial_search)
         .with_title("Wordcel Rust Dev · Search")
         .with_focused(!hover)
-        .with_inner_size(LogicalSize::new(480, 360))
+        .with_inner_size(LogicalSize::new(480, 340))
         .build(&event_loop)?;
+    #[cfg(any(windows, target_os = "macos"))]
+    scan::disable_transitions(&window);
     let input = event_loop.create_proxy();
     let actions = event_loop.create_proxy();
     let mut context = WebContext::new(Some(options.web_data()));
@@ -594,6 +613,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     area.cancel(&window);
                 }
                 selection.generation += 1;
+                if matches!(action.as_str(), "quit" | "hide")
+                    && live.is_none()
+                    && popup.is_search()
+                    && window.is_visible()
+                {
+                    let actual = window.inner_size().to_logical::<u32>(window.scale_factor());
+                    let size = [actual.width, actual.height];
+                    if size != corner_size && actual.width >= 340 && actual.height >= 190 {
+                        corner_size = size;
+                        let _ = commands.send(Action::RememberSize(size));
+                    }
+                }
                 match action.as_str() {
                     id if id.starts_with("select:") => {
                         let id = serde_json::json!(&id[7..]);
@@ -671,6 +702,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             ));
                             let _ = activation.send_event(Message::Tray(action));
                         } else {
+                            if let Some(icon) = &tray {
+                                if !window.is_visible() {
+                                    icon.place(&window, corner_size);
+                                }
+                            }
                             window.set_minimized(false);
                             window.set_visible(true);
                             window.set_focus();
@@ -699,6 +735,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if request.scan {
                     let _ = view.evaluate_script("document.getElementById('scan').click()");
                 } else {
+                    #[cfg(any(windows, target_os = "macos"))]
+                    if let Some(icon) = &tray {
+                        if !window.is_visible() {
+                            icon.place(&window, corner_size);
+                        }
+                    }
                     window.set_minimized(false);
                     window.set_visible(true);
                     window.set_focus();
@@ -761,7 +803,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     return;
                 }
-                window.set_always_on_top(pinned)
+                #[cfg(not(any(windows, target_os = "macos")))]
+                window.set_always_on_top(pinned);
             }
             Event::UserEvent(Message::Fit(height, anchor, generation)) => {
                 #[cfg(any(windows, target_os = "macos"))]
@@ -835,10 +878,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 #[cfg(any(windows, target_os = "macos"))]
                 if data["type"] == "init" && enable_tray {
                     match tray::build(activation.clone()) {
-                        Ok(icon) => tray = Some(icon),
+                        Ok(icon) => {
+                            if let Ok([w, h]) =
+                                serde_json::from_value::<[u32; 2]>(data["cornerSize"].clone())
+                            {
+                                corner_size = [w.max(340), h.max(190)];
+                            }
+                            if initial_search && data["startScan"] != true {
+                                icon.place(&window, corner_size);
+                                window.set_visible(true);
+                                window.set_focus();
+                            }
+                            tray = Some(icon);
+                        }
                         Err(error) => {
                             eprintln!("Tray: {error}");
-                            if background {
+                            if background || initial_search {
                                 window.set_visible(true);
                             }
                         }
