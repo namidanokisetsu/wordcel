@@ -7,6 +7,11 @@ use wordcel_web::{inventory::Library, Result};
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Request {
+    Frame {
+        paragraphs: Vec<wordcel_web::ocr::Paragraph>,
+        points: Vec<[f64; 2]>,
+        language: String,
+    },
     Turkish {
         text: String,
     },
@@ -66,6 +71,19 @@ pub fn serve(path: &Path) -> Result<()> {
     for line in io::stdin().lock().lines() {
         let library = &engine.library;
         let response = match serde_json::from_str(&line?)? {
+            Request::Frame {
+                paragraphs,
+                points,
+                language,
+            } => {
+                let frame = wordcel_web::ocr::Frame::new(paragraphs);
+                serde_json::to_value(
+                    points
+                        .into_iter()
+                        .map(|point| frame.hit(point, &language))
+                        .collect::<Vec<_>>(),
+                )?
+            }
             Request::Turkish { text } => {
                 if turkish.is_none() {
                     turkish = wordcel_web::turkish::Graph::bundled()?

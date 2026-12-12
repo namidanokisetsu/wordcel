@@ -14,6 +14,12 @@ pub fn letter(c: char) -> bool {
 pub fn alphanumeric(c: char) -> bool {
     letter(c) || c.is_numeric()
 }
+pub fn mark(c: char) -> bool {
+    matches!(
+        category(c),
+        G::SpacingMark | G::NonspacingMark | G::EnclosingMark
+    )
+}
 
 pub fn unspaced(language: &str) -> bool {
     matches!(
@@ -33,10 +39,7 @@ pub fn word_spans(text: &str, language: &str) -> Vec<(usize, usize)> {
             continue;
         }
         while let Some(&c) = chars.get(i) {
-            if matches!(
-                category(c),
-                G::SpacingMark | G::NonspacingMark | G::EnclosingMark
-            ) {
+            if mark(c) {
                 i += 1;
                 continue;
             }

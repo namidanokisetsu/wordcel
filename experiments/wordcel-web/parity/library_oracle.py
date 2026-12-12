@@ -39,6 +39,16 @@ with closing(SearchEngine(sys.argv[1])) as engine:
                 with patch.object(TurkishAnalyzer, "_load_family_counts", return_value=Counter(counts)):
                     turkish = TurkishAnalyzer()
             result = [asdict(r) for r in turkish.analyse(request["text"])]
+        elif kind == "frame":
+            from wordcel.ocr.context import hit_paragraphs
+            from wordcel.ocr.interface import BoundingBox, Paragraph, Word
+            def bounds(value):
+                return BoundingBox(**value) if value else None
+            paragraphs = [Paragraph(p["full_text"], [Word(w["text"], w.get("separator", ""), bounds(w["box"]),
+                            w.get("source_start")) for w in p["words"]], bounds(p["box"]), p["is_vertical"])
+                          for p in request["paragraphs"]]
+            hits = (hit_paragraphs(paragraphs, point, request["language"]) for point in request["points"])
+            result = [asdict(hit) if hit else None for hit in hits]
         elif kind == "spans":
             result = get_profile(request["language"]).word_spans(request["text"])
         elif kind == "romaji":
