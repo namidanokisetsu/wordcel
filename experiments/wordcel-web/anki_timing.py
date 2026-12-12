@@ -1,4 +1,4 @@
-"""Time actual WebView2 save clicks against a delayed, disposable AnkiConnect endpoint."""
+"""Time packaged WebView save clicks against a delayed, disposable AnkiConnect endpoint."""
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import argparse
@@ -8,13 +8,15 @@ from PIL import Image
 import json
 import os
 from pathlib import Path
-import socket
+import secrets
+import subprocess
 import statistics
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
 import time
 
-from compare import Page, child, create_library, until, ROOT
+from fixtures import create_library
+from parity.reference import HERE as ROOT
 
 
 def reference_saves(library, settings, submitted):
@@ -37,31 +39,9 @@ def reference_saves(library, settings, submitted):
     return samples
 
 
-def check_queue(page, proc, gate, started, notes):
-    notes.clear()
-    gate.clear()
-    try:
-        for i, word in enumerate(("kitap","run","kitap")):
-            page.search(word, submit_only=True)
-            until(lambda: page.js(f"current?.data.text === '{word}' && !!current.article.querySelector('.save-note')"), proc)
-            page.js("current.article.querySelector('.save-note').click()")
-            if not i:
-                assert started.wait(2)
-        page.js("language.value='ja'; language.dispatchEvent(new Event('change'))")
-        until(lambda: page.js("activeProfile === 'ja'"), proc)
-        page.search("日本", "ja", submit_only=True)
-        until(lambda: page.js("current?.data.text === '日本'"), proc)
-        assert not notes and not page.js("!!current.article.querySelector('.save-note')")
-    finally:
-        gate.set()
-    until(lambda: len(notes) == 3, proc)
-    assert [(n["deckName"],n["fields"]["Front"]) for n in notes] == [("Test","kitap"),("Test","run"),("Test","kitap")]
-    assert page.js("activeProfile === 'ja' && current.data.text === '日本' && !statusText.textContent")
-    print("Three queued saves retained the original profile during a blocked request and a Japanese lookup")
-
-
 def exercise(executable, delay, media=False, screenshot=False):
-    blocked, release, finished = Event(), Event(), Event()
+    blocked, release = Event(), Event()
+    nonce = secrets.token_hex(16)
     notes, calls, uploads, opened, existing = [], [], [], [], []
     gate, started = Event(), Event()
     gate.set()
@@ -72,23 +52,35 @@ def exercise(executable, delay, media=False, screenshot=False):
 
         def do_POST(self):
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            assert request["key"] == "fixture"
+            assert request["key"] == nonce
             action = request["action"]
             calls.append(action)
             if action == "storeMediaFile":
                 uploads.append(request["params"])
             if action == "version":
                 blocked.set()
-                release.wait(4)
-                finished.set()
+                assert release.wait(4), "Discovery blocked saving"
+            if action == "multi":
+                assert blocked.wait(2)
+            if action == "wordcelQueued":
+                assert started.wait(2) and len(notes) == 21
+                gate.set()
             if action == "guiBrowse":
                 opened.append(request["params"]["query"])
+                if len(opened) == 1:
+                    existing.extend([31,42,31])
+                else:
+                    existing.clear()
+                    gate.clear()
             if action == "addNote":
+                if not notes:
+                    assert blocked.is_set()
+                    release.set()
                 if not gate.is_set():
                     started.set()
                     assert gate.wait(4)
                 notes.append(request["params"]["note"])
-            values = dict(version=6, deckNames=["Test"], modelNames=["Basic"], modelFieldNames=["Front","Back","Sound","Image"], storeMediaFile='a&b.png' if screenshot else "stored.wav",
+            values = dict(wordcelProbe=nonce, wordcelQueued=True, version=6, deckNames=["Test"], modelNames=["Basic"], modelFieldNames=["Front","Back","Sound","Image"], storeMediaFile='a&b.png' if screenshot else "stored.wav",
                           deckNamesAndIds={"Test":1}, modelNamesAndIds={"Basic":2}, findNotes=existing, guiBrowse=[], addNote=len(notes))
             if action == "multi":
                 result = [dict(result=values[item["action"]], error=None) for item in request["params"]["actions"]]
@@ -108,7 +100,7 @@ def exercise(executable, delay, media=False, screenshot=False):
         library = root / "library"
         create_library(library)
         settings = dict(enabled=True, deck="Test", model="Basic", fields=dict(Front="expression", Back="glossary"),
-                        endpoint=f"http://127.0.0.1:{server.server_port}/", key="fixture")
+                        endpoint=f"http://127.0.0.1:{server.server_port}/", key=nonce)
         profile = "en" if screenshot else "ja" if media else "tr"
         path = root / "settings.json"
         config = {}
@@ -130,86 +122,39 @@ def exercise(executable, delay, media=False, screenshot=False):
             settings["fields"]["Image"] = "picture"
         config["profiles"] = {profile:{"anki":settings}}
         path.write_text(json.dumps(config))
-        with socket.socket() as reservation:
-            reservation.bind(("127.0.0.1", 0))
-            port = reservation.getsockname()[1]
-        env = dict(os.environ, WORDCEL_TIMING="1", WEBVIEW2_USER_DATA_FOLDER=str(root / "webview"),
-                   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f"--remote-debugging-address=127.0.0.1 --remote-debugging-port={port}")
-        cmd = [executable, "--data-dir", root, "--library", library, "--profile", profile, "--exit-on-close"]
+        report = root / "report.json"
+        cmd = [executable, "--data-dir", root, "--library", library, "--profile", profile, "--paint-report", report]
         if screenshot:
             cmd.extend(["--ocr-image", image, "60", "70"])
-        timings = []
-        with child(cmd, env, root / "log") as proc:
-            until(lambda: "web_paint" in (root / "log").read_text(encoding="utf-8", errors="replace"), proc)
-            try:
-                page = Page(root, proc, port)
-            except TimeoutError:
-                print((root / "log").read_text(encoding="utf-8", errors="replace")[-1200:])
-                server.shutdown()
-                raise
-            try:
-                for i in range(1 if media or screenshot else 21):
-                    word = "run" if screenshot else "日本" if media else ("kitap","run")[i % 2]
-                    if not screenshot:
-                        page.search(word, profile, submit_only=True)
-                    until(lambda: page.js(f"current?.data.text === '{word}' && !!current.article.querySelector('.save-note')"), proc)
-                    if media:
-                        assert page.js("recordings.exercise(current.article.querySelector('.play-clip'))")["ended"]
-                    if i == 0:
-                        page.js("element('anki-options').click(); element('anki-refresh').click(); element('anki-close').click()")
-                        assert blocked.wait(2)
-                    elapsed = page.js("""new Promise((resolve,reject) => {
-                        const button = current.article.querySelector('.save-note');
-                        const observer = new MutationObserver(() => {
-                            observer.disconnect();
-                            if (button.textContent !== '✓') reject(button.title);
-                            else resolve(performance.now()-start);
-                        });
-                        observer.observe(button,{childList:true});
-                        const start = performance.now();
-                        button.click();
-                    })""")
-                    if not i:
-                        assert not finished.is_set()
-                        release.set()
-                    assert len(notes) == i+1 and notes[-1]["fields"]["Front"] == word
-                    if media:
-                        assert notes[-1]["fields"]["Sound"] == "[sound:stored.wav]"
-                    if screenshot:
-                        assert notes[-1]["fields"]["Image"] == '<img src="a&amp;b.png">'
-                    if screenshot or media:
-                        assert calls[1:] == ["multi","multi","storeMediaFile","multi","addNote"], calls
-                    timings.append(elapsed)
-                button = "current.article.querySelector('.save-note')"
-                page.js(f"{button}.click()")
-                until(lambda: page.js(f"!{button}.disabled"), proc)
-                assert opened == [f"nid:{len(notes)}"]
-                if not media and not screenshot:
-                    existing.extend([31,42,31])
-                    page.search("run", profile, submit_only=True)
-                    until(lambda: page.js("current?.data.text === 'run'"), proc)
-                    page.js(f"{button}.click()")
-                    until(lambda: page.js(f"!{button}.disabled"), proc)
-                    assert page.js(f"{button}.textContent") == "↗"
-                    page.js(f"{button}.click()")
-                    until(lambda: page.js(f"!{button}.disabled"), proc)
-                    assert opened[-1] == "nid:31,42"
-                assert len(notes) == len(timings)
-                if not media and not screenshot:
-                    existing.clear()
-                    sent = notes.copy()
-                    notes.clear()
-                    baseline = reference_saves(library, settings, sent)
-                    for left, right in zip(notes, sent, strict=True):
-                        assert left == right, (left,right)
-                    print(f"Reference export only, first {baseline[0]:.1f} ms, median {statistics.median(baseline[1:]):.1f} ms")
-                    if not delay:
-                        check_queue(page, proc, gate, started, notes)
-                page.close_window()
-            finally:
-                release.set()
-                page.socket.close()
-                server.shutdown()
+        try:
+            subprocess.run(cmd, check=True, timeout=45, env=dict(os.environ, WORDCEL_ANKI_PROBE=nonce))
+            result = json.loads(report.read_bytes())
+            assert "samples" in result, result
+            timings = result["samples"]
+            assert calls[0] == "wordcelProbe" and calls.count("version") == 1, calls
+            saves = [action for action in calls[1:] if action not in ("version","deckNames","modelNames")]
+            if screenshot or media:
+                assert len(timings) == len(notes) == 1 and opened == ["nid:1"]
+                assert saves == ["multi","multi","storeMediaFile","multi","addNote","guiBrowse"], calls
+                if media:
+                    assert notes[0]["fields"]["Sound"] == "[sound:stored.wav]"
+                if screenshot:
+                    assert notes[0]["fields"]["Image"] == '<img src="a&amp;b.png">'
+            else:
+                assert len(timings) == 21 and opened == ["nid:21", "nid:31,42"]
+                assert len(notes) == 24 and started.is_set() and gate.is_set()
+                assert [(n["deckName"],n["fields"]["Front"]) for n in notes] == [
+                    ("Test",("kitap","run")[i % 2]) for i in range(21)] + [("Test","kitap"),("Test","run"),("Test","kitap")]
+                sent = notes[:21]
+                notes.clear()
+                baseline = reference_saves(library, settings, sent)
+                assert notes == sent
+                print(f"Reference export only, first {baseline[0]:.1f} ms, median {statistics.median(baseline[1:]):.1f} ms")
+                print("Three queued saves retained the original profile during a blocked request and a Japanese lookup")
+        finally:
+            release.set()
+            gate.set()
+            server.shutdown()
         if media or screenshot:
             # Keep the independent hash and pixel comparisons outside the confirmation timing.
             upload, = uploads

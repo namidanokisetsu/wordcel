@@ -445,6 +445,12 @@ pub fn serve(
     let mut audio = audio::Worker::default();
     let mut translator: Option<ureq::Agent> = None;
     let timing = std::env::var("WORDCEL_TIMING").as_deref() == Ok("1");
+    let fixture = match std::env::var("WORDCEL_ANKI_PROBE") {
+        Ok(nonce) if options.report.is_some() && !options.writable => {
+            Some(app.anki_settings().probe(&nonce)?)
+        }
+        _ => None,
+    };
     let mut closing = false;
     for action in inbox {
         if matches!(
@@ -971,7 +977,7 @@ pub fn serve(
                     && options.report.is_none();
                 json!({"version":1,"type":"init","startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"translation":app.translation(),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"],"layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
-                "shortcutPreset":profiles::shortcut_preset(),"vertical":options.vertical,"probe":options.report.is_some(),
+                "shortcutPreset":profiles::shortcut_preset(),"vertical":options.vertical,"ankiProbe":fixture.is_some(),"probe":options.report.is_some() && fixture.is_none(),
                 "timing":options.report.is_some() || timing})
             }
             Action::Lookup {
@@ -1001,6 +1007,14 @@ pub fn serve(
                         .duration_since(std::time::UNIX_EPOCH)?
                         .as_secs_f64();
                     eprintln!("t={now:.6} id={id} web_paint elapsed_ms={elapsed:.3}");
+                }
+                if let Some(client) = &fixture {
+                    if probe == Some(json!("queued")) {
+                        client.call("wordcelQueued", json!({}))?;
+                    }
+                    if probe.is_none() {
+                        continue;
+                    }
                 }
                 if id > 0 {
                     if let Some(path) = &options.report {

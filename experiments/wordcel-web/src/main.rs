@@ -329,12 +329,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let commands = sender.clone();
     let worker = sender.clone();
     let view = WebViewBuilder::new_with_web_context(&mut context);
-    #[cfg(windows)]
-    let view = view.with_devtools(
-        std::env::var_os("WORDCEL_TIMING").is_some()
-            && std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
-                .is_ok_and(|args| args.contains("--remote-debugging-port=")),
-    );
     let view = view
         .with_autoplay(true)
         .with_focused(!hover)
@@ -868,7 +862,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         });
                     }
                 }
-                if let Err(error) = view.evaluate_script(&format!("window.receive({data})")) {
+                let test = if data["type"] == "init" && data["ankiProbe"] == true {
+                    include_str!("../parity/anki_probe.js")
+                } else {
+                    ""
+                };
+                if let Err(error) = view.evaluate_script(&format!("window.receive({data});{test}"))
+                {
                     eprintln!("Web view: {error}");
                     *control = ControlFlow::Exit;
                 }

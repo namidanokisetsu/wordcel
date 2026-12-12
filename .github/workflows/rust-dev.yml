@@ -57,18 +57,15 @@ jobs:
         shell: pwsh
         run: |
           $packages = python -c "import tomllib; print(*(p.split(';')[0] for p in tomllib.load(open('build/parity-reference/pyproject.toml','rb'))['project']['dependencies'] if p.startswith('winrt-')), sep=chr(10))"
-          python -m pip install psutil websocket-client $packages
+          python -m pip install $packages
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Install reference Vision bindings
         if: runner.os == 'macOS'
         run: python -m pip install pyobjc-framework-Vision
       - name: Compare native OCR on identical pixels
         run: python -X utf8 experiments/wordcel-web/parity/native_ocr.py
-      - name: Launch and check the packaged standalone app
-        run: python experiments/wordcel-web/package.py
-      - name: Check packaged Anki latency, media and concurrent discovery
-        if: runner.os == 'Windows'
-        run: python -X utf8 experiments/wordcel-web/anki_timing.py --standalone (Get-ChildItem dist/rust-dev/*.exe).FullName
+      - name: Launch the package and check lookups, Anki latency, media and concurrent discovery
+        run: python experiments/wordcel-web/package.py --check-anki
       - name: Exercise packaged borderless overlay
         if: runner.os == 'Windows'
         env:

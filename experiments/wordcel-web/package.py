@@ -6,6 +6,7 @@ import platform
 import plistlib
 from shutil import copy2, copytree
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 from smoke_standalone import smoke
@@ -31,7 +32,14 @@ def check_linkage(binary):
     print("No Python or Qt libraries in native dependencies", flush=True)
 
 
-def macos(output, stage, revision):
+def exercise(package, anki):
+    smoke(package)
+    if anki:
+        binary = package / "Contents/MacOS/wordcel" if package.is_dir() else package
+        subprocess.run([sys.executable, "-X", "utf8", HERE / "anki_timing.py", "--standalone", binary], check=True)
+
+
+def macos(output, stage, revision, anki):
     source = HERE / "target/release/wordcel-web"
     arch = subprocess.check_output(["lipo", "-archs", source], text=True).strip()
     if arch not in {"x86_64", "arm64"} or arch != platform.machine():
@@ -57,23 +65,23 @@ def macos(output, stage, revision):
         packaged = mount / app.name
         subprocess.run(["codesign", "--verify", "--strict", packaged], check=True)
         check_linkage(packaged / "Contents/MacOS/wordcel")
-        smoke(packaged)
+        exercise(packaged, anki)
     finally:
         subprocess.run(["hdiutil", "detach", mount], check=True)
     return path
 
 
-def main(output):
+def main(output, anki=False):
     output.mkdir(parents=True, exist_ok=True)
     revision = subprocess.check_output(["git", "-C", ROOT, "rev-parse", "--short=12", "HEAD"], text=True).strip()
     if platform.system() == "Windows":
         path = output / f"wordcel-rust-dev-{revision}-windows-x64.exe"
         copy2(HERE / "target/release/wordcel-web.exe", path)
         check_linkage(path)
-        smoke(path)
+        exercise(path, anki)
     elif platform.system() == "Darwin":
         with TemporaryDirectory() as temp:
-            path = macos(output, Path(temp), revision)
+            path = macos(output, Path(temp), revision, anki)
     else:
         raise ValueError("Build developer packages on Windows or macOS.")
     print(path, flush=True)
@@ -82,4 +90,6 @@ def main(output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "dist/rust-dev")
-    main(parser.parse_args().output.resolve())
+    parser.add_argument("--check-anki", action="store_true")
+    args = parser.parse_args()
+    main(args.output.resolve(), args.check_anki)

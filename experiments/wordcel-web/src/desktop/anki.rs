@@ -24,6 +24,24 @@ pub struct Settings {
 use wordcel_web::anki::{endpoint, Client};
 
 impl Settings {
+    pub(super) fn probe(&self, nonce: &str) -> Result<Client> {
+        if nonce.len() != 32
+            || self.key.as_deref() != Some(nonce)
+            || self.deck != "Test"
+            || self.model != "Basic"
+            || !self.enabled
+            || !self.endpoint.starts_with("http://127.0.0.1:")
+            || self.endpoint.contains(":8765/")
+        {
+            return Err("Missing disposable Anki fixture.".into());
+        }
+        let client = Client::new(&self.endpoint, self.key.clone(), Duration::from_secs(3))?;
+        if client.call("wordcelProbe", json!({}))? != nonce {
+            return Err("Anki fixture handshake failed.".into());
+        }
+        Ok(client)
+    }
+
     pub(super) fn screenshot(&self) -> bool {
         self.enabled && self.fields.values().any(|source| source == "picture")
     }
