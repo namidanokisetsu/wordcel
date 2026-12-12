@@ -162,10 +162,12 @@ fn save(path: &Path, data: &Value) -> Result<()> {
     Ok(())
 }
 
+pub mod anki;
 pub mod history;
 mod profiles;
 pub use profiles::DisplayPrefs;
 struct Desktop {
+    anki: anki::Queue,
     history: history::History,
     images: wordcel_web::media::Images,
     search: Search,
@@ -213,6 +215,7 @@ impl Desktop {
             search.prepare_turkish()?;
         }
         Ok(Self {
+            anki: Default::default(),
             history: history::History::new(&settings),
             images: Default::default(),
             search,
@@ -345,6 +348,10 @@ impl Desktop {
         self.present(id, text, preview, start, end, result)
     }
 
+    fn anki_settings(&self) -> anki::Settings {
+        serde_json::from_value(self.settings["profiles"][&self.active]["anki"].clone())
+            .unwrap_or_default()
+    }
     fn present(
         &mut self,
         id: u64,
@@ -373,11 +380,18 @@ impl Desktop {
         let display = self.display_prefs(&self.active);
         let full = render::render(&result, &mut uris, display.headword_furigana);
         let images = self.images.resolve(&self.search.library, uris);
-        Ok(
-            json!({"version":1,"type":"result","id":id,"text":shown,"source":result.source,"target":result.target,
+        let mut data = json!({"version":1,"type":"result","id":id,"text":shown,"source":result.source,"target":result.target,
             "display":display,"token":token,"context":text,"span":[start,end],"entries":result.entries,"kanji":result.kanji,"full":full,"sharedMarkup":true,"images":images,
-            "selectionLookup":self.settings["profiles"][&self.active]["selection"]==true, "backShortcut":["left",false,false,true,false]}),
-        )
+            "selectionLookup":self.settings["profiles"][&self.active]["selection"]==true, "backShortcut":["left",false,false,true,false]});
+        if self.anki_settings().enabled && !result.entries.is_empty() {
+            data["ankiToken"] = json!(self.anki.remember(anki::Page {
+                entries: result.entries,
+                sentence: text.into(),
+                form: shown,
+                profile: self.active.clone()
+            }));
+        }
+        Ok(data)
     }
 }
 
@@ -399,6 +413,7 @@ pub fn serve(
                 if let Some(cancel) = &job {
                     cancel.store(true, Ordering::Relaxed);
                 } else if closing {
+                    drop(app.anki);
                     drop(app.history);
                     let _ = proxy.send_event(Message::Close);
                     break;
@@ -501,6 +516,7 @@ pub fn serve(
             Action::JobDone(mut error) => {
                 job = None;
                 if closing {
+                    drop(app.anki);
                     drop(app.history);
                     let _ = proxy.send_event(Message::Close);
                     break;
@@ -569,6 +585,40 @@ pub fn serve(
                     crate::scan::live::Event::Start(app.language(&language).into(), keys),
                 ));
                 continue;
+            }
+            Action::AnkiSettings { settings } => {
+                let mut next = app.settings.clone();
+                next["profiles"][&app.active]["anki"] = json!(settings);
+                let error = if !settings.valid() {
+                    Some("Choose a deck, note type and Word field.")
+                } else if save(&app.settings_path, &next).is_err() {
+                    Some("Could not save Anki settings.")
+                } else {
+                    app.settings = next;
+                    None
+                };
+                json!({"version":1,"type":"ankiSettings","anki":app.anki_settings(),"error":error})
+            }
+            Action::AnkiSave {
+                token,
+                group,
+                selection,
+                request,
+            } => {
+                match app.anki.enqueue(
+                    &proxy,
+                    app.anki_settings(),
+                    &app.active,
+                    token,
+                    group,
+                    selection,
+                    request,
+                ) {
+                    Ok(()) => continue,
+                    Err(e) => {
+                        json!({"version":1,"type":"ankiSaved","request":request,"error":e.to_string()})
+                    }
+                }
             }
             Action::HistorySettings { settings } => {
                 let mut next = app.settings.clone();
@@ -674,7 +724,7 @@ pub fn serve(
                     )
                     .err()
                     .map(|e| e.to_string());
-                json!({"version":1,"type":"profile","error":error,"language":app.active,"startup":app.settings["startup"],"profiles":app.descriptions(),
+                json!({"version":1,"type":"profile","anki":app.anki_settings(),"error":error,"language":app.active,"startup":app.settings["startup"],"profiles":app.descriptions(),
                     "languages":app.profiles.iter().collect::<Vec<_>>(),"packs":app.dictionaries(),"layouts":app.settings["layouts"],"scanKeys":app.settings["scanKeys"]})
             }
             Action::Ready => {
@@ -696,7 +746,7 @@ pub fn serve(
                         })
                         .map_err(|_| "Import queue closed")?;
                 }
-                json!({"version":1,"type":"init","startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
+                json!({"version":1,"type":"init","anki":app.anki_settings(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"],"layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "vertical":options.vertical,"probe":options.report.is_some(),
                 "timing":options.report.is_some() || std::env::var("WORDCEL_TIMING").as_deref()==Ok("1")})
@@ -725,6 +775,7 @@ pub fn serve(
             Action::Painted { id, probe, .. } => {
                 if id > 0 {
                     if let Some(path) = &options.report {
+                        drop(app.anki);
                         drop(app.history);
                         save(path, &probe.ok_or("Missing rendered page report")?)?;
                         let _ = proxy.send_event(Message::Close);

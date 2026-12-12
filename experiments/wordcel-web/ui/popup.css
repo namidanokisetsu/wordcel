@@ -70,3 +70,8 @@ dialog label:not([hidden]) { display: block; margin-block: .4em }
 dialog textarea { display: block; width: 100%; min-height: 4em; resize: vertical; font: .9em monospace }
 dialog::backdrop { background: rgb(0 0 0 / 55%) }
 .buttons { display: flex; flex-wrap: wrap; gap: .3em }
+
+.compact .save-note { display: none }
+.save-note { margin-inline-start: .5em }
+#anki-fields > div { display: flex; gap: .3em; margin-block: .3em }
+#anki-fields :is(input, select) { flex: 1; min-width: 0 }

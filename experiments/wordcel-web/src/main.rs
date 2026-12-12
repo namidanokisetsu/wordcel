@@ -28,6 +28,7 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
             "text/html; charset=utf-8",
             include_bytes!("../ui/index.html"),
         ),
+        "/anki.js" => ("application/javascript", include_bytes!("../ui/anki.js")),
         "/history.js" => ("application/javascript", include_bytes!("../ui/history.js")),
         "/popup.js" => ("application/javascript", include_bytes!("../ui/popup.js")),
         "/layouts.js" => ("application/javascript", include_bytes!("../ui/layouts.js")),
@@ -132,6 +133,15 @@ enum Action {
         operation: String,
         name: String,
         target: String,
+    },
+    AnkiSettings {
+        settings: desktop::anki::Settings,
+    },
+    AnkiSave {
+        token: u64,
+        group: usize,
+        selection: String,
+        request: u64,
     },
     HistorySettings {
         settings: desktop::history::Settings,

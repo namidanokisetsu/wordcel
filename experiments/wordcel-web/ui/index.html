@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Wordcel</title><link rel="stylesheet" href="/popup.css"><script defer src="/layouts.js"></script><script defer src="/history.js"></script><script defer src="/popup.js"></script></head>
+<title>Wordcel</title><link rel="stylesheet" href="/popup.css"><script defer src="/layouts.js"></script><script defer src="/history.js"></script><script defer src="/anki.js"></script><script defer src="/popup.js"></script></head>
 <body>
 <form id="search"><button id="back" type="button" aria-label="Back" title="Back" hidden>←</button>
 <input id="query" aria-label="Search" placeholder="Search" autocomplete="off" disabled>
@@ -35,12 +35,22 @@
 </dialog>
 <dialog id="confirm-clear"><p>Delete all encounters?</p>
 <div class="buttons"><button id="keep-history" autofocus>Cancel</button><button id="delete-history">Delete</button></div></dialog>
+<dialog id="anki-panel" aria-label="Anki">
+<label><input id="anki-enabled" type="checkbox"> AnkiConnect (localhost)</label>
+<label>Deck <input id="anki-deck"></label>
+<label>Note type <input id="anki-model"></label>
+<label>Tags <input id="anki-tags"></label>
+<label><input id="anki-allow" type="checkbox"> Allow duplicates</label>
+<details open><summary>Fields</summary><div id="anki-fields"></div><button id="anki-add">Add field</button></details>
+<p id="anki-error" role="status"></p>
+<div class="buttons"><button id="anki-close">Cancel</button><button id="anki-apply">Save</button></div></dialog>
 <dialog id="profile-editor" aria-label="Profiles">
 <label>On launch <select id="startup"></select></label>
 <label>Name <input id="profile-name" autocomplete="off"></label>
 <label>New profile language <select id="profile-source"></select></label>
 <label>Target <select id="profile-target"></select></label>
 <label><input id="selection-lookup" type="checkbox"> Look up selection inside results</label>
+<button id="anki-options" hidden>Anki</button>
 <details id="display-options"><summary>Readings and frequency</summary>
 <label data-japanese><input type="checkbox" id="headwordFurigana"> Headword furigana</label>
 <label data-japanese><input type="checkbox" id="definitionFurigana"> Definition furigana</label>

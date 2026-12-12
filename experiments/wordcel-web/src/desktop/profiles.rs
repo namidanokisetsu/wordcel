@@ -143,7 +143,12 @@ impl Desktop {
                         }
                     }
                 }
-                next["profiles"][&active] = json!({"language":language,"name":name,"target":target,"selection":selection,"display":display});
+                let anki = if op == "new" {
+                    Value::Null
+                } else {
+                    self.settings["profiles"][id]["anki"].clone()
+                };
+                next["profiles"][&active] = json!({"anki":anki,"language":language,"name":name,"target":target,"selection":selection,"display":display});
             }
             _ => return Err("Unknown profile action.".into()),
         }

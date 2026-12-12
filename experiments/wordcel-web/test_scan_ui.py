@@ -56,12 +56,14 @@ window.onload = () => {
         query.value = "original";
         element("scan").click();
         check(sent.at(-1).action === "scan" && sent.at(-1).language === "game", "start");
-        receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",token:1,
+        receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",token:1,ankiToken:9,
             kanji:[{character:"猫", meanings:["cat"],source:"A"}, {character:"猫", meanings:["feline"],source:"B"}],
-            sharedMarkup:true, full:'<header class="headword"><h2>猫犬</h2></header><p>Preview</p><div class="example">Example</div><details><summary>More</summary></details>' + "<p>Meaning</p>".repeat(100)});
+            sharedMarkup:true, full:'<section data-group><header class="headword"><h2>猫犬</h2></header></section><p>Preview</p><div class="example">Example</div><details><summary>More</summary></details>' + "<p>Meaning</p>".repeat(100)});
         const example = current.article.querySelector(".example");
         const disclosure = current.article.querySelector("details");
         disclosure.open = true;
+        const add = current.article.querySelector(".save-note");
+        check(!add.offsetHeight, "compact Anki");
         check(!example.offsetHeight, "compact example");
         const text = current.article.querySelector("p").firstChild;
         getSelection().setBaseAndExtent(text, 0, text, 4);
@@ -70,6 +72,14 @@ window.onload = () => {
         check(!sent.some(s => s.action === "record"), "hover disabled");
         pinScan();
         check(sent.filter(s => s.action === "record").length === 1, "record pin");
+        add.click();
+        const job = sent.at(-1);
+        check(job.action === "ankisave" && job.group === 0 && job.token === 9 && job.selection === "Prev" && add.disabled, "Anki snapshot");
+        receive({version:1,type:"ankiSaved",request:job.request,error:"duplicate"});
+        check(!add.disabled && statusText.textContent === "duplicate", "Anki retry");
+        add.click();
+        receive({version:1,type:"ankiSaved",request:sent.at(-1).request});
+        check(add.disabled && !statusText.textContent, "Anki confirmation");
         check(example.offsetHeight && disclosure.isConnected && disclosure.open, "inline example");
         check(getSelection().toString() === "Prev", "selection");
         scrollScan(34);
