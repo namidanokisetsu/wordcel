@@ -5,6 +5,7 @@ pub mod japanese;
 pub mod language;
 pub mod lookup;
 pub mod ocr;
+mod pointed;
 pub mod render;
 pub mod romaji;
 pub mod search;

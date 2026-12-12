@@ -15,7 +15,7 @@ use std::collections::HashSet;
 pub struct Search {
     pub library: Library,
     rules: Deconjugator,
-    turkish: Option<crate::turkish::Analyzer>,
+    pub(crate) turkish: Option<crate::turkish::Analyzer>,
 }
 
 pub struct Query<'a> {
@@ -231,7 +231,7 @@ impl Search {
         let mut suggestions = vec![];
         let mut analyses = vec![];
         if !text.is_empty() && !exact_only {
-            if source == partner {
+            if source == partner && foreign != partner {
                 entries = self
                     .library
                     .lookup(text, source, Some(foreign), Some(60), true)?;

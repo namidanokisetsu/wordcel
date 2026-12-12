@@ -1,8 +1,11 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+import os
+from unittest.mock import patch
 
 from test_standalone_library import compare
+from fixtures import create_library, term, PACKS
 
 
 def box(x, y, w, h):
@@ -10,6 +13,29 @@ def box(x, y, w, h):
 
 
 class OCRFrameTests(unittest.TestCase):
+    def test_phrase_lookup_from_either_word(self):
+        phrases = ["yüzde on", "yüzde on iki", "yer", "işaret", "yer işaretleri",
+                   "dalga geçmek", "geçmek", "dalga", "rahat bir nefes", "rahat bir nefes almak"]
+        rows = [term(t, [t]) for t in phrases] + [term("işaretleri", [["işaret", ["plural"]]])]
+        packs = [*PACKS, ("Phrases", "tr", "en", rows), ("English", "en", "ja", [term("in time", ["soon"])])]
+        requests = []
+        for language, text in [("tr","yüzde on iki arttı"), ("tr","yer işaretleri"), ("tr","yer.\nişaretleri"),
+                               ("tr","dalga geçiyordu"), ("tr","rahat bir nefes\naldım"), ("en","in\ntime"),
+                               ("en","in time"), ("ja","前日本へ")]:
+            for offset, c in enumerate(text):
+                if offset and text[offset-1].isalpha() and language != "ja":
+                    continue
+                for limit in [8, 25]:
+                    requests.append(dict(kind="pointed", language=language, text=text, offset=offset, limit=limit,
+                                         morphology=language=="tr" and bool(os.getenv("WORDCEL_TURKISH_COUNTS")),
+                                         vertical=language=="ja"))
+        with TemporaryDirectory() as temp:
+            with patch("fixtures.PACKS", packs):
+                create_library(Path(temp))
+            for request, expected, actual in compare(Path(temp), requests):
+                with self.subTest(request=request):
+                    self.assertEqual(expected, actual)
+
     def test_points_against_recognized_source(self):
         requests = []
         for language, text, words in [

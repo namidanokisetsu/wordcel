@@ -10,7 +10,8 @@ use std::{
 use tao::event_loop::EventLoopProxy;
 use wordcel_web::{
     inventory::Library,
-    language, render,
+    ocr::Hit,
+    render,
     search::{sentence, Search},
     Result,
 };
@@ -160,6 +161,7 @@ impl Desktop {
         profile: &str,
         preview: bool,
         offset: usize,
+        vertical: bool,
     ) -> Result<Value> {
         if !self.profiles.contains(profile) {
             return Err("Unknown profile.".into());
@@ -169,48 +171,32 @@ impl Desktop {
         if chars.len() > 2000 {
             return Err("Enter at most 2,000 characters.".into());
         }
-        let (start, mut end) = if preview {
-            language::word_spans(text, profile)
-                .into_iter()
-                .find(|&(a, b)| a <= offset && offset < b)
-                .ok_or("Point at a word.")?
+        let (start, end, result) = if preview {
+            let mut hit = Hit::at(text, profile, offset, vertical).ok_or("Point at a word.")?;
+            let result = hit.resolve(&self.search, 25, profile == "tr")?;
+            (hit.start, hit.end, result)
         } else {
+            let result = self.search.query(
+                text,
+                profile,
+                partner,
+                wordcel_web::search::Query {
+                    source: None,
+                    exact_only: sentence(text),
+                    romaji: true,
+                    max_length: 25,
+                    morphology: profile == "tr",
+                    context: None,
+                },
+            )?;
             let start = text.chars().take_while(|c| c.is_whitespace()).count();
-            (start, start + text.trim().chars().count())
+            let length = if result.matched_length > 0 {
+                result.matched_length
+            } else {
+                result.text.chars().count()
+            };
+            (start, start + length, result)
         };
-        let query: String = if preview && language::unspaced(profile) {
-            chars[start..].iter().collect()
-        } else {
-            chars[start..end].iter().collect()
-        };
-        let result = self.search.query(
-            &query,
-            profile,
-            partner,
-            wordcel_web::search::Query {
-                source: preview.then_some(profile),
-                exact_only: !preview && sentence(&query),
-                romaji: !preview,
-                max_length: 25,
-                morphology: profile == "tr",
-                context: preview.then_some((text, start, end)),
-            },
-        )?;
-        if preview && language::unspaced(profile) {
-            if profile == "ja" {
-                if let Some(entry) = result
-                    .entries
-                    .first()
-                    .filter(|e| query.starts_with(&e.term))
-                {
-                    end = start + entry.term.chars().count()
-                }
-            } else if result.matched_length > 0 {
-                end = start + result.matched_length;
-            }
-        } else if !preview && result.matched_length > 0 {
-            end = start + result.matched_length;
-        }
         let shown = if preview {
             chars[start..end].iter().collect()
         } else {
@@ -245,9 +231,10 @@ pub fn serve(
                 language,
                 preview,
                 offset,
+                vertical,
                 ..
             } => app
-                .lookup(id, &text, &language, preview, offset)
+                .lookup(id, &text, &language, preview, offset, vertical)
                 .unwrap_or_else(
                     |e| json!({"version":1,"type":"result","id":id,"error":e.to_string()}),
                 ),

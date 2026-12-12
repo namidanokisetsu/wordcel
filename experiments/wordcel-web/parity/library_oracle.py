@@ -53,7 +53,7 @@ with closing(SearchEngine(sys.argv[1])) as engine:
             result = get_profile(request["language"]).word_spans(request["text"])
         elif kind == "romaji":
             result = kana_candidates(request["text"])
-        elif kind == "search":
+        elif kind in {"search","pointed"}:
             morphology = request.get("morphology", False)
             if morphology and engine._turkish_analyzer is None:
                 from collections import Counter
@@ -70,12 +70,30 @@ with closing(SearchEngine(sys.argv[1])) as engine:
                     parser = _zeyrek.TurkishAnalyzer(rebuild_ranking=True)
                 engine._turkish_analyzer = turkish_analyzer.TurkishAnalyzer()
                 engine._turkish_analyzer.engine = parser
-            result = asdict(engine.search(request["text"], foreign=request["foreign"],
-                pair=(request["foreign"], request["partner"]), source=request.get("source") or "auto",
-                exact_only=request["exact_only"], max_lookup_length=request["max_length"], romaji=request["romaji"],
-                morphology=morphology, context=tuple(request["context"]) if request.get("context") else None))
+            if kind == "pointed":
+                from wordcel.config.config import config
+                from wordcel.ocr.context import ContextHit
+                from wordcel.gui.unified_ocr import _lookup_hit as lookup_hit
+                config.max_lookup_length = request["limit"]
+                text, language, offset = request["text"], request["language"], request["offset"]
+                policy = get_profile(language)
+                span = next(((a,b) for a,b in policy.word_spans(text) if a <= offset < b), None)
+                if span is None:
+                    print("null")
+                    continue
+                a,b = span
+                hit = ContextHit(text[a:] if policy.word_mode == "unspaced" else text[a:b], text, a,b,language,request["vertical"])
+                found, hit = lookup_hit(engine, hit, language, morphology)
+                result = asdict(found)
+            else:
+                result = asdict(engine.search(request["text"], foreign=request["foreign"],
+                    pair=(request["foreign"], request["partner"]), source=request.get("source") or "auto",
+                    exact_only=request["exact_only"], max_lookup_length=request["max_length"], romaji=request["romaji"],
+                    morphology=morphology, context=tuple(request["context"]) if request.get("context") else None))
             for key in ("translation", "translation_model"):
                 assert not result.pop(key)
+            if kind == "pointed":
+                result = [asdict(hit), result]
         elif kind == "reverse":
             result = [asdict(e) for e in db.reverse(**request)]
         elif kind == "suggest":
