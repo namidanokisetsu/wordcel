@@ -1,0 +1,116 @@
+use crate::placement::Placement;
+use serde::{Deserialize, Serialize};
+use tao::dpi::{LogicalSize, Position};
+use tao::window::Window;
+
+#[derive(Serialize, Deserialize)]
+pub struct HoverAnchor {
+    point: [i64; 2],
+    area: [i64; 4],
+    origin: [i32; 2],
+    scale: f64,
+    preference: String,
+    vertical: bool,
+    expand_down: bool,
+    source: Option<[i64; 4]>,
+}
+
+impl HoverAnchor {
+    fn position(&self, x: i64, y: i64) -> Position {
+        #[cfg(target_os = "windows")]
+        {
+            // Qt keeps Windows display origins in physical pixels and scales coordinates within each display.
+            let pixel = |coord: i64, origin: i32| {
+                (f64::from(origin) + (coord as f64 - f64::from(origin)) * self.scale).round() as i32
+            };
+            tao::dpi::PhysicalPosition::new(pixel(x, self.origin[0]), pixel(y, self.origin[1]))
+                .into()
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            tao::dpi::LogicalPosition::new(x as f64, y as f64).into()
+        }
+    }
+
+    fn placement(&self) -> Placement<'_> {
+        Placement {
+            point: self.point,
+            area: self.area,
+            source: self.source,
+            preference: &self.preference,
+            vertical: self.vertical,
+            expand_down: self.expand_down,
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct PopupWindow {
+    search: Option<(LogicalSize<f64>, Option<Position>)>,
+    peek: Option<(HoverAnchor, [i64; 4])>,
+}
+
+impl PopupWindow {
+    pub fn fit(&mut self, window: &Window, height: Option<u32>, anchor: Option<HoverAnchor>) {
+        let Some(target) = height else {
+            self.peek = None;
+            if let Some((size, position)) = self.search.take() {
+                if let Some(position) = position {
+                    window.set_outer_position(position);
+                }
+                window.set_inner_size(size);
+            }
+            return;
+        };
+        let scale = window.scale_factor();
+        let inner = window.inner_size().to_logical::<f64>(scale);
+        let (search, _) = self.search.get_or_insert_with(|| {
+            let position = window.outer_position().ok().map(|pos| {
+                #[cfg(target_os = "macos")]
+                {
+                    Position::from(pos.to_logical::<f64>(scale))
+                }
+                #[cfg(not(target_os = "macos"))]
+                {
+                    Position::from(pos)
+                }
+            });
+            (inner, position)
+        });
+        let outer = window.outer_size().to_logical::<f64>(scale);
+        let frame_w = (outer.width - inner.width).round() as i64;
+        let frame_h = (outer.height - inner.height).round() as i64;
+        let width = search.width.round() as i64 + frame_w;
+        let requested = [width, i64::from(target) + frame_h];
+        self.peek = if let Some(anchor) = anchor {
+            let expanded = [width, search.height.round() as i64 + frame_h];
+            anchor
+                .placement()
+                .geometry(requested, expanded)
+                .map(|rect| (anchor, rect))
+        } else {
+            self.peek.take().and_then(|(anchor, previous)| {
+                // Respect a manual move between opening the preview and clicking Pin.
+                if window.outer_position().ok()?
+                    != anchor.position(previous[0], previous[1]).to_physical(scale)
+                {
+                    return None;
+                }
+                let rect = anchor.placement().resized(previous, requested);
+                Some((anchor, rect))
+            })
+        };
+        if let Some((anchor, [x, y, w, h])) = &self.peek {
+            let position = anchor.position(*x, *y);
+            if window.outer_position().ok() != Some(position.to_physical(scale)) {
+                window.set_outer_position(position);
+            }
+            window.set_inner_size(LogicalSize::new(
+                (w - frame_w).max(1) as f64,
+                (h - frame_h).max(1) as f64,
+            ));
+        } else {
+            window.set_inner_size(LogicalSize::new(inner.width, f64::from(target)));
+        }
+    }
+}

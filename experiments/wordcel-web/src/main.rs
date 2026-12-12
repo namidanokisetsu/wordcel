@@ -1,3 +1,7 @@
+mod placement;
+mod popup_window;
+
+use popup_window::{HoverAnchor, PopupWindow};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::borrow::Cow;
@@ -10,7 +14,7 @@ use tao::window::WindowBuilder;
 use wry::{http::Response, NewWindowResponse, WebContext, WebViewBuilder};
 
 const HOME: &str = "wordcel://localhost/";
-const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'";
+const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-src 'none'";
 
 fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
     let (mime, data): (&str, &[u8]) = match path {
@@ -19,6 +23,7 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
             include_bytes!("../ui/index.html"),
         ),
         "/popup.js" => ("application/javascript", include_bytes!("../ui/popup.js")),
+        "/layouts.js" => ("application/javascript", include_bytes!("../ui/layouts.js")),
         "/popup.css" => ("text/css", include_bytes!("../ui/popup.css")),
         "/sans.ttf" => (
             "font/ttf",
@@ -52,6 +57,27 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Layout {
+    html: String,
+    css: String,
+    #[serde(default)]
+    dictionaries: std::collections::BTreeMap<String, DictionaryStyle>,
+    #[serde(default)]
+    hide_labels: bool,
+    #[serde(default)]
+    hide_examples: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DictionaryStyle {
+    css: String,
+    hide_labels: Option<bool>,
+    hide_examples: Option<bool>,
+}
+
+#[derive(Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
 enum Action {
     Ready,
@@ -65,12 +91,21 @@ enum Action {
         language: String,
         preview: bool,
         offset: usize,
+        #[serde(default)]
+        vertical: bool,
+        source: Option<[i32; 4]>,
+    },
+    Preset {
+        language: String,
+        name: String,
+        layout: Option<Layout>,
     },
     Pin {
         pinned: bool,
     },
     Fit {
         height: Option<u32>,
+        anchor: Option<HoverAnchor>,
     },
     Close,
 }
@@ -78,7 +113,7 @@ enum Action {
 enum Message {
     Result(Value),
     Pin(bool),
-    Fit(Option<u32>),
+    Fit(Option<u32>, Option<HoverAnchor>),
     Close,
 }
 
@@ -107,8 +142,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 return;
             };
             match action {
-                Action::Fit { height } => {
-                    let _ = actions.send_event(Message::Fit(height));
+                Action::Fit { height, anchor } => {
+                    let _ = actions.send_event(Message::Fit(height, anchor));
                 }
                 Action::Pin { pinned } => {
                     let _ = actions.send_event(Message::Pin(pinned));
@@ -144,7 +179,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         let _ = input.send_event(Message::Close);
     });
-    let mut search_height = None;
+    let mut popup = PopupWindow::default();
     event_loop.run(move |event, _, control| {
         *control = ControlFlow::Wait;
         match event {
@@ -154,17 +189,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ..
             } => *control = ControlFlow::Exit,
             Event::UserEvent(Message::Pin(pinned)) => window.set_always_on_top(pinned),
-            Event::UserEvent(Message::Fit(height)) => {
-                let mut size = window.inner_size().to_logical::<f64>(window.scale_factor());
-                if let Some(target) = height {
-                    search_height.get_or_insert(size.height);
-                    size.height = f64::from(target);
-                    window.set_inner_size(size);
-                } else if let Some(previous) = search_height.take() {
-                    size.height = previous;
-                    window.set_inner_size(size);
-                }
-            }
+            Event::UserEvent(Message::Fit(height, anchor)) => popup.fit(&window, height, anchor),
             Event::UserEvent(Message::Result(data)) => {
                 if let Err(error) = view.evaluate_script(&format!("window.receive({data})")) {
                     eprintln!("Web view: {error}");

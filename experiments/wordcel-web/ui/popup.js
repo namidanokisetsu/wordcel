@@ -3,11 +3,14 @@ const element = id => document.getElementById(id);
 const query = element("query"), language = element("language"), pin = element("pin");
 const pages = element("pages"), back = element("back"), statusText = element("status");
 const send = (action, fields = {}) => window.ipc.postMessage(JSON.stringify({action, ...fields}));
-const tags = new Set("div p h2 h3 ol ul li span small b strong i em u s br hr blockquote table tbody tr td th sup sub ruby rt details summary".split(" "));
+const tags = new Set("section header div p h2 h3 ol ul li span small b strong i em u s br hr blockquote table tbody tr td th sup sub ruby rt details summary".split(" "));
 const styles = "color background-color font-size font-weight font-style text-decoration border border-radius margin margin-left padding-left text-align".split(" ");
 let revision = 0, pinned = false, current = null, pending = null;
+let inFlight = null, composing = false;
 let timing = false;
 const history = [];
+const editor = layoutEditor(() => current, () => language.value, (language, name, layout) =>
+    send("preset", {language, name, layout}));
 
 function painted(id, start) {
     if (timing) requestAnimationFrame(() => document.fonts.ready.then(() => requestAnimationFrame(() => {
@@ -16,23 +19,39 @@ function painted(id, start) {
 }
 
 // Parse in an inert template. Only copy display elements into the live document.
-function content(html) {
+function content(html, images = {}) {
     const template = document.createElement("template");
     template.innerHTML = html;
     function copy(node) {
         if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.data);
         const tag = node.localName;
+        if (tag === "img") {
+            const src = node.getAttribute("src");
+            if (Object.hasOwn(images, src) && images[src].startsWith("data:image/png;base64,")) {
+                const image = document.createElement("img");
+                image.src = images[src];
+                image.alt = node.getAttribute("alt") || "";
+                for (const attr of ["width", "height"]) {
+                    if (node.hasAttribute(attr) && node[attr] > 0) image[attr] = node[attr];
+                }
+                return image;
+            }
+        }
         if (!tag || ["style", "script", "iframe", "object", "img", "svg", "math"].includes(tag))
             return document.createDocumentFragment();
         const href = tag === "a" ? node.getAttribute("href") || "" : "";
         const result = document.createElement(tags.has(tag) ? tag : "span");
+        if (tag === "section" && node.hasAttribute("data-dictionary")) result.dataset.dictionary = node.dataset.dictionary;
+        if (tag === "section" && node.hasAttribute("data-group")) result.dataset.group = "";
+        if (["headword", "dictionaries"].includes(node.dataset?.slot)) result.dataset.slot = node.dataset.slot;
         if (["rtl", "ltr"].includes(node.dir)) result.dir = node.dir;
         if (node.className && typeof node.className === "string") result.className = node.className;
         if (tag === "details") result.open = node.open;
         if (tag === "ol" && node.hasAttribute("start")) result.start = node.start;
         for (const key of styles) {
             const value = node.style?.getPropertyValue(key);
-            if (value && !/[()\\]/.test(value)) result.style.setProperty(key, value);
+            if (value && (!/[()\\]/.test(value) || /^rgba?\([\d.,%\s]+\)$/.test(value)))
+                result.style.setProperty(key, value);
         }
         for (const child of node.childNodes) result.append(copy(child));
         if (/^suggest:\d+$/.test(href)) {
@@ -55,30 +74,47 @@ function controls() {
     back.hidden = !history.length;
     element("open").hidden = !current?.fromHover;
     document.body.classList.toggle("from-hover", Boolean(current?.fromHover));
+    document.body.classList.toggle("compact", Boolean(current?.preview));
 }
 
-async function fit() {
+new ResizeObserver(([entry]) => {
+    document.body.style.setProperty("--compact-actions", entry.target.offsetWidth + "px");
+}).observe(element("search"));
+
+async function fit(placeAtSource = false) {
     const page = current;
     if (!page?.fromHover) { send("fit", {height:null}); return; }
     await document.fonts.ready;
     if (page !== current || !page.fromHover) return;
+    if (page.preview) document.body.style.setProperty("--compact-actions", element("search").offsetWidth + "px");
     const chrome = document.body.offsetHeight - pages.clientHeight;
     const height = Math.ceil(page.article.firstElementChild.offsetHeight + chrome);
     // Use the same compact and pinned bounds as QuickLookupWindow.
-    send("fit", {height: Math.min(screen.availHeight, 340, Math.max(page.preview ? 72 : 190, height))});
+    const anchor = page.data.anchor;
+    send("fit", {height: Math.min(anchor?.area[3] ?? screen.availHeight, 340, Math.max(page.preview ? 72 : 190, height)),
+        anchor: placeAtSource && page.preview ? anchor : null});
 }
 
 function display(article, html) {
     const body = document.createElement("section");
-    body.append(content(html));
+    body.append(content(html, current.data.images));
     article.replaceChildren(body);
 }
 
-function lookup(text, preview = false, offset = 0, profile = language.value, nested = false) {
+function lookup(text, preview = false, offset = 0, profile = language.value, nested = false, vertical = false, source = null) {
     if (preview && pinned) return;
-    pending = {id: ++revision, preview, profile, nested, start: performance.now()};
+    if (pending && pending.text === text && pending.preview === preview && pending.offset === offset
+        && pending.profile === profile && pending.nested === nested && pending.vertical === vertical && pending.source === source) return;
+    pending = {id: ++revision, text, preview, offset, profile, nested, vertical, source, start: performance.now()};
     statusText.textContent = "";
-    send("lookup", {id: revision, text, language: profile, preview, offset});
+    dispatch();
+}
+
+function dispatch() {
+    if (inFlight !== null || !pending) return;
+    const {id, text, profile, preview, offset, vertical, source} = pending;
+    inFlight = id;
+    send("lookup", {id, text, language: profile, preview, offset, vertical, source});
 }
 
 function remember() {
@@ -108,38 +144,70 @@ function show(data) {
     current = {article, data, preview, profile, fromHover:preview};
     display(article, preview ? data.preview : data.full);
     pages.append(article);
-    query.value = data.text;
+    editor.render(current);
+    applyAppearance(data.appearance);
+    if (preview || nested || query.value.trim() !== data.text) query.value = data.text;
     language.value = profile;
     controls();
-    fit();
+    if (!nested) fit(preview);
     painted(data.id, start);
+}
+
+function applyAppearance(palette) {
+    if (!palette) return;
+    const root = document.documentElement.style;
+    for (const key of ["background", "foreground", "headword", "reading", "muted", "border"])
+        root.setProperty("--" + key, palette[key]);
+    root.setProperty("--body-size", palette.bodySize + "px");
+    root.setProperty("--heading-size", palette.headingSize + "px");
+    const bundled = {"Noto Sans":"Wordcel", "Noto Sans JP":"Japanese", "Noto Naskh Arabic":"Arabic"};
+    root.setProperty("--font", CSS.escape(bundled[palette.font] || palette.font || "Wordcel"));
 }
 
 window.receive = data => {
     if (data.version !== 1) return;
     if (data.type === "init") {
+        editor.init(data.layouts);
         if (data.css) {
             const style = document.createElement("style");
             style.textContent = data.css;
             document.head.append(style);
         }
-        for (const code of data.languages) language.add(new Option(code.toUpperCase(), code));
+        for (const code of data.languages) language.add(new Option(data.profileNames?.[code] || code.toUpperCase(), code));
         language.value = data.language;
         timing = data.timing;
         query.disabled = false;
         if (!data.hover) query.focus();
         painted(0, performance.now());
-        if (data.initial) lookup(data.initial, data.hover, data.offset);
-    } else if (data.type === "result") show(data);
+        if (data.initial) lookup(data.initial, data.hover, data.offset, language.value, false, data.vertical);
+    } else if (data.type === "preset") editor.saved(data);
+    else if (data.type === "result" && data.id === inFlight) {
+        inFlight = null;
+        show(data);
+        dispatch();
+    }
 };
 // Controlled OCR replay uses code-point offsets, as does Wordcel's capture pipeline.
-window.hover = (context, offset, profile) => lookup(context, true, offset, profile);
+window.hover = (context, offset, profile, vertical = false, source = null) =>
+    lookup(context, true, offset, profile, false, vertical, source);
 
 element("search").onsubmit = event => {
     event.preventDefault();
-    if (query.value.trim()) lookup(query.value);
+    if (!composing && query.value.trim()) lookup(query.value);
 };
-query.oninput = () => { ++revision; pending = null; statusText.textContent = ""; };
+function edited() {
+    ++revision; pending = null; statusText.textContent = "";
+    if (composing) return;
+    if (query.value.trim()) lookup(query.value);
+    else {
+        current = null; history.length = 0; pages.replaceChildren();
+        if (pinned) { pinned = false; send("pin", {pinned}); }
+        controls(); fit();
+    }
+}
+query.addEventListener("compositionstart", () => { composing = true; ++revision; pending = null; });
+query.addEventListener("compositionend", () => { composing = false; edited(); });
+query.oninput = event => { if (!event.isComposing) edited(); };
 language.onchange = () => {
     ++revision; pending = null;
     if (query.value.trim()) lookup(query.value);
@@ -151,6 +219,7 @@ pin.onclick = () => {
     if (current.fromHover) {
         current.preview = !pinned;
         display(current.article, pinned ? current.data.full : current.data.preview);
+        editor.render(current);
     }
     send("pin", {pinned});
     controls();
@@ -158,7 +227,7 @@ pin.onclick = () => {
 };
 element("open").onclick = () => {
     current.fromHover = false;
-    if (current.preview) { display(current.article, current.data.full); current.preview = false; }
+    if (current.preview) { display(current.article, current.data.full); current.preview = false; editor.render(current); }
     controls(); fit(); query.focus(); query.select();
 };
 back.onclick = () => {
@@ -167,13 +236,14 @@ back.onclick = () => {
     current.article.remove();
     current = history.pop();
     current.article.hidden = false;
+    applyAppearance(current.data.appearance);
+    editor.render(current);
     current.article.scrollTop = current.scroll;
     if (current.selection) getSelection().setBaseAndExtent(...current.selection);
     query.value = current.data.text;
     language.value = current.profile;
     statusText.textContent = "";
     controls();
-    fit();
 };
 function lookupSelection() {
     const word = getSelection().toString().trim();
@@ -185,7 +255,7 @@ pages.onkeydown = event => {
 };
 element("dismiss").onclick = () => send("close");
 document.onkeydown = event => {
-    if (event.isComposing) return;
+    if (event.isComposing || element("editor").open) return;
     if (event.key === "Escape") send("close");
     if (event.altKey && event.key === "ArrowLeft") { event.preventDefault(); back.click(); }
 };
