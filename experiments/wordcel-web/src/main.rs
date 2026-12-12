@@ -104,6 +104,7 @@ struct DictionaryStyle {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
 enum Action {
+    Blur,
     Settings {
         open: bool,
     },
@@ -265,6 +266,7 @@ enum Action {
 }
 
 enum Message {
+    Blur,
     Settings(bool),
     Activate(instance::Launch, bool),
     #[cfg(any(windows, target_os = "macos"))]
@@ -377,6 +379,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     generation,
                 } => {
                     let _ = actions.send_event(Message::Fit(height, anchor, generation));
+                }
+                Action::Blur if enable_tray => {
+                    let _ = actions.send_event(Message::Blur);
                 }
                 Action::Settings { open } => {
                     let _ = actions.send_event(Message::Settings(open));
@@ -822,6 +827,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     return;
                 }
                 let _ = commands.send(Action::Close);
+            }
+            #[cfg(any(windows, target_os = "macos"))]
+            Event::UserEvent(Message::Blur) => {
+                if tray.is_some()
+                    && window.is_visible()
+                    && settings_window.is_none()
+                    && live.is_none()
+                    && !area.busy()
+                    && popup.is_search()
+                    && !popup_window::contains_cursor(&window)
+                {
+                    let _ = view.evaluate_script("window.dismissInactive()");
+                }
             }
             Event::UserEvent(Message::Settings(open)) => {
                 if open && settings_window.is_none() {

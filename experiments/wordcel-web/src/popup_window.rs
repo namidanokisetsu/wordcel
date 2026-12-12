@@ -55,6 +55,15 @@ pub struct PopupWindow {
     peek: Option<(HoverAnchor, [i64; 4])>,
 }
 
+pub fn contains_cursor(window: &Window) -> bool {
+    let (Ok(point), Ok(origin)) = (window.cursor_position(), window.outer_position()) else {
+        return true;
+    };
+    let size = window.outer_size();
+    (0.0..f64::from(size.width)).contains(&(point.x - f64::from(origin.x)))
+        && (0.0..f64::from(size.height)).contains(&(point.y - f64::from(origin.y)))
+}
+
 impl PopupWindow {
     pub fn is_search(&self) -> bool {
         self.search.is_none()

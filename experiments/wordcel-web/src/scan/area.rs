@@ -234,6 +234,10 @@ pub struct Area {
     pub saved: Option<Saved>,
 }
 impl Area {
+    pub fn busy(&self) -> bool {
+        self.busy
+    }
+
     pub fn restore(&mut self, window: &Window) -> bool {
         self.selected = self.saved.as_ref().and_then(|s| s.restore(window));
         self.selected.is_some()

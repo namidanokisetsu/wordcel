@@ -924,6 +924,12 @@ pages.onmouseup = event => {
 pages.onkeydown = event => {
     if (event.key === "Enter" && event.target.tagName === "ARTICLE") lookupSelection();
 };
+window.addEventListener("blur", () => {
+    if (!beforeScan && !current?.fromHover && !document.querySelector("dialog[open]")) send("blur");
+});
+window.dismissInactive = () => {
+    if (!document.hasFocus() && !beforeScan && !current?.fromHover && !document.querySelector("dialog[open]")) send("close");
+};
 element("dismiss").onclick = () => beforeScan && pinned ? pin.click() : send("close");
 function chordModifiers(event) {
     return ["Control","Shift","Alt","Meta"].filter(key => event.getModifierState(key));
