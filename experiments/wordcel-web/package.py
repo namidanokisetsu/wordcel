@@ -42,7 +42,7 @@ def macos(output, stage, revision):
     binary = contents / "MacOS/wordcel"
     binary.parent.mkdir(parents=True)
     copy2(source, binary)
-    copytree(ROOT / "src/wordcel/resources/licenses", contents / "Resources/licenses")
+    copytree(HERE / "resources/licenses", contents / "Resources/licenses")
     info = dict(CFBundleIdentifier="org.wordcel.rust-dev", CFBundleName=NAME, CFBundleDisplayName=NAME,
                 CFBundleExecutable="wordcel", CFBundlePackageType="APPL", CFBundleVersion=VERSION,
                 CFBundleShortVersionString=VERSION, NSHighResolutionCapable=True)

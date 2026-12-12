@@ -13,7 +13,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from fixtures import create_library, import_yomitan
-from test_standalone_library import HERE, REFERENCE_DIR
+from parity.reference import HERE, REFERENCE_DIR
 
 
 def native_ocr_cases(root):
@@ -24,7 +24,7 @@ def native_ocr_cases(root):
         from wordcel.ocr.macos_vision import supported_languages, supports_language
     else:
         from wordcel.ocr.windows_native import supported_languages, supports_language
-    fonts = HERE.parents[1] / "src/wordcel/resources/fonts"
+    fonts = HERE / "resources/fonts"
     supported = supported_languages()
     for language, text, visible in [("en", "run", "Move quickly"), ("tr", "kitap", "Ciltli veya ciltsiz sayfalar."), ("ja", "日本", "Japan")]:
         if not supports_language(language, supported):

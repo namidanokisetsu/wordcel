@@ -14,7 +14,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE.parent))
-from fixtures import REFERENCE
+from parity.reference import REFERENCE
 
 
 def cases():

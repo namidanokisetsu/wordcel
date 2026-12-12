@@ -55,7 +55,7 @@ impl Tray {
 }
 pub fn build(proxy: EventLoopProxy<Message>) -> Result<Tray> {
     let image = image::load_from_memory_with_format(
-        include_bytes!("../../../src/wordcel/resources/icon.ico"),
+        include_bytes!("../resources/icon.ico"),
         image::ImageFormat::Ico,
     )?
     .resize_exact(32, 32, image::imageops::FilterType::Lanczos3)

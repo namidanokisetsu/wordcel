@@ -10,18 +10,12 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from fixtures import READER, PACKS, REFERENCE, create_library, term
+from fixtures import READER, PACKS, create_library, term
+from parity.reference import HERE, REFERENCE_DIR
 from wordcel.dictionary.library import import_yomitan
 
 
-HERE = Path(__file__).resolve().parent
-REFERENCE_DIR = HERE.parents[1] / "build/parity-reference"
-
-
 def compare(directory, requests):
-    sha = subprocess.check_output(["git", "-C", REFERENCE_DIR, "rev-parse", "HEAD"], text=True).strip()
-    assert sha == REFERENCE
-    subprocess.run(["git", "-C", REFERENCE_DIR, "diff", "--quiet", "HEAD", "--", "src"], check=True)
     lines = "".join(json.dumps(q) + "\n" for q in requests)
     def run(command, **kwargs):
         output = subprocess.run(command, input=lines, encoding="utf-8", check=True, stdout=subprocess.PIPE, **kwargs)

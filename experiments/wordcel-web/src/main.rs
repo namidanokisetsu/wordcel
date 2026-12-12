@@ -43,19 +43,19 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
         "/popup.css" => ("text/css", include_bytes!("../ui/popup.css")),
         "/sans.ttf" => (
             "font/ttf",
-            include_bytes!("../../../src/wordcel/resources/fonts/NotoSans.ttf"),
+            include_bytes!("../resources/fonts/NotoSans.ttf"),
         ),
         "/italic.ttf" => (
             "font/ttf",
-            include_bytes!("../../../src/wordcel/resources/fonts/NotoSans-Italic.ttf"),
+            include_bytes!("../resources/fonts/NotoSans-Italic.ttf"),
         ),
         "/japanese.ttf" => (
             "font/ttf",
-            include_bytes!("../../../src/wordcel/resources/fonts/NotoSansJP.ttf"),
+            include_bytes!("../resources/fonts/NotoSansJP.ttf"),
         ),
         "/arabic.ttf" => (
             "font/ttf",
-            include_bytes!("../../../src/wordcel/resources/fonts/NotoNaskhArabic.ttf"),
+            include_bytes!("../resources/fonts/NotoNaskhArabic.ttf"),
         ),
         _ => {
             return Response::builder()
@@ -268,19 +268,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         print!(
             "{}",
             concat!(
-                include_str!("../../../src/wordcel/resources/licenses/GPL-3.0.txt"),
+                include_str!("../resources/licenses/GPL-3.0.txt"),
                 "\n",
-                include_str!("../../../src/wordcel/resources/licenses/noto-sans.txt"),
+                include_str!("../resources/licenses/noto-sans.txt"),
                 "\n",
-                include_str!("../../../src/wordcel/resources/licenses/noto-sans-jp.txt"),
+                include_str!("../resources/licenses/noto-sans-jp.txt"),
                 "\n",
-                include_str!("../../../src/wordcel/resources/licenses/noto-naskh-arabic.txt"),
+                include_str!("../resources/licenses/noto-naskh-arabic.txt"),
                 "\n",
-                include_str!("../../../src/wordcel/resources/licenses/romkan2.txt"),
+                include_str!("../resources/licenses/romkan2.txt"),
                 "\n",
-                include_str!("../../../src/wordcel/resources/licenses/turkish-analysis.txt"),
+                include_str!("../resources/licenses/turkish-analysis.txt"),
                 "\n",
-                include_str!("../../../src/wordcel/resources/licenses/zeyrek.txt")
+                include_str!("../resources/licenses/zeyrek.txt")
             )
         );
         return Ok(());

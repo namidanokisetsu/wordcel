@@ -5,6 +5,9 @@ from importlib.metadata import version
 import json
 from pathlib import Path
 
+from parity.reference import use_reference
+
+use_reference()
 from wordcel.language import _zeyrek as reference
 from wordcel.language.turkish_ranking import read_counts
 from zeyrek.attributes import PhoneticAttribute as P

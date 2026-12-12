@@ -12,7 +12,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from PIL import Image
 
 from fixtures import READER, create_library, term
-from test_standalone_library import REFERENCE_DIR
+from parity.reference import REFERENCE_DIR
 
 
 def snapshot(path):

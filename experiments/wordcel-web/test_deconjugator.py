@@ -1,19 +1,15 @@
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import unittest
 
-from fixtures import READER, REFERENCE
+from fixtures import READER
+from parity.reference import REFERENCE_DIR
 
 
 class DeconjugatorTests(unittest.TestCase):
     def test_bundled_rules_against_reference(self):
-        reference = Path(__file__).resolve().parents[2] / "build/parity-reference"
-        sha = subprocess.check_output(["git", "-C", reference, "rev-parse", "HEAD"], text=True).strip()
-        self.assertEqual(sha, REFERENCE)
-        subprocess.run(["git", "-C", reference, "diff", "--quiet", "HEAD", "--", "src"], check=True)
         oracle = """
 import json, sys
 from dataclasses import asdict
@@ -29,8 +25,8 @@ for rule in rules:
             cases.update((ending, "語" + ending))
 json.dump({q: [asdict(f) for f in engine.deconjugate(q)] for q in sorted(cases)}, sys.stdout)
 """
-        output = subprocess.check_output([sys.executable, "-c", oracle], cwd=reference, encoding="utf-8",
-                                         env=dict(os.environ, PYTHONPATH=str(reference / "src")))
+        output = subprocess.check_output([sys.executable, "-c", oracle], cwd=REFERENCE_DIR, encoding="utf-8",
+                                         env=dict(os.environ, PYTHONPATH=str(REFERENCE_DIR / "src")))
         expected = json.loads(output)
         requests = "".join(json.dumps(text) + "\n" for text in expected)
         result = subprocess.run([READER, "--deconjugate"], input=requests,

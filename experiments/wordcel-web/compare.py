@@ -19,7 +19,8 @@ import psutil
 import websocket
 from PIL import Image, ImageChops
 
-from fixtures import create_library, REFERENCE
+from fixtures import create_library
+from parity.reference import REFERENCE
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[1]

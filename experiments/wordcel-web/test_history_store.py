@@ -41,7 +41,7 @@ def visit(stamp, term="猫", reading="ねこ", meaning="cat", language="ja"):
 class HistoryParity(unittest.TestCase):
     def test_roundtrip(self):
         from fixtures import READER
-        from test_standalone_library import REFERENCE_DIR
+        from parity.reference import REFERENCE_DIR
         setup = [visit(1), visit(2), visit(3, "日本", "にほん", "Japan"), visit(4, "Straße", "", "road", "de"),
                  visit(5, "cat", "", "feline", "en"), visit(6, meaning="a cat")]
         search = [dict(query=q) for q in ["", "猫", "ネコ", "ねこ", "本", "cat", "test", "!", "strasse", "ＲＯＡＤ"]]

@@ -2,7 +2,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
 
-const RULES: &str = include_str!("../../../src/wordcel/scripts/deconjugator.json");
+const RULES: &str = include_str!("../resources/deconjugator.json");
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 pub struct Form {

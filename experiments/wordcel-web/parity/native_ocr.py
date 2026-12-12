@@ -24,7 +24,7 @@ def main():
     selected = sys.argv[1] if len(sys.argv) > 1 else None
     if not selected:
         print("Available native OCR packs", languages, flush=True)
-    fonts = ROOT / "src/wordcel/resources/fonts"
+    fonts = HERE / "resources/fonts"
     count = 0
     with TemporaryDirectory() as temp:
         path = Path(temp) / "sample.png"

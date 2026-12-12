@@ -6,12 +6,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZipInfo
 
+from parity.reference import HERE, use_reference
+
+use_reference()
 from wordcel.dictionary.library import import_yomitan
 
 
-READER = Path(__file__).resolve().parent / "target/release" / (
+READER = HERE / "target/release" / (
     "wordcel-lookup.exe" if os.name == "nt" else "wordcel-lookup")
-REFERENCE = "d3a356e57b88cfae3e7de9c0c7cbac5bbcf4cb43"
 
 
 def term(word, glosses, reading="", rules=""):
