@@ -423,9 +423,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut language = String::new();
     event_loop.run(move |event, target, control| {
         *control = ControlFlow::Wait;
+        #[cfg(any(windows, target_os = "macos"))]
+        let sync_hover = matches!(
+            &event,
+            Event::UserEvent(
+                Message::Tray(_)
+                    | Message::Live(_, scan::live::Event::Start(..) | scan::live::Event::End(..))
+                    | Message::Fit(None, ..)
+            )
+        );
         match event {
             #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(Message::Area(event)) => {
+                let selected = matches!(event, scan::area::Event::Selected(..));
                 if let Err(e) = area.handle(target, &window, event) {
                     area.cancel(&window);
                     window.set_visible(true);
@@ -433,6 +443,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "statusText.textContent={}",
                         serde_json::json!(e.to_string())
                     ));
+                } else if selected && area.selected.is_some() {
+                    let _ = view.evaluate_script("window.beginHover()");
                 }
             }
             #[cfg(any(windows, target_os = "macos"))]
@@ -466,22 +478,44 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                         shown = 0;
                         popup.begin_scan(&window);
+                        let region = area.selected.take();
+                        let excluded = region.is_some() && scan::live::exclude(&window, true);
                         live = Some(scan::live::Session::start(
                             language,
                             keys,
+                            region,
+                            excluded,
                             commands.clone(),
                             live_proxy.clone(),
                         ));
                     }
                     Control::Start(..) => {}
-                    Control::Capture(ticket, screen, worker) => {
+                    Control::Copied(result) => {
+                        if shown != 0 && live.as_ref().is_some_and(|s| !s.excluded) {
+                            scan::live::visible(&window, true);
+                        }
+                        let result = result.and_then(|text| {
+                            if text.is_empty() {
+                                Err("No text found.".to_string())
+                            } else {
+                                arboard::Clipboard::new()
+                                    .and_then(|mut c| c.set_text(text))
+                                    .map_err(|e| e.to_string())
+                            }
+                        });
+                        if let Err(error) = result {
+                            let _ =
+                                live_proxy.send_event(Message::Live(id, Control::End(Some(error))));
+                        }
+                    }
+                    Control::Capture(ticket, screen, regional, worker) => {
                         if live.as_ref().is_some_and(|s| {
                             s.generation.load(std::sync::atomic::Ordering::SeqCst) == ticket
                         }) {
                             // Serialize hiding with frame requests, including rapid re-presses and display changes.
                             shown = 0;
                             scan::live::visible(&window, false);
-                            if worker.send((ticket, screen)).is_err() {
+                            if worker.send((ticket, screen, regional)).is_err() {
                                 let _ = live_proxy.send_event(Message::Live(
                                     id,
                                     Control::End(Some("Screen unavailable.".into())),
@@ -578,7 +612,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 match action.as_str() {
                     id if id.starts_with("select:") => {
                         let id = serde_json::json!(&id[7..]);
-                        if live.take().is_some() {
+                        if let Some(old) = live.take() {
+                            area.selected = old.region;
                             shown = 0;
                             popup.end_scan(&window);
                         }
@@ -600,13 +635,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             window.set_visible(false);
                         }
                     }
-                    "grab" => {
+                    "copyHover" => {
+                        if let Some(session) = &live {
+                            session.copy_area(&window);
+                        }
+                    }
+                    "hover" if live.as_ref().is_some_and(|s| s.region.is_some()) => {
+                        if let Some(session) = &live {
+                            let _ = activation.send_event(Message::Live(
+                                session.id,
+                                scan::live::Event::End(None),
+                            ));
+                        }
+                    }
+                    "grab" | "hover" | "area" => {
                         if live.take().is_some() {
                             shown = 0;
                             popup.end_scan(&window);
                             let _ = view.evaluate_script("window.endScan()");
                         }
-                        if let Err(e) = area.start(&window, language.clone(), activation.clone()) {
+                        if let Err(e) = area.start(
+                            &window,
+                            language.clone(),
+                            action != "grab",
+                            activation.clone(),
+                        ) {
                             window.set_visible(true);
                             let _ = view.evaluate_script(&format!(
                                 "statusText.textContent={}",
@@ -824,6 +877,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             _ => {}
+        }
+        #[cfg(any(windows, target_os = "macos"))]
+        if sync_hover {
+            if let Some(icon) = &tray {
+                icon.hover(live.as_ref().is_some_and(|s| s.region.is_some()));
+            }
         }
     })
 }

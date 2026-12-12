@@ -16,7 +16,42 @@ use wordcel_web::{
     Result,
 };
 
+#[derive(Clone, Copy, PartialEq)]
+pub struct Region {
+    pub screen: Display,
+    pixels: [u32; 2],
+    crop: [u32; 4],
+}
+
+impl Region {
+    pub fn local(&self, screen: Display, point: [i32; 2]) -> Option<[i32; 2]> {
+        if !self.screen.same_monitor(screen) {
+            return None;
+        }
+        let pixel = screen.pixel(point, self.pixels);
+        let [x, y, w, h] = self.crop;
+        let (a, b) = (pixel[0] - x as i32, pixel[1] - y as i32);
+        ((0..w as i32).contains(&a) && (0..h as i32).contains(&b)).then_some([a, b])
+    }
+    pub fn capture(&self, screen: Display) -> Result<DynamicImage> {
+        if !self.screen.same_monitor(screen) {
+            return Err("Select the area again.".into());
+        }
+        #[cfg(windows)]
+        if screen.fullscreen.is_none() {
+            return screen.capture_region(self.crop);
+        }
+        let image = screen.capture()?;
+        if image.dimensions() != self.pixels.into() {
+            return Err("Display scale changed.".into());
+        }
+        let [x, y, w, h] = self.crop;
+        Ok(image.crop_imm(x, y, w, h))
+    }
+}
+
 pub enum Event {
+    Selected(u64, Region),
     Frozen(u64, std::result::Result<Vec<Snapshot>, String>),
     Text(u64, std::result::Result<String, String>),
 }
@@ -138,12 +173,15 @@ pub struct Area {
     restore: bool,
     language: String,
     busy: bool,
+    hover: bool,
+    pub selected: Option<Region>,
 }
 impl Area {
     pub fn start(
         &mut self,
         window: &Window,
         language: String,
+        hover: bool,
         proxy: EventLoopProxy<Message>,
     ) -> Result<()> {
         if self.busy {
@@ -161,6 +199,7 @@ impl Area {
         }
         self.restore = window.is_visible();
         self.language = language;
+        self.hover = hover;
         self.generation += 1;
         self.busy = true;
         window.set_visible(false);
@@ -223,6 +262,11 @@ impl Area {
                 {
                     active.window.set_focus();
                 }
+            }
+            Event::Selected(id, region) if self.generation == id => {
+                self.restore = false;
+                self.cancel(window);
+                self.selected = Some(region);
             }
             Event::Text(id, result) if self.generation == id => {
                 self.cancel(window);
@@ -288,6 +332,16 @@ impl Area {
                     overlay.window.request_redraw();
                     return;
                 };
+                if self.hover {
+                    let region = Region {
+                        screen: overlay.snapshot.screen,
+                        pixels: overlay.snapshot.image.dimensions().into(),
+                        crop: [x, y, w, h],
+                    };
+                    let _ =
+                        proxy.send_event(Message::Area(Event::Selected(self.generation, region)));
+                    return;
+                }
                 let crop = overlay.snapshot.image.crop_imm(x, y, w, h);
                 self.overlays.clear();
                 let generation = self.generation;

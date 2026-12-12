@@ -67,7 +67,7 @@ def main():
         root = Path(temp)
         create_library(root / "dictionaries")
         settings = {"scanKeys": {"en": {"hold":"F8", "pin":"F9", "dismiss":"F10", "reserve":True}},
-                    "shortcuts": {"en": {"search":"F7", "grab":"F6"}},
+                    "shortcuts": {"en": {"search":"F7", "grab":"F6", "hover":"F5", "copyHover":"F4"}},
                     "history": {"enabled":True, "pinned":True, "hover":False}}
         (root / "settings.json").write_text(json.dumps(settings))
         proc = subprocess.Popen([exe.resolve(), "--data-dir", root, "--profile", "en", "--scan", "--exit-on-close"], cwd=root)
@@ -152,9 +152,9 @@ def main():
                 if pid.value == proc.pid and title.value.endswith("Grab text"):
                     return handle
 
-            def grab():
-                user.keybd_event(0x75, 0, 0, 0)
-                user.keybd_event(0x75, 0, 2, 0)
+            def grab(code=0x75):
+                user.keybd_event(code, 0, 0, 0)
+                user.keybd_event(code, 0, 2, 0)
                 overlay = wait(selector)
                 assert overlay and not visible(), "Missing frozen region selector"
                 return overlay
@@ -163,17 +163,31 @@ def main():
             user.keybd_event(0x1B, 0, 0, 0)
             user.keybd_event(0x1B, 0, 2, 0)
             assert wait(visible) and sequence == user.GetClipboardSequenceNumber(), "Grab cancellation failed"
-            overlay = grab()
-            bounds = wintypes.RECT()
-            assert user.GetWindowRect(overlay, ctypes.byref(bounds))
-            assert (bounds.left, bounds.top, bounds.right, bounds.bottom) == (rect.left, rect.top, rect.right, rect.bottom)
-            for dx, dy, move, button in [(160, 90, 0, 0x201), (-160, -90, 1, 0x202)]:
-                point = ((y + dy - bounds.top) << 16) | (x + dx - bounds.left)
-                user.SendMessageW(overlay, 0x200, move, point)
-                user.SendMessageW(overlay, button, 1 - move, point)
+            def drag(overlay):
+                bounds = wintypes.RECT()
+                assert user.GetWindowRect(overlay, ctypes.byref(bounds))
+                assert (bounds.left, bounds.top, bounds.right, bounds.bottom) == (rect.left, rect.top, rect.right, rect.bottom)
+                for dx, dy, move, button in [(160, 90, 0, 0x201), (-160, -90, 1, 0x202)]:
+                    point = ((y + dy - bounds.top) << 16) | (x + dx - bounds.left)
+                    user.SendMessageW(overlay, 0x200, move, point)
+                    user.SendMessageW(overlay, button, 1 - move, point)
+            drag(grab())
             assert wait(lambda: visible() and sequence != user.GetClipboardSequenceNumber()), "Grab did not copy"
             assert app.clipboard().text().strip().lower() == "run"
             print("Grab text cancellation, reverse drag, OCR and clipboard passed", flush=True)
+            drag(grab(0x74))
+            assert wait(lambda: visible() and focused()), "Hover area did not preview"
+            fixture.setText("ran")
+            fixture.repaint()
+            sequence = user.GetClipboardSequenceNumber()
+            key(0x73, True)
+            key(0x73, False)
+            assert wait(lambda: sequence != user.GetClipboardSequenceNumber()), "Copy hover area failed"
+            assert app.clipboard().text().strip().lower() == "ran"
+            assert wait(lambda: visible() and focused()), "Updated hover preview missing"
+            user.SetCursorPos(x + 240, y)
+            assert wait(lambda: not visible()), "Leaving hover area did not hide preview"
+            print("Hover area, copy after text change and pointer exit passed", flush=True)
         finally:
             user.SetCursorPos(cursor.x, cursor.y)
             if windows:

@@ -115,6 +115,9 @@ impl Display {
         json!({"point":[x+point[0],y+point[1]],"area":self.bounds,"origin":[x,y],"scale":1.0,
                "preference":"more_room","vertical":vertical,"expand_down":false,"source":null})
     }
+    pub fn same_monitor(self, other: Self) -> bool {
+        self == other
+    }
     pub fn capture(self) -> Result<DynamicImage> {
         if !CGPreflightScreenCaptureAccess() {
             return Err("Screen Recording permission required.".into());
@@ -219,4 +222,8 @@ mod tests {
             json!([-1328, -75])
         );
     }
+}
+
+pub fn exclude(_window: &Window, _enabled: bool) -> bool {
+    objc2::available!(macos = 14.0)
 }

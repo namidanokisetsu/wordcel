@@ -9,8 +9,16 @@ use wordcel_web::Result;
 pub struct Tray {
     icon: TrayIcon,
     profiles: Submenu,
+    hover: CheckMenuItem,
+    area: MenuItem,
+    copy: MenuItem,
 }
 impl Tray {
+    pub fn hover(&self, active: bool) {
+        self.hover.set_checked(active);
+        self.copy.set_enabled(active);
+        self.area.set_enabled(active);
+    }
     pub fn update(&self, data: &serde_json::Value) -> Result<()> {
         let Some(active) = data["language"].as_str() else {
             return Ok(());
@@ -55,6 +63,9 @@ pub fn build(proxy: EventLoopProxy<Message>) -> Result<Tray> {
     let icon = Icon::from_rgba(image.into_raw(), 32, 32)?;
     let menu = Menu::new();
     let profiles = Submenu::new("Profile", true);
+    let hover = CheckMenuItem::with_id("hover", "Hover scan", true, false, None);
+    let area = MenuItem::with_id("area", "Select hover area", false, None);
+    let copy = MenuItem::with_id("copyHover", "Copy hover area", false, None);
     for (id, title) in [
         ("search", "Search"),
         ("scan", "Scan"),
@@ -63,6 +74,11 @@ pub fn build(proxy: EventLoopProxy<Message>) -> Result<Tray> {
         ("profile", "Profiles"),
         ("quit", "Quit"),
     ] {
+        if id == "grab" {
+            menu.append(&hover)?;
+            menu.append(&area)?;
+            menu.append(&copy)?;
+        }
         if id == "profile" {
             menu.append(&profiles)?;
         }
@@ -99,6 +115,9 @@ pub fn build(proxy: EventLoopProxy<Message>) -> Result<Tray> {
     }));
     Ok(Tray {
         icon: tray,
+        hover,
+        area,
+        copy,
         profiles,
     })
 }

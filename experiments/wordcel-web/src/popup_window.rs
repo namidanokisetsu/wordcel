@@ -70,6 +70,7 @@ impl PopupWindow {
     #[cfg(any(windows, target_os = "macos"))]
     pub fn end_scan(&mut self, window: &Window) {
         crate::scan::live::visible(window, false);
+        crate::scan::live::exclude(window, false);
         window.set_always_on_top(false);
         #[cfg(target_os = "macos")]
         if let Some(behavior) = self.saved_behavior.take() {

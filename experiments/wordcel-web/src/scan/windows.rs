@@ -126,6 +126,17 @@ impl Display {
             "expand_down":false,"source":null})
     }
 
+    pub fn same_monitor(self, other: Self) -> bool {
+        self.bounds == other.bounds && self.scale == other.scale
+    }
+    pub fn capture_region(&self, [x, y, w, h]: [u32; 4]) -> Result<DynamicImage> {
+        self.capture_rect([
+            self.bounds[0] + x as i32,
+            self.bounds[1] + y as i32,
+            w as i32,
+            h as i32,
+        ])
+    }
     pub fn capture(&self) -> Result<DynamicImage> {
         if self.fullscreen.is_some() {
             match duplication::capture(self.bounds) {
@@ -134,12 +145,15 @@ impl Display {
                 Err(error) => eprintln!("Desktop duplication unavailable: {error}"),
             }
         }
+        self.capture_rect(self.bounds)
+    }
+    fn capture_rect(&self, rect: [i32; 4]) -> Result<DynamicImage> {
         unsafe {
             let screen = GetDC(None);
             if screen.is_invalid() {
                 return Err("Screen unavailable.".into());
             }
-            let pixels = copy(screen, self.bounds);
+            let pixels = copy(screen, rect);
             ReleaseDC(None, screen);
             pixels
         }
@@ -329,5 +343,21 @@ pub fn visible(window: &tao::window::Window, show: bool) {
             0,
             flags | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
         );
+    }
+}
+
+pub fn exclude(window: &tao::window::Window, enabled: bool) -> bool {
+    use tao::platform::windows::WindowExtWindows;
+    use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
+    unsafe {
+        SetWindowDisplayAffinity(
+            HWND(window.hwnd() as _),
+            if enabled {
+                WDA_EXCLUDEFROMCAPTURE
+            } else {
+                WDA_NONE
+            },
+        )
+        .is_ok()
     }
 }

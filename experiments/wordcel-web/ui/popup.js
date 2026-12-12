@@ -440,7 +440,7 @@ let scanKeys = {}, draftKeys, recording;
 const keyLabel = code => code.split(",").map(group => group.split("+").map(key =>
     key.replace(/^Key/, "").replace(/(Left|Right)$/, " $1")).join("+")).join(" / ");
 let shortcuts = {}, draftShortcuts = {}, shortcutKey = null;
-const shortcutLabels = {search:"Search", translate:"Translate", grab:"Grab text", scan:"Toggle Scan", next:"Next profile", previous:"Previous profile"};
+const shortcutLabels = {search:"Search", translate:"Translate", grab:"Grab text", hover:"Hover scan", copyHover:"Copy hover area", scan:"Toggle Scan", next:"Next profile", previous:"Previous profile"};
 function shortcutSettings(data) {
     element("shortcut-options").hidden = !Object.hasOwn(data,"shortcuts");
     shortcuts = data.shortcuts || {};
@@ -466,7 +466,7 @@ function shortcutRows(active = null) {
     }
 }
 element("shortcut-preset").onclick = () => {
-    draftShortcuts = {search:"Control+Shift+KeyD", translate:"Control+Shift+KeyT", grab:"Control+Shift+KeyX", scan:"Control+Shift+KeyH", next:"Control+PageDown", previous:"Control+PageUp"};
+    draftShortcuts = {search:"Control+Shift+KeyD", translate:"Control+Shift+KeyT", grab:"Control+Shift+KeyX", hover:"Control+Shift+KeyH", copyHover:"Control+Shift+KeyY", scan:"Control+Shift+KeyS", next:"Control+PageDown", previous:"Control+PageUp"};
     shortcutRows();
 };
 element("shortcut-save").onclick = () => send("shortcuts",{bindings:draftShortcuts});
@@ -563,6 +563,10 @@ window.switchProfile = id => {
     if (pinned) pin.click();
     language.value = id;
     changeProfile("select");
+};
+window.beginHover = () => {
+    if (pinned) pin.click();
+    element("scan").click();
 };
 element("scan").onclick = () => {
     if (pinned || composing || beforeScan) return;

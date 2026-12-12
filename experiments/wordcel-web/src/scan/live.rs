@@ -1,4 +1,5 @@
-pub use super::platform::visible;
+use super::area::Region;
+pub use super::platform::{exclude, visible};
 use super::{
     platform::{left_button, pressed, Display},
     Recognizer, Scan,
@@ -199,7 +200,8 @@ fn scan_bindings() {
 
 pub enum Event {
     Start(String, Keys),
-    Capture(u64, Display, Sender<(u64, Display)>),
+    Capture(u64, Display, bool, Sender<(u64, Display, bool)>),
+    Copied(std::result::Result<String, String>),
     Hide,
     Pin,
     Unpin,
@@ -213,6 +215,9 @@ pub struct Session {
     pub generation: Arc<AtomicU64>,
     pub pinned: Arc<AtomicBool>,
     stopped: Arc<AtomicBool>,
+    pub region: Option<Region>,
+    pub excluded: bool,
+    capture: Sender<(u64, Display, bool)>,
 }
 
 impl Drop for Session {
@@ -222,9 +227,25 @@ impl Drop for Session {
 }
 
 impl Session {
+    pub fn copy_area(&self, window: &tao::window::Window) {
+        if let Some(region) = self.region {
+            if let Some(screen) = window
+                .available_monitors()
+                .filter_map(|m| Display::from_handle(&m).ok())
+                .find(|s| region.screen.same_monitor(*s))
+            {
+                if !self.excluded {
+                    visible(window, false);
+                }
+                let _ = self.capture.send((0, screen, true));
+            }
+        }
+    }
     pub fn start(
         language: String,
         keys: Keys,
+        region: Option<Region>,
+        excluded: bool,
         commands: Sender<Action>,
         proxy: EventLoopProxy<Message>,
     ) -> Self {
@@ -232,15 +253,20 @@ impl Session {
         let stopped = Arc::new(AtomicBool::new(false));
         let generation = Arc::new(AtomicU64::new(0));
         let pinned = Arc::new(AtomicBool::new(false));
+        let (request, rx) = mpsc::channel::<(u64, Display, bool)>();
         let session = Self {
+            region,
+            excluded,
+            capture: request.clone(),
             pinned: pinned.clone(),
             id,
             generation: generation.clone(),
             stopped: stopped.clone(),
         };
-        let (request, rx) = mpsc::channel::<(u64, Display)>();
+
         let (result, frames) = mpsc::channel();
-        let token = generation.clone();
+        let active = Arc::new(AtomicU64::new(0));
+        let token = active.clone();
         let stop = stopped.clone();
         let code = language.clone();
         let errors = proxy.clone();
@@ -252,17 +278,31 @@ impl Session {
                     return;
                 }
             };
-            for (ticket, screen) in rx {
+            for (ticket, screen, regional) in rx {
                 if stop.load(SeqCst) {
                     break;
+                }
+                if ticket == 0 {
+                    if let Some(region) = region {
+                        let text = region
+                            .capture(screen)
+                            .and_then(|image| engine.scan(image))
+                            .map(|blocks| wordcel_web::region::passage(&blocks))
+                            .map_err(|e| e.to_string());
+                        let _ = errors.send_event(Message::Live(id, Event::Copied(text)));
+                    }
+                    continue;
                 }
                 if token.load(SeqCst) != ticket {
                     continue;
                 }
-                let scan = screen
-                    .capture()
-                    .and_then(|image| Scan::recognize(&engine, image))
-                    .map_err(|e| e.to_string());
+                let scan = if regional {
+                    region.unwrap().capture(screen)
+                } else {
+                    screen.capture()
+                }
+                .and_then(|image| Scan::recognize(&engine, image))
+                .map_err(|e| e.to_string());
                 if result.send((ticket, scan)).is_err() {
                     break;
                 }
@@ -274,6 +314,7 @@ impl Session {
             let mut navigation = super::windows::navigation::Navigation::default();
             #[cfg(windows)]
             let reserved = keys.reserved();
+            let mut refresh = None;
             let mut display = None;
             let mut frame = None;
             let mut last = None;
@@ -320,7 +361,11 @@ impl Session {
                 while let Ok((key, value)) = frames.try_recv() {
                     if key == ticket {
                         match value {
-                            Ok(scan) => frame = Some(scan),
+                            Ok(scan) => {
+                                frame = Some(scan);
+                                cursor = None;
+                                refresh = Some(std::time::Instant::now());
+                            }
                             Err(e) => {
                                 send(Event::End(Some(e)));
                                 return;
@@ -328,10 +373,25 @@ impl Session {
                         }
                     }
                 }
-                if !held(&keys.hold, is_pressed) {
+                let hold = held(&keys.hold, is_pressed);
+                let pointer = if hold || region.is_some() {
+                    match Display::pointer() {
+                        Ok(value) => Some(value),
+                        Err(_) => {
+                            send(Event::End(Some("Screen unavailable.".into())));
+                            break;
+                        }
+                    }
+                } else {
+                    None
+                };
+                let local =
+                    pointer.and_then(|(screen, point)| region.and_then(|r| r.local(screen, point)));
+                if !hold && local.is_none() {
                     if display.take().is_some() {
                         generation.store(0, SeqCst);
                         ticket = 0;
+                        active.store(0, SeqCst);
                         frame = None;
                         last = None;
                         if !send(Event::Hide) {
@@ -340,20 +400,29 @@ impl Session {
                     }
                     continue;
                 }
-                let Ok((screen, point)) = Display::pointer() else {
-                    send(Event::End(Some("Screen unavailable.".into())));
-                    break;
-                };
-                if display != Some(screen) {
+                let (screen, point) = pointer.unwrap();
+                let regional = !hold;
+                if display != Some((screen, regional)) {
                     #[cfg(windows)]
                     navigation.remember();
-                    display = Some(screen);
+                    display = Some((screen, regional));
+                    refresh = None;
                     ticket = NEXT.fetch_add(1, SeqCst);
                     generation.store(ticket, SeqCst);
+                    active.store(ticket, SeqCst);
                     frame = None;
                     cursor = None;
                     last = None;
-                    if !send(Event::Capture(ticket, screen, request.clone())) {
+                    if !send(Event::Capture(ticket, screen, regional, request.clone())) {
+                        break;
+                    }
+                }
+                if regional
+                    && (excluded || last.is_none())
+                    && refresh.is_some_and(|t| t.elapsed() >= Duration::from_millis(500))
+                {
+                    refresh = None;
+                    if request.send((ticket, screen, true)).is_err() {
                         break;
                     }
                 }
@@ -369,8 +438,14 @@ impl Session {
                     continue;
                 }
                 cursor = Some(point);
-                if let Some(mut selection) = scan.select(screen.pixel(point, scan.size), &language)
-                {
+                if let Some(mut selection) = scan.select(
+                    if regional {
+                        local.unwrap()
+                    } else {
+                        screen.pixel(point, scan.size)
+                    },
+                    &language,
+                ) {
                     let identity = (selection.text.clone(), selection.start, selection.end);
                     if last.as_ref() == Some(&identity) {
                         continue;
