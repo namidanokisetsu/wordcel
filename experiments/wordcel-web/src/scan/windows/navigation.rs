@@ -5,6 +5,7 @@ pub struct Navigation {
     owner: isize,
     keys: Vec<i32>,
     reserved: Vec<u16>,
+    presses: Vec<u16>,
 }
 
 fn foreground() -> isize {
@@ -57,6 +58,7 @@ impl Navigation {
         } else {
             self.clear();
         }
+        self.presses.clear();
         if self.keys.is_empty() && self.reserved.is_empty() {
             return;
         }
@@ -65,7 +67,17 @@ impl Navigation {
             let code = msg.wParam.0 as i32;
             if self.keys.contains(&code) && self.owner == foreground() {
                 scroll(code)
+            } else if self.reserved.contains(&(code as u16)) {
+                self.presses.push(code as u16);
             }
+        }
+    }
+
+    // WM_HOTKEY preserves taps shorter than the keyboard polling interval.
+    pub fn edge(&self, code: Option<u16>, polled: bool) -> bool {
+        match code {
+            Some(key) if self.reserved.contains(&key) => self.presses.contains(&key),
+            _ => polled,
         }
     }
 

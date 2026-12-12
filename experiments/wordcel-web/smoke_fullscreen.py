@@ -103,27 +103,23 @@ def main():
                 assert wait(visible), "Missing preview"
                 assert focused(), "Preview activated the overlay"
                 key(0x78, True)
-                try:
-                    def recorded():
-                        db = root / "history.sqlite3"
-                        if not db.exists():
-                            return False
-                        try:
-                            with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as connection:
-                                return connection.execute("SELECT form FROM encounters").fetchall() == [("run",)]
-                        except sqlite3.OperationalError:
-                            return False
-                    assert wait(recorded), "Missing pointed OCR pin"
-                finally:
-                    key(0x78, False)
+                key(0x78, False)
+                def recorded():
+                    db = root / "history.sqlite3"
+                    if not db.exists():
+                        return False
+                    try:
+                        with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as connection:
+                            return connection.execute("SELECT form FROM encounters").fetchall() == [("run",)]
+                    except sqlite3.OperationalError:
+                        return False
+                assert wait(recorded), "Missing pointed OCR pin"
             finally:
                 key(0x77, False)
             assert visible() and focused(), "Pin took focus"
             key(0x79, True)
-            try:
-                assert wait(lambda: not visible()) and focused(), "Dismissal failed"
-            finally:
-                key(0x79, False)
+            key(0x79, False)
+            assert wait(lambda: not visible()) and focused(), "Dismissal failed"
             app.processEvents()
             assert not received.intersection({0x77, 0x78, 0x79}), "Reserved key reached fixture"
             print("Borderless capture, pointed run, preview, pin, dismissal and focus passed", flush=True)

@@ -295,6 +295,8 @@ impl Session {
                 }
                 let esc = is_pressed(&keys.dismiss);
                 let dismiss = esc && !escape;
+                #[cfg(windows)]
+                let dismiss = navigation.edge(codes(&keys.dismiss).map(|p| p.0), dismiss);
                 escape = esc;
                 if dismiss {
                     if pinned.load(SeqCst) {
@@ -312,6 +314,8 @@ impl Session {
                 }
                 let down = is_pressed(&keys.pin);
                 let clicked = down && !mouse;
+                #[cfg(windows)]
+                let clicked = navigation.edge(codes(&keys.pin).map(|p| p.0), clicked);
                 mouse = down;
                 while let Ok((key, value)) = frames.try_recv() {
                     if key == ticket {
