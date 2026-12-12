@@ -1,3 +1,4 @@
+pub mod managed;
 use crate::Result;
 use regex::Regex;
 use serde_json::Value;
@@ -149,6 +150,13 @@ use std::time::{Duration, Instant};
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
     pub enabled: bool,
+    pub provider: String,
+    pub profile: String,
+    pub backend: String,
+    pub keep_warm: bool,
+    pub auto_start: bool,
+    #[serde(skip)]
+    pub authorization: Option<String>,
     pub endpoint: String,
     pub model: String,
     pub stream: bool,
@@ -158,6 +166,12 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             enabled: false,
+            provider: "custom".into(),
+            profile: "compact".into(),
+            backend: "automatic".into(),
+            keep_warm: false,
+            auto_start: true,
+            authorization: None,
             endpoint: "http://127.0.0.1:8766/v1".into(),
             model: "hy-mt3".into(),
             stream: true,
@@ -174,6 +188,18 @@ pub fn local_endpoint(s: &str) -> Option<String> {
 }
 impl Settings {
     pub fn validate(&mut self) -> Result<()> {
+        if !matches!(self.provider.as_str(), "server" | "custom")
+            || !matches!(
+                self.backend.as_str(),
+                "automatic" | "cpu" | "vulkan" | "cuda"
+            )
+        {
+            return Err("Choose a local translation provider and backend.".into());
+        }
+        if self.provider == "server" && self.authorization.is_none() {
+            self.endpoint = Self::default().endpoint;
+            self.model = "hy-mt3".into();
+        }
         self.endpoint = local_endpoint(&self.endpoint).ok_or("Use a local HTTP endpoint.")?;
         if self.model.trim().is_empty()
             || self.model.chars().count() > 200
@@ -273,8 +299,11 @@ pub fn translate(
         let prompt=format!("Translate the following text into {target}. Note that you should only output the translated result without any additional explanation:\n{part}");
         let request = json!({"model":settings.model,"messages":[{"role":"user","content":prompt}],
  "temperature":0.7,"top_p":0.6,"top_k":20,"repeat_penalty":1.05,"min_p":0.0,"max_tokens":4096,"stream":settings.stream});
-        let mut response = agent
-            .post(format!("{}/chat/completions", settings.endpoint))
+        let mut post = agent.post(format!("{}/chat/completions", settings.endpoint));
+        if let Some(auth) = &settings.authorization {
+            post = post.header("Authorization", auth);
+        }
+        let mut response = post
             .header(
                 "Accept",
                 if settings.stream {

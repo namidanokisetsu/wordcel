@@ -75,8 +75,17 @@
 <p id="audio-error" role="status"></p><div class="buttons"><button id="audio-close">Close</button><button id="audio-apply">Apply</button></div></dialog>
 <dialog id="translation-panel" aria-label="Translation">
 <label><input id="translation-enabled" type="checkbox"> Local translation</label>
+<label>Provider <select id="translation-provider"><option value="server">Hy-MT3</option><option value="custom">Custom server</option></select></label>
+<div id="managed-model">
+<label>Model <select id="translation-profile"><option value="compact">Compact</option><option value="lightweight">Lightweight</option><option value="quality">Quality</option></select></label>
+<label>Backend <select id="translation-backend"><option value="automatic">Automatic</option><option value="cpu">CPU</option><option value="vulkan">Vulkan</option><option value="cuda">CUDA</option></select></label>
+<label><input id="translation-auto_start" type="checkbox"> Start server on demand</label>
+<label><input id="translation-keep_warm" type="checkbox"> Keep model loaded</label>
+</div>
+<div id="custom-server">
 <label>Server <input id="translation-endpoint"></label>
 <label>Model <input id="translation-model"></label>
+</div>
 <label>Passage size <input id="translation-chunk_size" type="number" min="256" max="2000"></label>
 <label><input id="translation-stream" type="checkbox"> Stream translation</label>
 <p id="translation-error" role="status"></p>

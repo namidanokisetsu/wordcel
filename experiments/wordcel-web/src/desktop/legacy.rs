@@ -168,6 +168,23 @@ fn convert(ini: &Ini) -> Result<Value> {
             }
         }
         profile["display"] = display;
+        if let Some(mut item) = get("translation")
+            .and_then(|s| serde_json::from_str::<wordcel_web::translation::Settings>(&s).ok())
+        {
+            item.enabled = get("translation_enabled").is_none() || enabled("translation_enabled");
+            if item.provider == "server" {
+                item.auto_start = true;
+            } else if let Some(shared) = get("translation_connection").filter(|s| !s.is_empty()) {
+                for (key, value) in [("endpoint", &mut item.endpoint), ("model", &mut item.model)] {
+                    if let Some(v) = ini.get(&format!("connections/translation/{shared}/{key}")) {
+                        *value = v;
+                    }
+                }
+            }
+            if item.validate().is_ok() {
+                out["translation"][&id] = json!(item);
+            }
+        }
         if ["enabled", "model", "deck", "connection", "fields"]
             .iter()
             .any(|key| get(&format!("anki/{key}")).is_some())

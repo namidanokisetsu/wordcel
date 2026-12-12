@@ -521,7 +521,12 @@ pub fn serve(
         .start(options.root.join("history.sqlite3"), proxy.clone());
     let mut job: Option<Arc<AtomicBool>> = None;
     let mut audio = audio::Worker::default();
-    let mut translator: Option<ureq::Agent> = None;
+    let mut translator: Option<(ureq::Agent, Arc<AtomicBool>)> = None;
+    let manager = Arc::new(wordcel_web::translation::managed::Manager::default());
+    let models = ProjectDirs::from("org", "Wordcel", "Wordcel Rust Dev")
+        .ok_or("Missing application data directory")?
+        .data_local_dir()
+        .join("translation");
     let timing = std::env::var("WORDCEL_TIMING").as_deref() == Ok("1");
     let fixture = match std::env::var("WORDCEL_ANKI_PROBE") {
         Ok(nonce) if options.report.is_some() && !options.writable => {
@@ -539,8 +544,12 @@ pub fn serve(
                 | Action::Close
                 | Action::Profile { .. }
         ) {
-            if let Some(agent) = translator.take() {
+            if let Some((agent, cancel)) = translator.take() {
+                cancel.store(true, Ordering::Release);
                 agent.shutdown();
+            }
+            if matches!(action, Action::Close | Action::TranslationSettings { .. }) {
+                manager.stop();
             }
         }
         let data = match action {
@@ -802,7 +811,7 @@ pub fn serve(
                 target,
                 profile,
             } => {
-                let settings = app.translation_for(&profile);
+                let mut settings = app.translation_for(&profile);
                 let lang = app.language(&profile);
                 let partner = app.partner(&profile);
                 if !app.accepts(&profile)
@@ -814,12 +823,22 @@ pub fn serve(
                     json!({"version":1,"type":"translation","id":id,"error":"Check translation languages and text length.","done":true})
                 } else {
                     let agent = wordcel_web::translation::agent();
-                    translator = Some(agent.clone());
+                    let cancelled = Arc::new(AtomicBool::new(false));
+                    translator = Some((agent.clone(), cancelled.clone()));
+                    let manager = manager.clone();
+                    let models = models.clone();
                     let proxy = proxy.clone();
                     std::thread::spawn(move || {
                         let emit = |value: &str, done: bool, error: Option<String>| {
                             let _=proxy.send_event(Message::Result(json!({"version":1,"type":"translation","id":id,"value":value,"done":done,"error":error})));
                         };
+                        if let Err(e) = manager.prepare(&models, &mut settings, &cancelled) {
+                            emit("", true, Some(e.to_string()));
+                            return;
+                        }
+                        if cancelled.load(Ordering::Acquire) {
+                            return;
+                        }
                         match wordcel_web::translation::translate(
                             &agent,
                             settings,

@@ -77,6 +77,7 @@ def check_settings(command, root, library, env):
                 "profiles/game/scale":120, "profiles/game/theme_name":"Tokyo Night",
                 "profiles/game/popup/back_shortcut":"Ctrl+Alt+J",
                 "profiles/game/hotkey":"<ctrl>+<shift>+d","profiles/game/copy_hotkey":"<ctrl>+<shift>+x",
+                "profiles/game/translation":json.dumps(dict(provider="server", profile="compact", backend="automatic",keep_warm=True)),
                 "profiles/game/translation_hotkey":"","profiles/game/hover_hotkey":"<f8>",
                 "profiles/game/copy_hover_hotkey":"<f9>",
                 "profiles/game/dictionaries/order":["A","B"], "profiles/game/dictionaries/disabled":["B"]}.items():
@@ -97,6 +98,9 @@ def check_settings(command, root, library, env):
     keys = data["shortcuts"]["game"]
     assert (keys["search"],keys["grab"],keys["translate"],keys["hover"],keys["copyHover"]) == (
         "Control+Shift+KeyD","Control+Shift+KeyX","","F8","F9")
+    translation = data["translation"]["game"]
+    assert translation["enabled"] and translation["keep_warm"] and translation["auto_start"]
+    assert translation["provider"] == "server" and translation["profile"] == "compact"
     game = data["profiles"]["game"]
     assert not game["selection"] and game["automaticSelection"] and game["name"] == name
     a = load_settings(settings,"game")

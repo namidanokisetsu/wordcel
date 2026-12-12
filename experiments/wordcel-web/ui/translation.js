@@ -23,11 +23,17 @@ function localTranslation(element, send, page) {
             box.hidden = !output.textContent || button.hidden;
         }
     }
+    const provider = element("translation-provider");
+    provider.onchange = () => {
+        element("managed-model").hidden = provider.value !== "server";
+        element("custom-server").hidden = provider.value === "server";
+    };
     element("translation-options").onclick = () => {
         for (const [key, value] of Object.entries(settings)) {
             const field = element("translation-" + key);
             field[field.type === "checkbox" ? "checked" : "value"] = value;
         }
+        provider.onchange();
         element("translation-error").textContent = "";
         navigation.present(panel);
     };
