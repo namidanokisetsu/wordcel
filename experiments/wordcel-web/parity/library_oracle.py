@@ -31,6 +31,12 @@ with closing(SearchEngine(sys.argv[1])) as engine:
             result = get_profile(request["language"]).word_spans(request["text"])
         elif kind == "romaji":
             result = kana_candidates(request["text"])
+        elif kind == "search":
+            result = asdict(engine.search(request["text"], foreign=request["foreign"],
+                pair=(request["foreign"], request["partner"]), source=request.get("source") or "auto",
+                exact_only=request["exact_only"], max_lookup_length=request["max_length"], romaji=request["romaji"]))
+            for key in ("translation", "translation_model", "analyses"):
+                assert not result.pop(key)
         elif kind == "reverse":
             result = [asdict(e) for e in db.reverse(**request)]
         elif kind == "suggest":

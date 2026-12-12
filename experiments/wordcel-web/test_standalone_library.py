@@ -93,6 +93,11 @@ class StandaloneLibraryTests(unittest.TestCase):
             queries = [("en", "ran"), ("ja", "にほん"), ("ja", "ニホン"), ("ja", "ﾆﾎﾝ"), ("ja", "新"),
                        ("ja", "旧"), ("tr", "kitap"), ("tr", "KİTAPLAR"), ("tr", "isigi"), ("tr", "sik")]
             requests = [dict(kind="inventory")]
+            for profile, query in [("tr","kitap"), ("tr"," kitApLar "), ("tr","race"), ("tr","run"), ("tr","isigi"),
+                                   ("tr","kitax"), ("tr","not a sentence?"), ("ja","日本"), ("ja","nihon"), ("ja","Japan"),
+                                   ("ja","日本へ"), ("ja","𠀋"), ("en","ran"), ("en","日本"), ("en","run"), ("tr","")]:
+                requests += [dict(kind="search", foreign=profile, partner="ja" if profile == "en" else "en",
+                                  text=query, exact_only=exact, romaji=True, max_length=25) for exact in (True,False)]
             for lang in ("tr", "en", "ja", "zh-Hans", "th", "ar"):
                 requests += [dict(kind="spans", language=lang, text=text) for text in
                              ("前𠀋へ。 ガ", "Ankara’ya ².² 12,5", "كِتَاب ته\u200cران", "กี่บาท")]

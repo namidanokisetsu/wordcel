@@ -1,0 +1,330 @@
+use crate::{
+    deconjugator::Deconjugator,
+    inventory::Library,
+    japanese,
+    language::{alphanumeric, unspaced, word_spans},
+    lookup::Entry,
+    romaji, Result,
+};
+use indexmap::IndexSet;
+use rusqlite::OptionalExtension;
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::collections::HashSet;
+
+pub struct Search {
+    pub library: Library,
+    rules: Deconjugator,
+}
+
+#[derive(Serialize)]
+pub struct SearchResult {
+    pub text: String,
+    pub source: String,
+    pub target: String,
+    pub entries: Vec<Entry>,
+    pub suggestions: Vec<String>,
+    pub message: String,
+    pub kanji: Vec<Value>,
+    pub matched_length: usize,
+}
+
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c| {
+        !alphanumeric(c)
+            || unicode_general_category::get_general_category(c)
+                == unicode_general_category::GeneralCategory::DecimalNumber
+    })
+    .filter(|s| !s.is_empty())
+}
+
+pub fn sentence(text: &str) -> bool {
+    words(text).take(3).count() > 2
+        || text
+            .trim()
+            .contains(['。', '！', '？', '!', '?', '\n', '、'])
+        || text.trim().ends_with('.')
+        || text
+            .chars()
+            .zip(text.chars().skip(1))
+            .any(|(a, b)| a == '.' && b.is_whitespace())
+}
+
+fn han_language(s: &str) -> bool {
+    matches!(s, "cmn" | "yue") || s.starts_with("zh")
+}
+
+impl Search {
+    pub fn japanese(
+        &self,
+        text: &str,
+        max_length: usize,
+        full_only: bool,
+        prefer_spelling: bool,
+    ) -> Result<(Vec<Entry>, usize)> {
+        japanese::search(
+            &self.library,
+            &self.rules,
+            text,
+            max_length,
+            full_only,
+            prefer_spelling,
+        )
+    }
+    pub fn new(library: Library) -> Self {
+        Self {
+            library,
+            rules: Deconjugator::bundled(),
+        }
+    }
+
+    fn detect<'a>(&self, text: &str, foreign: &'a str, partner: &'a str) -> Result<&'a str> {
+        let pair = [foreign, partner];
+        if text
+            .chars()
+            .any(|c| matches!(c, '\u{3040}'..='\u{30ff}'|'\u{ff66}'..='\u{ff9f}'))
+        {
+            return Ok("ja");
+        }
+        if text.chars().any(|c| ('\u{3400}'..='\u{9fff}').contains(&c)) {
+            return Ok(if han_language(foreign) {
+                foreign
+            } else if pair.contains(&"ja") {
+                "ja"
+            } else if han_language(partner) {
+                partner
+            } else {
+                "ja"
+            });
+        }
+        for (start, end, codes) in [
+            ('\u{ac00}', '\u{d7af}', &["ko"][..]),
+            ('\u{0400}', '\u{04ff}', &["ru", "uk", "bg"]),
+            ('\u{0600}', '\u{06ff}', &["ar", "fa", "ur"]),
+            ('\u{0370}', '\u{03ff}', &["el"]),
+            ('\u{0590}', '\u{05ff}', &["he", "yi"]),
+        ] {
+            if text.chars().any(|c| (start..=end).contains(&c)) {
+                return Ok(if codes.contains(&foreign) {
+                    foreign
+                } else if codes.contains(&partner) {
+                    partner
+                } else {
+                    codes[0]
+                });
+            }
+        }
+        let words: Vec<_> = words(text).take(12).collect();
+        let mut turkish = text.contains(['ğ', 'ı', 'ş', 'Ğ', 'İ', 'Ş']);
+        if !words.is_empty() {
+            let threshold = words.len().div_ceil(2);
+            let hits = |lang, tolerant| -> Result<usize> {
+                let mut n = 0;
+                for w in &words {
+                    n += usize::from(
+                        !self
+                            .library
+                            .lookup(w, lang, None, Some(1), tolerant)?
+                            .is_empty(),
+                    );
+                }
+                Ok(n)
+            };
+            let mut best = ("", 0);
+            for lang in pair.into_iter().filter(|l| *l != "en") {
+                let score = hits(lang, false)?;
+                if score > best.1 {
+                    best = (lang, score)
+                }
+            }
+            if best.1 >= threshold {
+                return Ok(best.0);
+            }
+            if !turkish && pair.contains(&"tr") {
+                turkish = hits("tr", true)? >= threshold
+            }
+            if turkish
+                && !self
+                    .library
+                    .reverse(text, foreign, 1, foreign == "tr")?
+                    .is_empty()
+            {
+                turkish = false
+            }
+        }
+        Ok(if turkish { "tr" } else { "en" })
+    }
+
+    pub fn query(
+        &self,
+        text: &str,
+        foreign: &str,
+        partner: &str,
+        explicit: Option<&str>,
+        exact_only: bool,
+        use_romaji: bool,
+        max_length: usize,
+    ) -> Result<SearchResult> {
+        let text =
+            text.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c));
+        let length = text.chars().count();
+        if length > 2000 {
+            return Err("Enter at most 2,000 characters.".into());
+        }
+        let mut entries = Vec::new();
+        let mut source = explicit;
+        if exact_only {
+            let candidates = if let Some(src) = explicit {
+                vec![src]
+            } else {
+                vec![foreign, partner]
+            };
+            for lang in candidates {
+                entries = self.library.lookup(
+                    text,
+                    lang,
+                    (lang != foreign).then_some(foreign),
+                    Some(60),
+                    false,
+                )?;
+                if !entries.is_empty() {
+                    source = Some(lang);
+                    break;
+                }
+            }
+        }
+        let detected = match source {
+            Some(lang) => lang,
+            None => self.detect(text, foreign, partner)?,
+        };
+        let mut source = if detected == partner {
+            partner
+        } else {
+            foreign
+        };
+        let mut target = if source == partner { foreign } else { partner };
+        let mut matched_length = if entries.is_empty() { 0 } else { length };
+        let mut suggestions = vec![];
+        if !text.is_empty() && !exact_only {
+            if source == partner {
+                entries = self
+                    .library
+                    .lookup(text, source, Some(foreign), Some(60), true)?;
+                if entries.is_empty() {
+                    entries = self.library.reverse(text, foreign, 30, foreign == "tr")?
+                }
+            } else if source == "ja" {
+                (entries, matched_length) =
+                    japanese::search(&self.library, &self.rules, text, max_length, false, true)?;
+            } else {
+                entries = self.library.lookup(text, source, None, Some(60), true)?;
+                if entries.is_empty() && unspaced(source) {
+                    let mut previous = 0;
+                    let spans = word_spans(text, source);
+                    let mut ends = vec![];
+                    for (start, end) in spans {
+                        if start != previous || end > max_length {
+                            break;
+                        }
+                        if end < length {
+                            ends.push(end)
+                        }
+                        previous = end;
+                    }
+                    for end in ends.into_iter().rev() {
+                        entries = self.library.lookup(
+                            &text.chars().take(end).collect::<String>(),
+                            source,
+                            None,
+                            Some(60),
+                            false,
+                        )?;
+                        if !entries.is_empty() {
+                            matched_length = end;
+                            break;
+                        }
+                    }
+                }
+            }
+            if entries.is_empty() {
+                suggestions = self.library.suggest(
+                    text,
+                    if source == partner { foreign } else { source },
+                    8,
+                )?;
+            } else if matched_length == 0 {
+                matched_length = length
+            }
+        }
+        if use_romaji && foreign == "ja" && (explicit.is_none() || source == "ja") {
+            let mut converted = Vec::new();
+            for kana in romaji::candidates(text) {
+                if exact_only {
+                    converted.extend(self.library.lookup(&kana, "ja", None, Some(60), true)?)
+                } else {
+                    converted.extend(
+                        japanese::search(
+                            &self.library,
+                            &self.rules,
+                            &kana,
+                            max_length,
+                            true,
+                            false,
+                        )?
+                        .0,
+                    )
+                }
+            }
+            if !converted.is_empty() {
+                if source == "ja" && matched_length < length {
+                    entries.clear()
+                }
+                if entries.is_empty() {
+                    source = "ja";
+                    target = partner;
+                }
+                let mut seen: HashSet<_> = entries.iter().map(|e| e.id.clone()).collect();
+                entries.extend(converted.into_iter().filter(|e| seen.insert(e.id.clone())));
+                suggestions.clear();
+                matched_length = length;
+            }
+        }
+        let mut kanji = vec![];
+        if source == "ja" || target == "ja" {
+            let chars: IndexSet<_> = if entries.is_empty() {
+                text.chars().collect()
+            } else {
+                entries.iter().flat_map(|e| e.term.chars()).collect()
+            };
+            for c in chars.into_iter().filter(|&c| matches!(c as u32, 0x3400..=0x4dbf|0x4e00..=0x9fff|0xf900..=0xfaff|0x20000..=0x2fa1f|0x30000..=0x323af)) {
+                for i in self.library.active("ja", None) {
+                    let pack = &self.library.packs[i];
+                    if pack.value("kanji").parse::<u64>().unwrap_or(0) == 0 {continue}
+                    let raw: Option<String> = self.library.databases[i].prepare_cached("SELECT data FROM kanji WHERE character=?")?.query_row([c.to_string()], |r| r.get(0)).optional()?;
+                    if let Some(raw) = raw {
+                        let data: Value = serde_json::from_str(&raw)?;
+                        let mut row = json!({"character": c, "source": pack.value("title"), "components":[], "examples":[]});
+                        for k in ["onyomi","kunyomi","meanings","tags"] { row[k] = data.get(k).cloned().unwrap_or_else(|| json!([])); }
+                        row["stats"] = json!(data["stats"].as_object().into_iter().flatten().collect::<Vec<_>>());
+                        kanji.push(row);
+                    }
+                }
+            }
+        }
+        let message = if !text.is_empty() && entries.is_empty() && suggestions.is_empty() {
+            "No entry found."
+        } else {
+            ""
+        };
+        Ok(SearchResult {
+            text: text.into(),
+            source: source.into(),
+            target: target.into(),
+            entries,
+            suggestions,
+            message: message.into(),
+            kanji,
+            matched_length,
+        })
+    }
+}

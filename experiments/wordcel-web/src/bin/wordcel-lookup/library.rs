@@ -7,6 +7,15 @@ use wordcel_web::{inventory::Library, Result};
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Request {
+    Search {
+        text: String,
+        foreign: String,
+        partner: String,
+        source: Option<String>,
+        exact_only: bool,
+        romaji: bool,
+        max_length: usize,
+    },
     Romaji {
         text: String,
     },
@@ -45,11 +54,28 @@ enum Request {
 }
 
 pub fn serve(path: &Path) -> Result<()> {
-    let mut library = Library::open(path, None)?;
-    let rules = wordcel_web::deconjugator::Deconjugator::bundled();
+    let mut engine = wordcel_web::search::Search::new(Library::open(path, None)?);
     let mut output = io::BufWriter::new(io::stdout().lock());
     for line in io::stdin().lock().lines() {
+        let library = &engine.library;
         let response = match serde_json::from_str(&line?)? {
+            Request::Search {
+                text,
+                foreign,
+                partner,
+                source,
+                exact_only,
+                romaji,
+                max_length,
+            } => serde_json::to_value(engine.query(
+                &text,
+                &foreign,
+                &partner,
+                source.as_deref(),
+                exact_only,
+                romaji,
+                max_length,
+            )?)?,
             Request::Romaji { text } => serde_json::to_value(
                 wordcel_web::romaji::candidates(&text)
                     .into_iter()
@@ -74,9 +100,7 @@ pub fn serve(path: &Path) -> Result<()> {
                 max_length,
                 full_only,
                 prefer_spelling,
-            } => serde_json::to_value(wordcel_web::japanese::search(
-                &library,
-                &rules,
+            } => serde_json::to_value(engine.japanese(
                 &text,
                 max_length,
                 full_only,
@@ -84,7 +108,7 @@ pub fn serve(path: &Path) -> Result<()> {
             )?)?,
             Request::Inventory => json!({"packs": library.packs, "errors": library.errors}),
             Request::Preferences { preferences } => {
-                library = Library::open(path, Some(&preferences))?;
+                engine.library = Library::open(path, Some(&preferences))?;
                 Value::Null
             }
             Request::Lookup {
