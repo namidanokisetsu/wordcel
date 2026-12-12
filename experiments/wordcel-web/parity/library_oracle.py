@@ -75,6 +75,28 @@ with closing(SearchEngine(sys.argv[1])) as engine:
                 with patch.object(TurkishAnalyzer, "_load_family_counts", return_value=Counter(counts)):
                     turkish = TurkishAnalyzer()
             result = [asdict(r) for r in turkish.analyse(request["text"])]
+        elif kind == "crop":
+            from PyQt6.QtCore import QPointF, QRect, QRectF, QSize
+            from PyQt6.QtGui import QImage
+            from wordcel.gui.region_selector import crop_screen_image
+            drag = request["drag"]
+            size = QSize(*drag["size"])
+            rect = QRectF(QPointF(*drag["start"]), QPointF(*drag["end"])).normalized().toAlignedRect()
+            rect = rect.intersected(QRect(0, 0, *drag["size"]))
+            result = None
+            if rect.width() >= 2 and rect.height() >= 2:
+                image = QImage(*request["pixels"], QImage.Format.Format_RGB32)
+                for y in range(image.height()):
+                    for x in range(image.width()):
+                        image.setPixel(x, y, (x << 12) | y)
+                crop = crop_screen_image(image, rect, size)
+                pixel = crop.pixel(0, 0)
+                result = [(pixel >> 12) & 4095, pixel & 4095, crop.width(), crop.height()]
+        elif kind == "passage":
+            from wordcel.ocr.interface import BoundingBox, Paragraph
+            from wordcel.ocr.passage import passage_text
+            result = passage_text([Paragraph(p["full_text"], [], BoundingBox(**p["box"]), p["is_vertical"],
+                                             tuple(p.get("source_lines", []))) for p in request["paragraphs"]])
         elif kind == "frame":
             from wordcel.ocr.context import hit_paragraphs
             from wordcel.ocr.interface import BoundingBox, Paragraph, Word

@@ -83,6 +83,7 @@ fn paragraph(
     for (word, b) in items {
         let Some((separator, rest)) = remaining.split_once(&word) else {
             return Some(Paragraph {
+                source_lines: vec![],
                 full_text: text.into(),
                 words: vec![Word {
                     text: text.into(),
@@ -113,6 +114,7 @@ fn paragraph(
     }
     full.push_str(remaining);
     Some(Paragraph {
+        source_lines: vec![],
         full_text: full,
         words,
         bounds,

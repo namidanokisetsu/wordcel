@@ -122,6 +122,7 @@ fn paragraph(
         offset += length;
     }
     Some(Paragraph {
+        source_lines: vec![],
         full_text: text.into(),
         words,
         bounds: Some(area),

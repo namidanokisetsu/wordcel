@@ -47,6 +47,13 @@ enum Request {
         sources: Vec<String>,
         strict: bool,
     },
+    Passage {
+        paragraphs: Vec<wordcel_web::ocr::Paragraph>,
+    },
+    Crop {
+        drag: wordcel_web::region::Drag,
+        pixels: [u32; 2],
+    },
     Turkish {
         text: String,
     },
@@ -268,6 +275,8 @@ pub fn serve(path: &Path) -> Result<()> {
                 let clip = db.load(&text, &reading, &sources, strict)?;
                 json!([db.sources()?, clip.map(|c| (c.source, c.filename, c.data))])
             }
+            Request::Passage { paragraphs } => json!(wordcel_web::region::passage(&paragraphs)),
+            Request::Crop { drag, pixels } => json!(drag.crop(pixels)),
             Request::Lookup {
                 text,
                 language,

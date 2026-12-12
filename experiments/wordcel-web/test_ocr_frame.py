@@ -13,6 +13,22 @@ def box(x, y, w, h):
 
 
 class OCRFrameTests(unittest.TestCase):
+    def test_passage_order_and_frozen_region(self):
+        def block(text, x, y, vertical=False, lines=()):
+            return dict(full_text=text, words=[], box=box(x,y,.2,.1), is_vertical=vertical, source_lines=lines)
+
+        cases = [[block("左",.1,.2,True), block("右",.8,.5,True)],
+                 [block("last",.5,.9), block("a\n\nb",.1,.2), block(" \t",.1,.1)],
+                 [block("右左",.1,.1,True,["右","左"]),block("end\r\n",.5,.8)]]
+        requests = [dict(kind="passage", paragraphs=p) for p in cases]
+        requests.extend(dict(kind="crop", pixels=[width,width//2], drag=dict(size=[200,100],start=a,end=b))
+                        for width in [200,250,300,400]
+                        for a,b in [([100,60],[20,10]),([80,70],[-50,20]),([1.5,2.25],[203,110]),
+                                    ([3,1],[9,5]),([70,20],[71,82]),([2,4],[2,4])])
+        with TemporaryDirectory() as temp:
+            for request, expected, actual in compare(Path(temp), requests):
+                self.assertEqual(expected, actual, request)
+
     def test_phrase_lookup_from_either_word(self):
         phrases = ["yüzde on", "yüzde on iki", "yer", "işaret", "yer işaretleri",
                    "dalga geçmek", "geçmek", "dalga", "rahat bir nefes", "rahat bir nefes almak"]

@@ -11,6 +11,7 @@ pub mod lookup;
 pub mod media;
 pub mod ocr;
 mod pointed;
+pub mod region;
 pub mod render;
 pub mod romaji;
 pub mod search;

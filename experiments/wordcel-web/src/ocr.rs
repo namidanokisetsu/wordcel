@@ -56,6 +56,8 @@ pub struct Word {
 
 #[derive(Deserialize, Serialize)]
 pub struct Paragraph {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub source_lines: Vec<String>,
     pub full_text: String,
     pub words: Vec<Word>,
     #[serde(rename = "box")]
