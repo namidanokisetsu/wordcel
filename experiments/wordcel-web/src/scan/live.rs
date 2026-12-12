@@ -324,7 +324,21 @@ impl Session {
                 } else {
                     screen.capture()
                 }
-                .and_then(|image| Scan::recognize(&engine, image, screenshot))
+                .and_then(|image| {
+                    if !regional && provider.paddle {
+                        if let Ok((display, point)) = Display::pointer() {
+                            if display == screen {
+                                let pixel = screen.pixel(point, [image.width(), image.height()]);
+                                if let Some(first) =
+                                    Scan::first_lines(&engine, &image, pixel[1], screenshot)
+                                {
+                                    let _ = result.send((ticket, Ok(first)));
+                                }
+                            }
+                        }
+                    }
+                    Scan::recognize(&engine, image, screenshot)
+                })
                 .map_err(|e| e.to_string());
                 if result.send((ticket, scan)).is_err() {
                     break;
@@ -385,9 +399,10 @@ impl Session {
                     if key == ticket {
                         match value {
                             Ok(scan) => {
+                                refresh =
+                                    (scan.height == scan.size[1]).then(std::time::Instant::now);
                                 frame = Some(scan);
                                 cursor = None;
-                                refresh = Some(std::time::Instant::now());
                             }
                             Err(e) => {
                                 send(Event::End(Some(e)));

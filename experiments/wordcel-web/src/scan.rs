@@ -79,6 +79,8 @@ impl Selection {
 struct Scan {
     snapshot: Option<Arc<DynamicImage>>,
     frame: Frame,
+    top: i32,
+    height: u32,
     size: [u32; 2],
 }
 
@@ -88,14 +90,45 @@ impl Scan {
         Ok(Self {
             snapshot: screenshot.then(|| Arc::new(image.clone())),
             frame: Frame::new(engine.scan(image)?),
+            top: 0,
+            height: size[1],
+            size,
+        })
+    }
+
+    // Publish the lines around the pointer while the rest of the frozen screen is recognized.
+    fn first_lines(
+        engine: &Recognizer,
+        image: &DynamicImage,
+        y: i32,
+        screenshot: bool,
+    ) -> Option<Self> {
+        const BAND: u32 = 256;
+        let size = [image.width(), image.height()];
+        if size[1] <= BAND * 2 {
+            return None;
+        }
+        let top = (y.max(0) as u32)
+            .saturating_sub(BAND / 2)
+            .min(size[1] - BAND);
+        let lines = engine.scan(image.crop_imm(0, top, size[0], BAND)).ok()?;
+        Some(Self {
+            snapshot: screenshot.then(|| Arc::new(image.clone())),
+            frame: Frame::new(lines),
+            top: top as i32,
+            height: BAND,
             size,
         })
     }
 
     fn select(&self, point: [i32; 2], language: &str) -> Option<Selection> {
+        let y = point[1] - self.top;
+        if !(0..self.height as i32).contains(&y) {
+            return None;
+        }
         let point = [
             point[0] as f64 / self.size[0] as f64,
-            point[1] as f64 / self.size[1] as f64,
+            y as f64 / self.height as f64,
         ];
         let hit = self.frame.hit(point, language)?;
         Some(Selection {
