@@ -207,6 +207,17 @@ pages.addEventListener("click", event => {
 function display(article, html) {
     const body = document.createElement("section");
     body.append(content(html, current.data.images));
+    const prefs = current.data.display || {};
+    article.classList.toggle("snap", prefs.snapScrolling !== false);
+    for (const block of body.querySelectorAll("[data-dictionary]")) {
+        const name = block.dataset.dictionary;
+        if (!wiktionary(name)) continue;
+        const pack = packs.find(p => p.title === name && p.language === current.data.source);
+        for (const [key, selector] of sections) {
+            if (!sectionVisible(prefs, key, name, pack?.id))
+                for (const node of block.querySelectorAll(selector)) node.hidden = true;
+        }
+    }
     const characters = new Set((current.data.kanji || []).map(k => k.character));
     if (characters.size) {
         let headings = body.querySelectorAll(".headword h2");
@@ -404,10 +415,44 @@ const profileEditor = element("profile-editor"), target = element("profile-targe
 const sourceSelect = element("profile-source");
 let profiles, activeProfile;
 const displayOptions = [...element("display-options").querySelectorAll("input")];
+const sections = [["shownGrammar",".grammar-section"],["shownEtymology",".etymology-section"],["hiddenExamples",".examples-section"]];
+const wiktionary = title => /wiktionary|^wty-[a-z-]+$/i.test(title);
+function sectionVisible(prefs, key, title, id) {
+    return (prefs[key] || []).some(v => v === title || v === id) !== (key === "hiddenExamples");
+}
+function editSections(prefs) {
+    const list = element("section-list");
+    list.replaceChildren();
+    for (const pack of packs.filter(p => wiktionary(p.title))) {
+        const row = list.insertRow();
+        row.insertCell().textContent = pack.title;
+        for (const [key] of sections) {
+            const box = document.createElement("input");
+            box.type = "checkbox";
+            box.dataset.key = key;
+            box.dataset.title = pack.title;
+            box.value = pack.id;
+            box.checked = sectionVisible(prefs, key, pack.title, pack.id);
+            row.insertCell().append(box);
+        }
+    }
+    element("sections").hidden = !list.rows.length;
+}
+function sectionPrefs() {
+    const prefs = profiles?.[language.value]?.display || {};
+    const choices = Object.fromEntries(sections.map(([key]) => [key,new Set(prefs[key] || [])]));
+    for (const box of element("section-list").querySelectorAll("input")) {
+        const key = box.dataset.key;
+        choices[key].delete(box.dataset.title);
+        choices[key].delete(box.value);
+        if (box.checked !== (key === "hiddenExamples")) choices[key].add(box.value);
+    }
+    return Object.fromEntries(sections.map(([key]) => [key,[...choices[key]]]));
+}
 function changeProfile(operation) {
     ++revision; pending = null;
     send("profile", {id:language.value, operation, name:profileName.value, source:sourceSelect.value, target:target.value, selection:element("selection-lookup").checked,
-        display:{appearance:appearance.read(), ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
+        display:{...sectionPrefs(),appearance:appearance.read(), ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
 }
 function populate(data) {
     profiles = data.profiles;
@@ -430,6 +475,7 @@ element("profile").onclick = () => {
     const source = profiles[id]?.language || id;
     const partner = profiles[id]?.target || (source === "en" ? "ja" : "en");
     appearance.load(profiles[id]?.display?.appearance);
+    editSections(profiles[id]?.display || {});
     profileName.value = language.selectedOptions[0].text;
     for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? !["headwordFurigana","pinnedSentence"].includes(field.id);
     const showJapanese = () => {

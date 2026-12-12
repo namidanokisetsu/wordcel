@@ -38,7 +38,7 @@ button:disabled { color: var(--muted); cursor: default }
 button:hover:enabled, button[aria-pressed=true], summary:hover { background: var(--hover) }
 :focus-visible { outline: 1px solid currentColor; outline-offset: -1px }
 main { flex: 1; min-height: 0; margin-top: 3px }
-article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-width: thin; scrollbar-color: var(--border) transparent }
+article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-gutter:stable }
 .from-hover :is(#search,#more), body:not(.from-hover) #pin { display:none }
 .from-hover main { margin:0 }
 .compact #actions { position:absolute; inset-block-start:4px; inset-inline-end:6px; margin:0; z-index:1 }
@@ -66,6 +66,15 @@ ol, ul { padding-inline-start: 0 }
 li::marker, summary, .source, .metadata, .part-of-speech { color: var(--muted) }
 /* Each sense can have a different writing direction from its list. */
 li { margin-block: 1px; list-style-position: inside }
+li > div:first-child { display:inline }
+article::-webkit-scrollbar { width:5px }
+article::-webkit-scrollbar-track { background:var(--control) }
+article::-webkit-scrollbar-thumb { background:var(--border) }
+article::-webkit-scrollbar-thumb:hover { background:var(--muted) }
+body:not(.from-hover) article.snap:has(.word-group + .word-group) { container-type:size; scroll-snap-type:y proximity }
+body:not(.from-hover) article.snap .word-group:has(+ .word-group) { min-height:100cqh }
+body:not(.from-hover) article.snap .word-group { scroll-snap-align:start }
+#sections td:not(:first-child) { text-align:center }
 article :is(.part-of-speech, .grammar-label) { display:block; font-size:.8em; line-height:1.5; color:var(--muted) }
 .part-of-speech::first-letter { text-transform: uppercase }
 article .example, rt { color:var(--muted) }
@@ -77,6 +86,8 @@ article .headword:has(h2[dir="rtl"]) { text-align:right }
 .source::marker { font-size: .65em }
 .source { margin: 4px 0 1px; line-height:1.2 }
 summary { width: fit-content }
+article summary:not(.source) { font-size:.8em; line-height:1.55 }
+article summary:not(.source)::marker { font-size:.8em }
 rt { font-size: var(--ruby,50%) }
 .headword :is(.reading,.pitch-reading,.pitch) { font-size: var(--reading-size,16px) }
 .headword :is(.reading,.pitch-reading) { color:var(--reading,var(--muted)) }

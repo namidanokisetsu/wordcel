@@ -4,6 +4,10 @@ use super::*;
 #[serde(default, rename_all = "camelCase")]
 pub struct DisplayPrefs {
     pub appearance: Appearance,
+    pub snap_scrolling: bool,
+    pub shown_grammar: Vec<String>,
+    pub shown_etymology: Vec<String>,
+    pub hidden_examples: Vec<String>,
     pub headword_furigana: bool,
     pub definition_furigana: bool,
     pub preview_pitch: bool,
@@ -16,6 +20,10 @@ impl Default for DisplayPrefs {
     fn default() -> Self {
         Self {
             appearance: Default::default(),
+            snap_scrolling: true,
+            shown_grammar: vec![],
+            shown_etymology: vec![],
+            hidden_examples: vec![],
             headword_furigana: false,
             definition_furigana: true,
             preview_pitch: true,

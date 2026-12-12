@@ -72,6 +72,8 @@ def check_settings(command, root, library, env):
                 "profiles/game/anki/tags":"one two","profiles/game/anki/duplicate_scope":"decks",
                 "profiles/game/anki/duplicate_decks":json.dumps(["Test A","Test B"]),
                 "profiles/game/anki/check_all_models":True,
+                "profiles/game/shown_grammar_dictionaries":["A"],"profiles/game/hidden_examples_dictionaries":["B"],
+                "profiles/game/snap_scrolling":False,
                 "profiles/game/scale":120, "profiles/game/theme_name":"Tokyo Night",
                 "profiles/game/popup/back_shortcut":"Ctrl+Alt+J",
                 "profiles/game/hotkey":"<ctrl>+<shift>+d","profiles/game/copy_hotkey":"<ctrl>+<shift>+x",
@@ -101,7 +103,9 @@ def check_settings(command, root, library, env):
     assert game["anki"] == dict(enabled=a.enabled, endpoint=a.endpoint, key=a.api_key, deck=a.deck,
         model=a.model, fields=a.fields, tags=list(a.tags), allow=a.duplicate_action=="allow",
         duplicates=dict(scope=a.duplicate_scope, decks=list(a.duplicate_decks), all_models=a.check_all_models))
-    style = game["display"]["appearance"]
+    display = game["display"]
+    assert display["shownGrammar"] == ["A"] and display["hiddenExamples"] == ["B"] and not display["snapScrolling"]
+    style = display["appearance"]
     assert (style["theme"], style["font"], style["headingSize"],style["scale"]) == ("Tokyo Night","Noto Sans JP",24,120)
     page = json.loads(report.read_bytes())
     assert page["language"] == "game" and page["ruby"] == ["にほん"], page

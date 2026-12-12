@@ -24,6 +24,12 @@ fn direction(text: &str) -> &'static str {
     "ltr"
 }
 
+fn tag_is_example(node: &Value) -> bool {
+    node["tag"] == "div"
+        && node["style"]["fontSize"] == "0.9em"
+        && node["style"]["marginTop"] == "0.1em"
+}
+
 fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<String>) {
     match node {
         Value::String(s) => out.push_str(&escape(s)),
@@ -59,7 +65,16 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
                 return;
             }
             let kind = node["data"]["content"].as_str().unwrap_or("");
+            if matches!(kind, "backlink" | "forms-label") {
+                return;
+            }
+            let style = &node["style"];
             let class = match kind {
+                "details-entry-Grammar" => "grammar-section",
+                "details-entry-Etymology" => "etymology-section",
+                "details-entry-examples" => "examples-section example",
+                "tag" if node["data"]["category"] == "partOfSpeech" => "part-of-speech",
+                _ if tag_is_example(node) => "example",
                 "examples" | "example" => "example",
                 "part-of-speech-info" => "part-of-speech",
                 "tag" => "grammar-label",
@@ -84,6 +99,9 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
                 }
                 if let Some(dir @ ("rtl" | "ltr")) = node["dir"].as_str() {
                     write!(out, " dir=\"{dir}\"").unwrap();
+                }
+                if style["fontStyle"] == "italic" {
+                    out.push_str(r#" style="font-style:italic""#);
                 }
                 out.push('>');
             }

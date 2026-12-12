@@ -104,7 +104,8 @@
 <label>Sentence <input id="sentenceSize" type="number" min="10" max="48" value="15"></label>
 <label data-japanese>Furigana <input id="ruby" type="number" min="30" max="100" value="50">%</label></div>
 </details>
-<details id="display-options"><summary>Readings and frequency</summary>
+<details id="display-options"><summary>Popup</summary>
+<label><input id="snapScrolling" type="checkbox"> Snap to headwords</label>
 <label data-japanese><input type="checkbox" id="headwordFurigana"> Headword furigana</label>
 <label data-japanese><input type="checkbox" id="definitionFurigana"> Definition furigana</label>
 <label><input id="pinnedSentence" type="checkbox"> Show sentence when pinned</label>
@@ -114,6 +115,9 @@
 <tr><th>Frequency</th><td><input type="checkbox" id="previewFrequency" aria-label="Preview frequency"></td>
 <td><input type="checkbox" id="pinnedFrequency" aria-label="Pinned frequency"></td></tr>
 </tbody></table></details>
+<details id="sections"><summary>Wiktionary sections</summary>
+<table><thead><tr><th>Dictionary</th><th>Grammar</th><th>Etymology</th><th>Examples</th></tr></thead>
+<tbody id="section-list"></tbody></table></details>
 <details id="profile-reset"><summary>Restore defaults</summary>
 <select id="reset-scope" aria-label="Reset settings">
 <option value="popup">Popup</option><option value="shortcuts">Shortcuts</option>

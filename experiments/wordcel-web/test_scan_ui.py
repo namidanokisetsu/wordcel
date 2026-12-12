@@ -64,6 +64,8 @@ window.onload = () => {
         element("anki-apply").click();
         check(sent.at(-1).settings.key === "fixture", "replace API key");
         element("anki-close").click();
+        check(!sectionVisible({},"shownGrammar","wty-tr-en","id") && sectionVisible({},"hiddenExamples","wty-tr-en","id"), "Wiktionary defaults");
+        check(sectionVisible({shownGrammar:["id"]},"shownGrammar","wty-tr-en","id"), "Saved grammar choice");
         element("profile").click();
         element("reset-profile").click();
         element("reset-scope").value = "anki";

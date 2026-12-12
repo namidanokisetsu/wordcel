@@ -116,6 +116,7 @@ fn convert(ini: &Ini) -> Result<Value> {
         }
         let mut display = json!(DisplayPrefs::default());
         for (old, new) in [
+            ("snap_scrolling", "snapScrolling"),
             ("headword_furigana", "headwordFurigana"),
             ("definition_furigana", "definitionFurigana"),
             ("preview_pitch", "previewPitch"),
@@ -127,6 +128,13 @@ fn convert(ini: &Ini) -> Result<Value> {
             if get(old).is_some() {
                 display[new] = enabled(old).into();
             }
+        }
+        for (old, new) in [
+            ("shown_grammar", "shownGrammar"),
+            ("shown_etymology", "shownEtymology"),
+            ("hidden_examples", "hiddenExamples"),
+        ] {
+            display[new] = json!(list(&format!("{old}_dictionaries"))?);
         }
         let appearance = &mut display["appearance"];
         for (old, new) in [("theme_name", "theme"), ("font_family", "font")] {
