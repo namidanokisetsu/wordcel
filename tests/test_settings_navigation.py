@@ -97,6 +97,24 @@ class SettingsNavigationTests(unittest.TestCase):
         self.assertTrue(dialog.profile_group.toggle.isChecked())
         self.assertEqual(dialog.geometry(), geometry)
 
+    def test_optional_shortcuts_remain_searchable_and_keep_saved_bindings(self):
+        key = "profiles/ja/copy_hover_hotkey"
+        self.settings.setValue(key, "<alt>+y")
+        dialog = self.dialog()
+        dialog.tabs.setCurrentWidget(dialog.shortcuts_tab)
+        self.assertTrue(dialog.shortcut.isVisibleTo(dialog.shortcuts_tab))
+        self.assertTrue(dialog.scan_key.isVisibleTo(dialog.shortcuts_tab))
+        self.assertTrue(dialog.copy_hover_shortcut.enabled.isChecked())
+        for label, control in (("Copy hover area", dialog.copy_hover_shortcut),
+                               ("Replay audio", dialog.popup_shortcuts["replay"])):
+            self.assertFalse(control.isVisibleTo(dialog.shortcuts_tab))
+            dialog.search.setText("Shortcuts " + label)
+            self.assertEqual(dialog.search_results.count(), 1)
+            dialog.open_search_result(dialog.search_results.item(0))
+            self.assertIs(dialog.tabs.currentWidget(), dialog.shortcuts_tab)
+            self.assertTrue(control.isVisibleTo(dialog.shortcuts_tab))
+        self.assertEqual(self.settings.value(key), "<alt>+y")
+
     def test_groups_collapse_independently_and_preserve_page_and_geometry(self):
         self.settings.setValue("settings/page", "General")
         dialog = self.dialog()
