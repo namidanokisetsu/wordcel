@@ -61,6 +61,36 @@ fn chord(binding: &str) -> Option<String> {
     Some(parts.join("+"))
 }
 
+fn activation(value: &str) -> Option<String> {
+    let mut groups = IndexSet::new();
+    for group in value.split(',') {
+        let mut keys = IndexSet::new();
+        for part in group.split('+').map(str::trim).filter(|k| !k.is_empty()) {
+            keys.insert(match part.to_ascii_lowercase().as_str() {
+                "ctrl" | "control" => "Control",
+                "shift" => "Shift",
+                "alt" | "option" => "Alt",
+                "cmd" | "command" | "meta" => "Meta",
+                "middle" | "button2" => "Middle",
+                "mouse4" | "x1" => "Mouse4",
+                "mouse5" | "x2" => "Mouse5",
+                _ => return None,
+            });
+        }
+        if keys.len() > 1
+            && keys
+                .iter()
+                .any(|k| matches!(*k, "Middle" | "Mouse4" | "Mouse5"))
+        {
+            return None;
+        }
+        if !keys.is_empty() {
+            groups.insert(keys.into_iter().collect::<Vec<_>>().join("+"));
+        }
+    }
+    (!groups.is_empty()).then(|| groups.into_iter().collect::<Vec<_>>().join(","))
+}
+
 fn convert(ini: &Ini) -> Result<Value> {
     let mut order: IndexSet<String> = ini.list("profile_order")?.into_iter().collect();
     let ids: IndexSet<_> = ini.profiles().collect();
@@ -235,6 +265,9 @@ fn convert(ini: &Ini) -> Result<Value> {
             if let Some(binding) = get(old) {
                 out["shortcuts"][&id][new] = chord(&binding).unwrap_or_default().into();
             }
+        }
+        if let Some(hold) = get("scan_bindings").and_then(|v| activation(&v)) {
+            out["scanKeys"][&id] = json!({"hold":hold,"pin":"Click","dismiss":"Escape"});
         }
         out["profiles"][&id] = profile;
     }

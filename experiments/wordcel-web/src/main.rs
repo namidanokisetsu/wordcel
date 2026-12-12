@@ -130,6 +130,8 @@ enum Action {
     },
     #[cfg(any(windows, target_os = "macos"))]
     Scan {
+        #[serde(default)]
+        automatic: bool,
         language: String,
     },
     #[cfg(any(windows, target_os = "macos"))]
@@ -467,13 +469,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut area = scan::area::Area::default();
     #[cfg(any(windows, target_os = "macos"))]
     let mut provider = scan::Provider::default();
+    #[cfg(any(windows, target_os = "macos"))]
+    let mut trigger: Option<scan::live::Keys> = None;
+    #[cfg(any(windows, target_os = "macos"))]
+    let mut held = false;
     event_loop.run(move |event, target, control| {
         *control = ControlFlow::Wait;
         #[cfg(any(windows, target_os = "macos"))]
-        if let Some(listener) = &mut gestures {
+        if (trigger.is_some() && live.is_none() && !window.is_visible()) || gestures.is_some() {
             *control = ControlFlow::WaitUntil(
                 std::time::Instant::now() + std::time::Duration::from_millis(12),
             );
+        }
+        #[cfg(any(windows, target_os = "macos"))]
+        if let Some(keys) = &trigger {
+            if matches!(event, Event::NewEvents(_)) && live.is_none() && !window.is_visible() {
+                let down = keys.down();
+                if down
+                    && !held
+                    && keys.background()
+                    && settings_window.is_none()
+                    && !area.busy()
+                    && tray.is_some()
+                {
+                    let _ = view.evaluate_script("window.beginHold()");
+                }
+                held = down;
+            }
+        }
+        #[cfg(any(windows, target_os = "macos"))]
+        if let Some(listener) = &mut gestures {
             if matches!(event, Event::NewEvents(_)) {
                 let action = listener.poll(|| {
                     settings_window.is_none()
@@ -544,7 +569,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     return;
                 }
                 match action {
-                    Control::Start(language, keys, screenshot) if live.is_none() => {
+                    Control::Start(language, keys, screenshot, automatic) if live.is_none() => {
+                        if automatic
+                            && (window.is_visible()
+                                || area.busy()
+                                || settings_window.is_some()
+                                || !keys.background())
+                        {
+                            let _ = view.evaluate_script("window.endScan()");
+                            return;
+                        }
+                        let restore_search = window.is_visible();
                         #[cfg(target_os = "macos")]
                         if let Err(e) = scan::macos::permissions() {
                             window.set_visible(true);
@@ -562,6 +597,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             language,
                             keys,
                             screenshot,
+                            automatic,
+                            restore_search,
                             region,
                             excluded,
                             commands.clone(),
@@ -634,14 +671,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         if let Some(reason) = &error {
                             eprintln!("Scan stopped: {reason}");
                         }
-                        live = None;
+                        let restore = live.take().is_some_and(|s| s.restore_search);
                         shown = 0;
                         popup.end_scan(&window);
                         let _ = view.evaluate_script(&format!(
                             "window.endScan({})",
                             serde_json::json!(error)
                         ));
-                        window.set_visible(true);
+                        if restore || error.is_some() {
+                            window.set_visible(true);
+                        }
                     }
                 }
             }
@@ -1036,11 +1075,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     selection.generation += 1;
                     gestures = (enable_tray && data["profiles"][id]["automaticSelection"] == true)
                         .then(selection::Gestures::default);
+                    if enable_tray && data.get("scanKeys").is_some() {
+                        let keys = serde_json::from_value::<scan::live::Keys>(
+                            data["scanKeys"][id].clone(),
+                        )
+                        .ok()
+                        .filter(|v| v.valid())
+                        .unwrap_or_default();
+                        held = keys.down();
+                        trigger = Some(keys);
+                    }
                     provider.paddle = data["profiles"][id]["paddle"] == true;
                     provider.language = data["profiles"][id]["language"]
                         .as_str()
                         .unwrap_or(id)
                         .to_string();
+                }
+                #[cfg(any(windows, target_os = "macos"))]
+                if enable_tray && data["type"] == "keys" && data["error"].is_null() {
+                    if let Ok(keys) =
+                        serde_json::from_value::<scan::live::Keys>(data["keys"].clone())
+                    {
+                        held = keys.down();
+                        trigger = Some(keys);
+                    }
                 }
                 #[cfg(any(windows, target_os = "macos"))]
                 let data = if data.get("shortcuts").is_some() {

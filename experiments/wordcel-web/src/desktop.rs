@@ -791,7 +791,10 @@ pub fn serve(
                 }
             }
             #[cfg(any(windows, target_os = "macos"))]
-            Action::Scan { language } => {
+            Action::Scan {
+                language,
+                automatic,
+            } => {
                 let keys = serde_json::from_value::<crate::scan::live::Keys>(
                     app.settings["scanKeys"][&language].clone(),
                 )
@@ -804,6 +807,7 @@ pub fn serve(
                         app.provider(&language),
                         keys,
                         app.anki_settings().screenshot(),
+                        automatic,
                     ),
                 ));
                 continue;

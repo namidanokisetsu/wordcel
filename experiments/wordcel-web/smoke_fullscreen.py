@@ -71,7 +71,7 @@ def main():
                     "shortcuts": {"en": {"search":"F7", "grab":"F6", "hover":"F5", "copyHover":"F4"}},
                     "history": {"enabled":True, "pinned":True, "hover":True, "delay":0.6}}
         (root / "settings.json").write_text(json.dumps(settings))
-        proc = subprocess.Popen([exe.resolve(), "--data-dir", root, "--profile", "en", "--scan", "--exit-on-close"], cwd=root)
+        proc = subprocess.Popen([exe.resolve(), "--data-dir", root, "--profile", "en", "--scan"], cwd=root)
         windows = []
 
         @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -203,8 +203,18 @@ def main():
             print("Stationary hover refresh, delayed history, copy and pointer exit passed", flush=True)
             key(0x74, True)
             key(0x74, False)
+            assert wait(lambda: not reserved()) and not visible(), "Stopping hover opened Search"
+            user.SetCursorPos(x,y)
+            key(0x77, True)
+            try:
+                assert wait(visible) and focused(), "Hold from tray did not preview"
+            finally:
+                user.keybd_event(0x77, 0, 2, 0)
+            assert wait(lambda: not visible() and not reserved()) and focused(), "Release did not return to tray"
+            print("Hold from tray and release without activation passed", flush=True)
             sequence = user.GetClipboardSequenceNumber()
             user.SetFocus(field)
+            assert user.SetWindowTextW(field, "run")
             user.SetCursorPos(rect.left + 2, rect.top + 10)
             user.mouse_event(2, 0, 0, 0, 0)
             try:
@@ -214,6 +224,7 @@ def main():
             finally:
                 user.mouse_event(4, 0, 0, 0, 0)
             assert wait(visible) and focused(), "Automatic selection changed focus or did not open"
+            assert wait(lambda: recorded((*visits, ("ran",), ("run",)))), "Selection not recorded"
             assert sequence == user.GetClipboardSequenceNumber(), "Automatic lookup changed clipboard"
             print("Passive selection opened without activation or clipboard mutation", flush=True)
         finally:

@@ -30,7 +30,7 @@ impl Default for Keys {
         Self {
             scroll: false,
             reserve: false,
-            hold: "Shift".into(),
+            hold: "Shift,Middle".into(),
             pin: "Click".into(),
             dismiss: "Escape".into(),
         }
@@ -92,6 +92,18 @@ fn held(binding: &str, mut down: impl FnMut(&str) -> bool) -> bool {
 }
 
 impl Keys {
+    pub fn down(&self) -> bool {
+        held(&self.hold, is_pressed)
+    }
+    pub fn background(&self) -> bool {
+        // Do not turn Ctrl+Shift+D and other global chords into a screen capture.
+        self.hold.split(',').any(|group| {
+            group.split('+').all(is_pressed)
+                && ["Control", "Alt", "Meta"]
+                    .into_iter()
+                    .all(|key| !is_pressed(key) || group.split('+').any(|part| part == key))
+        })
+    }
     #[cfg(windows)]
     fn reserved(&self) -> Vec<u16> {
         if !self.reserve {
@@ -199,7 +211,7 @@ fn scan_bindings() {
 }
 
 pub enum Event {
-    Start(super::Provider, Keys, bool),
+    Start(super::Provider, Keys, bool, bool),
     Capture(u64, Display, bool, Sender<(u64, Display, bool)>),
     Copied(std::result::Result<String, String>),
     Hide,
@@ -212,6 +224,7 @@ pub enum Event {
 
 pub struct Session {
     pub id: u64,
+    pub restore_search: bool,
     pub generation: Arc<AtomicU64>,
     pub pinned: Arc<AtomicBool>,
     stopped: Arc<AtomicBool>,
@@ -245,6 +258,8 @@ impl Session {
         provider: super::Provider,
         keys: Keys,
         screenshot: bool,
+        automatic: bool,
+        restore_search: bool,
         region: Option<Region>,
         excluded: bool,
         commands: Sender<Action>,
@@ -256,6 +271,7 @@ impl Session {
         let pinned = Arc::new(AtomicBool::new(false));
         let (request, rx) = mpsc::channel::<(u64, Display, bool)>();
         let session = Self {
+            restore_search,
             region,
             excluded,
             capture: request.clone(),
@@ -374,7 +390,12 @@ impl Session {
                         }
                     }
                 }
-                let hold = held(&keys.hold, is_pressed);
+                let hold = keys.down();
+                if automatic && !hold {
+                    generation.store(0, SeqCst);
+                    send(Event::End(None));
+                    break;
+                }
                 let pointer = if hold || region.is_some() {
                     match Display::pointer() {
                         Ok(value) => Some(value),

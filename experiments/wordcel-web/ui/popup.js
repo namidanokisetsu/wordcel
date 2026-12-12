@@ -558,7 +558,7 @@ for (const op of ["save","new","duplicate"]) {
     element(op + "-profile").onclick = () => changeProfile(op);
 }
 const keyEditor = element("key-editor");
-const standardKeys = {hold:"Shift", pin:"Click", dismiss:"Escape"};
+const standardKeys = {hold:"Shift,Middle", pin:"Click", dismiss:"Escape"};
 let scanKeys = {}, draftKeys, recording, hoverStartup = false;
 const keyLabel = code => code.split(",").map(group => group.split("+").map(key =>
     key.replace(/^Key/, "").replace(/(Left|Right)$/, " $1")).join("+")).join(" / ");
@@ -697,13 +697,17 @@ window.beginHover = () => {
     if (pinned) pin.click();
     element("scan").click();
 };
-element("scan").onclick = () => {
+element("scan").onclick = () => startScan(false);
+window.beginHold = () => {
+    if (!document.querySelector("dialog[open]")) startScan(true);
+};
+function startScan(automatic) {
     navigation.close();
     if (pinned || composing || beforeScan) return;
     ++revision; pending = null;
     beforeScan = {current, history: history.slice(), text: query.value, scroll: current?.article.scrollTop};
-    send("scan", {language: language.value});
-};
+    send("scan", {language: language.value, automatic});
+}
 window.endScan = error => {
     if (!beforeScan) return;
     visits.reset();

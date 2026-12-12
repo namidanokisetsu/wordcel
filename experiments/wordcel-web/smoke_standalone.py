@@ -63,6 +63,7 @@ def check_settings(command, root, library, env):
     for k,v in {"profile":"game", "corner_size":QSize(509,716), "profile_order":["tr","game"], "removed_profiles":["ar"],
                 "profiles/tr/language":"tr", "profiles/tr/popup/back_shortcut":"",
                 "profiles/game/language":"ja","profiles/game/name":name, "profiles/game/target":"en",
+                "profiles/game/scan_bindings":"ctrl+shift,mouse5",
                 "profiles/game/selected_text":True, "profiles/game/headword_furigana":True,
                 "profiles/game/font_family":"Noto Sans JP","profiles/game/font_size_header":24,
                 "connections/anki/test/endpoint":"http://127.0.0.1:8765","connections/anki/test/api_key":"fixture",
@@ -91,6 +92,7 @@ def check_settings(command, root, library, env):
     path = target / "settings.json"
     saved = path.read_bytes()
     data = json.loads(saved)
+    assert data["scanKeys"]["game"]["hold"]=="Control+Shift,Mouse5"
     assert data["cornerSize"] == [509,716]
     assert data["profileOrder"] == list(profile_ids(settings)) and data["deleted"] == {"ar":True}
     assert data["dictionaries"]["game"] == dictionary_preferences(settings,"game")
