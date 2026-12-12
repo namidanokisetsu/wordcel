@@ -8,6 +8,7 @@ from PIL import Image
 import json
 import os
 from pathlib import Path
+import socket
 import statistics
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
@@ -129,14 +130,23 @@ def exercise(executable, delay, media=False, screenshot=False):
             settings["fields"]["Image"] = "picture"
         config["profiles"] = {profile:{"anki":settings}}
         path.write_text(json.dumps(config))
-        env = dict(os.environ, WORDCEL_TIMING='1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=0")
+        with socket.socket() as reservation:
+            reservation.bind(("127.0.0.1", 0))
+            port = reservation.getsockname()[1]
+        env = dict(os.environ, WORDCEL_TIMING="1",
+                   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f"--remote-debugging-address=127.0.0.1 --remote-debugging-port={port}")
         cmd = [executable, "--data-dir", root, "--library", library, "--profile", profile, "--exit-on-close"]
         if screenshot:
             cmd.extend(["--ocr-image", image, "60", "70"])
         timings = []
         with child(cmd, env, root / "log") as proc:
             until(lambda: "web_paint" in (root / "log").read_text(encoding="utf-8", errors="replace"), proc)
-            page = Page(root, proc)
+            try:
+                page = Page(root, proc, port)
+            except TimeoutError:
+                print((root / "log").read_text(encoding="utf-8", errors="replace")[-1200:])
+                server.shutdown()
+                raise
             try:
                 for i in range(1 if media or screenshot else 21):
                     word = "run" if screenshot else "日本" if media else ("kitap","run")[i % 2]

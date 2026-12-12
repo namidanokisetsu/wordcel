@@ -75,17 +75,15 @@ def child(command, env, log):
 
 
 class Page:
-    def __init__(self, directory, process):
+    def __init__(self, directory, process, port=None):
         def endpoint():
-            path = next(directory.rglob("DevToolsActivePort"), None)
-            if path:
-                try:
-                    port = int(path.read_text().splitlines()[0])
-                    with LOCAL.open(f"http://127.0.0.1:{port}/json/list", timeout=1) as response:
-                        return next((p["webSocketDebuggerUrl"] for p in json.load(response)
-                                     if p["url"] == "http://wordcel.localhost/"), None)
-                except (OSError, ValueError, IndexError):
-                    pass
+            try:
+                active = port or int(next(directory.rglob("DevToolsActivePort")).read_text().splitlines()[0])
+                with LOCAL.open(f"http://127.0.0.1:{active}/json/list", timeout=1) as response:
+                    return next((p["webSocketDebuggerUrl"] for p in json.load(response)
+                                 if p["url"] == "http://wordcel.localhost/"), None)
+            except (OSError, StopIteration, ValueError, IndexError):
+                return None
         self.socket = websocket.create_connection(until(endpoint, process), suppress_origin=True, timeout=8,
                                                   http_no_proxy=["127.0.0.1", "localhost"])
         self.serial = 0
