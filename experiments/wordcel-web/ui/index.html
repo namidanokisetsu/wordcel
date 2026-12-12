@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Wordcel</title><link rel="stylesheet" href="/popup.css"><script defer src="/layouts.js"></script><script defer src="/history.js"></script><script defer src="/anki.js"></script><script defer src="/translation.js"></script><script defer src="/audio.js"></script><script defer src="/appearance.js"></script><script defer src="/popup.js"></script></head>
+<title>Wordcel</title><link rel="stylesheet" href="/popup.css"><script defer src="/layouts.js"></script><script defer src="/history.js"></script><script defer src="/anki.js"></script><script defer src="/translation.js"></script><script defer src="/audio.js"></script><script defer src="/appearance.js"></script><script defer src="/settings.js"></script><script defer src="/popup.js"></script></head>
 <body>
 <form id="search"><input id="query" dir="auto" aria-label="Search" placeholder="Search" autocomplete="off" disabled></form>
 <main id="pages" aria-label="Definitions"></main>
@@ -37,15 +37,37 @@
 </dialog>
 <dialog id="confirm-clear"><p>Delete all encounters?</p>
 <div class="buttons"><button id="keep-history" autofocus>Cancel</button><button id="delete-history">Delete</button></div></dialog>
-<dialog id="tools" aria-label="Settings">
-<select id="language" aria-label="Active profile"></select>
-<button id="scan" type="button" title="Hold Shift to scan · Click to pin · Esc to return" hidden>Scan</button>
-<button id="profile" type="button" title="Profiles" hidden>Profiles</button>
-<button id="keys" type="button" title="Scan keys" hidden>Keys</button>
-<button id="dictionaries" type="button" hidden>Dictionaries</button>
-<button id="visits" type="button" hidden>History</button>
-<button id="layouts" type="button" title="Popup layouts">Layout</button>
-<button id="tools-close" type="button">Close</button></dialog>
+<dialog id="tools" aria-label="Wordcel Settings">
+<nav>
+<input id="settings-filter" type="search" placeholder="Search settings…" aria-label="Search settings">
+<details open><summary>App settings</summary>
+<div>
+<button data-page="startup">Startup</button>
+<button data-page="switching">Profile switching</button>
+<button data-page="history" id="visits" hidden>History</button>
+<button data-page="storage">Storage</button>
+<button data-page="about">About</button>
+</div></details>
+<details open><summary>Profile settings</summary>
+<label id="scope">Editing <select id="language" aria-label="Active profile"></select></label>
+<div>
+<button data-page="lookup" id="profile" hidden>Lookup</button>
+<button data-page="dictionaries" id="dictionaries" hidden>Dictionaries</button>
+<button data-page="shortcuts" id="keys" hidden>Shortcuts</button>
+<button data-page="popup">Popup</button>
+<button data-page="layout" id="layouts">Layout</button>
+<button data-page="audio" id="audio-options" hidden>Audio</button>
+<button data-page="translation" id="translation-options" hidden>Translation</button>
+<button data-page="anki" id="anki-options" hidden>Anki</button>
+</div></details>
+</nav>
+<div id="settings-content">
+<div id="settings-title"></div><div id="settings-page"></div>
+</div>
+<button id="tools-close">Close</button>
+</dialog>
+<dialog id="storage"><h3>Dictionaries</h3><div id="storage-list"></div></dialog>
+<dialog id="about"><h3>Wordcel Rust Dev</h3><p>Wordcel contributors</p><p>GNU General Public License v3.0</p></dialog>
 <dialog id="audio-panel" aria-label="Audio">
 <div class="buttons"><button id="audio-pick">Open database</button><button id="audio-remove">Disconnect</button></div>
 <p id="audio-name"></p><div id="audio-list"></div>
@@ -81,14 +103,13 @@
 <p id="anki-error" role="status"></p>
 <div class="buttons"><button id="anki-close">Cancel</button><button id="anki-apply">Save</button></div></dialog>
 <dialog id="profile-editor" aria-label="Profiles">
-<label>On launch <select id="startup"></select></label>
-<label>Name <input id="profile-name" autocomplete="off"></label>
-<label>New profile language <select id="profile-source"></select></label>
-<label>Target <select id="profile-target"></select></label>
-<label><input id="selection-lookup" type="checkbox"> Look up selection inside results</label>
-<button id="audio-options" hidden>Audio</button>
-<button id="translation-options" hidden>Translation</button>
-<button id="anki-options" hidden>Anki</button>
+<label class="startup">On launch <select id="startup"></select></label>
+<label class="switching">Name <input id="profile-name" autocomplete="off"></label>
+<label class="switching">New profile language <select id="profile-source"></select></label>
+<label class="lookup">Target <select id="profile-target"></select></label>
+<label class="lookup"><input id="selection-lookup" type="checkbox"> Look up selection inside results</label>
+<div class="lookup"><h3>Screen recognition</h3>
+<button id="scan" title="Hold Shift to scan · Click to pin · Esc to return" hidden>Scan</button></div>
 <details id="appearance"><summary>Appearance</summary>
 <label>Theme <select id="theme"></select></label>
 <div id="custom-colors" hidden>

@@ -28,7 +28,7 @@ function localTranslation(element, send, page) {
             field[field.type === "checkbox" ? "checked" : "value"] = value;
         }
         element("translation-error").textContent = "";
-        panel.showModal();
+        navigation.present(panel);
     };
     element("translation-cancel").onclick = () => panel.close();
     element("translation-apply").onclick = () => {

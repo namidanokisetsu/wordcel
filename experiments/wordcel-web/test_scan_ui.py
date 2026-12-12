@@ -66,6 +66,17 @@ window.onload = () => {
         element("anki-close").click();
         check(!sectionVisible({},"shownGrammar","wty-tr-en","id") && sectionVisible({},"hiddenExamples","wty-tr-en","id"), "Wiktionary defaults");
         check(sectionVisible({shownGrammar:["id"]},"shownGrammar","wty-tr-en","id"), "Saved grammar choice");
+        element("more").click();
+        check(tools.open && tools.dataset.page === "lookup" && element("profile-editor").open, "open settings");
+        const filter = element("settings-filter");
+        filter.value = "font";
+        filter.oninput();
+        const popup = tools.querySelector('button[data-page="popup"]');
+        check(!popup.classList.contains("filtered") && element("profile").classList.contains("filtered"), "search settings");
+        popup.click();
+        check(tools.dataset.page === "popup" && element("display-options").open, "popup settings");
+        element("tools-close").click();
+        check(!tools.open && !element("profile-editor").open && !sent.at(-1).open, "restore Search");
         element("profile").click();
         element("reset-profile").click();
         element("reset-scope").value = "anki";

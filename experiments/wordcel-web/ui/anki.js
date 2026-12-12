@@ -85,7 +85,7 @@ function ankiCards(element, send, status, recordings) {
         for (const [name, source] of Object.entries(settings.fields)) row(name, source);
         if (!rows.childElementCount) { row("Front","expression"); row("Back","glossary"); }
         element("anki-error").textContent = "";
-        panel.showModal();
+        navigation.present(panel);
     };
     element("anki-add").onclick = () => row("", "reading");
     element("anki-close").onclick = () => panel.close();

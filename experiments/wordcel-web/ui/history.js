@@ -96,7 +96,7 @@ function historyBrowser(element, send, open) {
         more.hidden = list.childElementCount >= result.total;
         more.disabled = false;
     }
-    element("visits").onclick = () => { panel.showModal(); search.focus(); browse(); };
+    element("visits").onclick = () => { navigation.present(panel); search.focus(); browse(); };
     element("history-close").onclick = () => panel.close();
     const confirm = element("confirm-clear");
     element("history-clear").onclick = () => confirm.showModal();

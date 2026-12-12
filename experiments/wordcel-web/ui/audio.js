@@ -35,7 +35,7 @@ function localAudio(element, send, page, status) {
     element("audio-options").onclick = () => {
         render();
         element("audio-error").textContent = "";
-        panel.showModal();
+        navigation.present(panel);
     };
     element("audio-pick").onclick = () => send("audiopick");
     element("audio-remove").onclick = () => send("audiosources",{enabled:null});

@@ -19,10 +19,7 @@ for (const svg of [...actions.querySelectorAll("svg"), ...["anki-mark","audio-ma
     svg.setAttribute("viewBox","0 0 24 24");
     svg.setAttribute("aria-hidden","true");
 }
-element("more").onclick = () => tools.showModal();
-tools.addEventListener("click", event => {
-    if (event.target === tools || event.target.closest("button")) tools.close();
-}, true);
+const navigation = settingsNavigation(tools,element,send);
 const recordings = localAudio(element, send, () => current, statusText);
 const translations = localTranslation(element, send, () => current);
 const appearance = profileAppearance(element);
@@ -403,7 +400,7 @@ dictionaries.onclick = () => {
     }
     packControls();
     element("save-packs").disabled = !packs.length;
-    packDialog.showModal();
+    navigation.present(packDialog);
 };
 element("save-packs").onclick = () => {
     const checks = [...packList.querySelectorAll("input")];
@@ -503,7 +500,7 @@ element("profile").onclick = () => {
     resetScope.onchange();
     element("delete-profile").textContent = "Delete";
     element("delete-profile").disabled = language.length < 2;
-    profileEditor.showModal();
+    navigation.present(profileEditor);
     profileName.select();
 };
 const resetScope = element("reset-scope"), resetProfile = element("reset-profile");
@@ -585,7 +582,7 @@ element("keys").onclick = () => {
     draftShortcuts = {...shortcuts};
     shortcutRows();
     showKeys(scanKeys[language.value] || standardKeys);
-    keyEditor.showModal();
+    navigation.present(keyEditor);
 };
 element("add-hold").onclick = () => {
     showKeys(draftKeys, "hold");
@@ -661,6 +658,7 @@ window.beginHover = () => {
     element("scan").click();
 };
 element("scan").onclick = () => {
+    navigation.close();
     if (pinned || composing || beforeScan) return;
     ++revision; pending = null;
     beforeScan = {current, history: history.slice(), text: query.value, scroll: current?.article.scrollTop};
@@ -764,6 +762,7 @@ window.receive = data => {
         editor.init(data.layouts);
         packs = data.packs;
         populate(data);
+        navigation.refresh();
         if (resumeScan) {
             resumeScan = false;
             current = null;
@@ -860,7 +859,6 @@ query.addEventListener("compositionstart", () => { composing = true; ++revision;
 query.addEventListener("compositionend", () => { composing = false; edited(); });
 query.oninput = event => { if (!event.isComposing) edited(); };
 language.onchange = () => {
-    if (tools.open) tools.close();
     if (profiles) return changeProfile("select");
     keyHint();
     ++revision; pending = null;

@@ -159,7 +159,7 @@ pub fn build(proxy: EventLoopProxy<Message>) -> Result<Tray> {
         ("scan", "Scan"),
         ("grab", "Grab text"),
         ("visits", "History"),
-        ("profile", "Profiles"),
+        ("more", "Settings"),
         ("quit", "Quit"),
     ] {
         if id == "grab" {
@@ -167,7 +167,7 @@ pub fn build(proxy: EventLoopProxy<Message>) -> Result<Tray> {
             menu.append(&area)?;
             menu.append(&copy)?;
         }
-        if id == "profile" {
+        if id == "more" {
             menu.append(&profiles)?;
         }
         if id == "quit" {

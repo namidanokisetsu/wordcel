@@ -135,7 +135,7 @@ function layoutEditor(getPage, getProfile, save) {
         for (const key of Object.keys(saved.presets)) select.add(new Option(key, key));
         select.value = saved.selected;
         fields(preset(profile, select.value));
-        editor.showModal();
+        navigation.present(editor);
     };
     select.onchange = () => { copying = false; fields(preset(profile, select.value)); };
     byId("duplicate").onclick = () => {

@@ -1,0 +1,97 @@
+"use strict";
+
+function settingsNavigation(tools, element, send) {
+    const host = element("settings-page"), filter = element("settings-filter");
+    const links = [...tools.querySelectorAll("nav button")];
+    let section, panel;
+    const searchTerms = {
+        lookup:"selection ocr language scan target", switching:"add name duplicate delete rename",
+        shortcuts:"keys hotkeys pin dismiss hover grab text", popup:"appearance font theme wiktionary pitch frequency furigana",
+        dictionaries:"import zip remove order", anki:"anki connect deck note fields"
+    };
+    function leave() {
+        if (!panel) return;
+        panel.close();
+        document.body.append(panel);
+        panel = null;
+    }
+    function present(dialog) {
+        if (!tools.open) return dialog.showModal();
+        if (dialog !== panel) {
+            leave();
+            host.append(dialog);
+            panel = dialog;
+            dialog.show();
+        }
+    }
+    function select(link) {
+        section = link.dataset.page;
+        tools.dataset.page = section;
+        const title = element("settings-title");
+        title.textContent = link.textContent;
+        if (link.closest("details") === tools.querySelector("nav details:last-child")) {
+            const active = document.createElement("span");
+            active.textContent = "Active profile   " + (language.selectedOptions[0]?.text || "");
+            title.append(active);
+        }
+        links.forEach(item => item.setAttribute("aria-current",String(item === link)));
+        if (["lookup","startup","switching","popup"].includes(section)) {
+            if (panel !== element("profile-editor")) element("profile").onclick();
+            if (section === "popup") element("display-options").open = true;
+        } else if (section === "storage" || section === "about") {
+            if (section === "storage") {
+                element("storage-list").replaceChildren(...packs.map(pack => {
+                    const row = document.createElement("p");
+                    row.textContent = pack.title + " · " + pack.language.toUpperCase();
+                    return row;
+                }));
+            }
+            present(element(section));
+        } else {
+            link.onclick();
+            if (section === "shortcuts") element("shortcut-options").open = true;
+        }
+        if (panel) panel.scrollTop = 0;
+    }
+    for (const link of links) link.addEventListener("click", event => {
+        if (!tools.open) return;
+        event.stopImmediatePropagation();
+        select(link);
+    },true);
+    function open() {
+        if (tools.open) return;
+        tools.showModal();
+        send("settings",{open:true});
+        select(links.find(link => !link.hidden && link.dataset.page === (section || "lookup")) || links[0]);
+        filter.focus();
+    }
+    function close() {
+        if (!tools.open) return;
+        leave();
+        filter.value = "";
+        filter.oninput();
+        tools.close();
+        send("settings",{open:false});
+    }
+    function refresh() {
+        if (!tools.open) return;
+        leave();
+        select(links.find(link => link.dataset.page === section));
+    }
+    filter.oninput = () => {
+        const word = filter.value.trim().toLowerCase();
+        for (const link of links) {
+            const terms = link.textContent.toLowerCase() + " " + (searchTerms[link.dataset.page] || "");
+            link.classList.toggle("filtered", !terms.includes(word));
+            if (word && !link.classList.contains("filtered")) link.closest("details").open = true;
+        }
+    };
+    host.addEventListener("close", event => {
+        if (panel === event.target && !panel.open) close();
+    }, true);
+    tools.oncancel = event => { event.preventDefault(); close(); };
+    element("tools-close").onclick = close;
+    element("more").onclick = open;
+    window.closeSettings = close;
+    return {present,close,refresh};
+}
