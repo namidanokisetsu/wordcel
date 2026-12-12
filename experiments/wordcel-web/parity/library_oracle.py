@@ -42,6 +42,12 @@ with closing(SearchEngine(sys.argv[1])) as engine:
             except RuntimeError as error:
                 response = str(error)
             result = [list(translation_passages(request["text"], request["limit"])), progress, response]
+        elif kind == "endpoint":
+            from wordcel.dictionary.translation import local_endpoint
+            try:
+                result = local_endpoint(request["text"])
+            except ValueError:
+                result = None
         elif kind == "lookup":
             request["target_language"] = request.pop("target", None)
             result = [asdict(e) for e in db.lookup(**request)]

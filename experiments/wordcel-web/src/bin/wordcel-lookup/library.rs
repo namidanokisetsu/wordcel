@@ -33,6 +33,9 @@ enum Request {
         limit: usize,
         stream: String,
     },
+    Endpoint {
+        text: String,
+    },
     Turkish {
         text: String,
     },
@@ -228,6 +231,7 @@ pub fn serve(path: &Path) -> Result<()> {
                     .unwrap_or_else(|e| e.to_string());
                 json!([passages(&text, limit), progress, result])
             }
+            Request::Endpoint { text } => json!(wordcel_web::translation::local_endpoint(&text)),
             Request::Lookup {
                 text,
                 language,

@@ -64,6 +64,15 @@ class StandaloneLibraryTests(unittest.TestCase):
             for request, expected, actual in compare(Path(temp), requests):
                 self.assertEqual(expected, actual, request)
 
+    def test_translation_endpoint(self):
+        values = ["http://localhost:8766/v1/", "http://127.0.0.2", "http://[::1]:8000/v1",
+                  "http://localhost:99999", "http://localhost:0", "http://127.0.0.1:80/../x",
+                  "http://localhost/%2e", "http://localhost@remote", "http://user@localhost",
+                  "http://127.0.0.1?query", "https://localhost", "http://example.org"]
+        with TemporaryDirectory() as temp:
+            for request, expected, actual in compare(Path(temp), [dict(kind="endpoint", text=x) for x in values]):
+                self.assertEqual(expected, actual, request)
+
     def test_romaji_table_and_long_vowels(self):
         from romkan2 import ROMKAN_H
         words = ["Tōkyō", "ŌSAKA", "gakkō", "shin'you", "konnichiha", "んna", "新 kan sen", "run!", "１２"]
