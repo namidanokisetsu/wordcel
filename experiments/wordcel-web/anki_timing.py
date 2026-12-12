@@ -1,4 +1,5 @@
 """Time actual WebView2 save clicks against a delayed, disposable AnkiConnect endpoint."""
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import argparse
 import base64
@@ -13,6 +14,26 @@ from threading import Event, Thread
 import time
 
 from compare import Page, child, create_library, until, ROOT
+
+
+def reference_saves(library, settings, submitted):
+    from PyQt6.QtWidgets import QApplication
+    from wordcel.anki import AnkiSettings
+    from wordcel.dictionary.library import Library
+    from wordcel.gui.anki import export_note
+
+    application = QApplication.instance() or QApplication(["fixture", "-platform", "offscreen"])
+    options = AnkiSettings(enabled=True, deck=settings["deck"], model=settings["model"], tags=(),
+                           fields=settings["fields"], endpoint=settings["endpoint"], api_key=settings["key"])
+    samples = []
+    with closing(Library(library)) as db:
+        for note in submitted:
+            word = note["fields"]["Front"]
+            entries = db.lookup(word, "tr" if word == "kitap" else "en")
+            start = time.perf_counter()
+            export_note(entries, word, "", options, encountered=word)
+            samples.append((time.perf_counter() - start) * 1000)
+    return samples
 
 
 def exercise(executable, delay, media=False, screenshot=False):
@@ -136,6 +157,14 @@ def exercise(executable, delay, media=False, screenshot=False):
                     until(lambda: page.js(f"!{button}.disabled"), proc)
                     assert opened[-1] == "nid:31,42"
                 assert len(notes) == len(timings)
+                if not media and not screenshot:
+                    existing.clear()
+                    sent = notes.copy()
+                    notes.clear()
+                    baseline = reference_saves(library, settings, sent)
+                    for left, right in zip(notes, sent, strict=True):
+                        assert left == right, (left,right)
+                    print(f"Reference export only, first {baseline[0]:.1f} ms, median {statistics.median(baseline[1:]):.1f} ms")
                 page.call("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape", windowsVirtualKeyCode=27)
             finally:
                 release.set()
