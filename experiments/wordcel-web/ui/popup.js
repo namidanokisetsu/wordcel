@@ -775,6 +775,7 @@ window.receive = data => {
         element("scan").hidden = element("keys").hidden = !data.scan;
         scanKeys = data.scanKeys || {};
         dictionaries.hidden = !data.writable;
+        translations.models(data.modelChoices, data.writable);
         packs = data.packs || [];
         editor.init(data.layouts);
         if (data.css) {

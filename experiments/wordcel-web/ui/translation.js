@@ -23,12 +23,23 @@ function localTranslation(element, send, page) {
             box.hidden = !output.textContent || button.hidden;
         }
     }
-    const provider = element("translation-provider");
+    const provider = element("translation-provider"), models = element("translation-profile");
+    const pick = element("model-pick"), progress = element("model-progress"), stop = element("model-stop");
+    pick.onclick = () => send("modelpick");
+    stop.onclick = () => send("canceljob");
+    function choices(items) {
+        const previous = models.value;
+        for (const option of [...models.options]) if (option.value.startsWith("gguf:")) option.remove();
+        for (const [id,label] of Object.entries(items)) models.add(new Option(label,id));
+        if (previous) models.value = previous;
+    }
     provider.onchange = () => {
         element("managed-model").hidden = provider.value !== "server";
         element("custom-server").hidden = provider.value === "server";
     };
     element("translation-options").onclick = () => {
+        if (settings.profile?.startsWith("gguf:") && ![...models.options].some(o => o.value === settings.profile))
+            models.add(new Option("Missing model",settings.profile));
         for (const [key, value] of Object.entries(settings)) {
             const field = element("translation-" + key);
             field[field.type === "checkbox" ? "checked" : "value"] = value;
@@ -73,7 +84,21 @@ function localTranslation(element, send, page) {
             display();
         },
         display, cancel,
+        models(items, writable) {
+            pick.hidden = !writable;
+            choices(items || {});
+        },
         receive(data) {
+            if (data.type === "translationModels") {
+                const busy = data.progress !== undefined;
+                pick.disabled = element("translation-apply").disabled = busy;
+                stop.hidden = progress.hidden = !busy;
+                progress.value = data.progress || 0;
+                if (data.items) choices(data.items);
+                if (data.selected && panel.open) models.value = data.selected;
+                element("translation-error").textContent = data.error || "";
+                return;
+            }
             if (data.type === "translationSettings") {
                 if (data.error) element("translation-error").textContent = data.error;
                 else { panel.close(); this.configure(data.translation); }

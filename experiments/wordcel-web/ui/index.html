@@ -81,6 +81,8 @@
 <label>Provider <select id="translation-provider"><option value="server">Hy-MT3</option><option value="custom">Custom server</option></select></label>
 <div id="managed-model">
 <label>Model <select id="translation-profile"><option value="compact">Compact</option><option value="lightweight">Lightweight</option><option value="quality">Quality</option></select></label>
+<div class="buttons"><button id="model-pick" hidden>Import GGUF…</button>
+<progress id="model-progress" hidden max="100"></progress><button id="model-stop" hidden>Cancel import</button></div>
 <label>Backend <select id="translation-backend"><option value="automatic">Automatic</option><option value="cpu">CPU</option><option value="vulkan">Vulkan</option><option value="cuda">CUDA</option></select></label>
 <label><input id="translation-auto_start" type="checkbox"> Start server on demand</label>
 <label><input id="translation-keep_warm" type="checkbox"> Keep model loaded</label>

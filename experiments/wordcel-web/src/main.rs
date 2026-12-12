@@ -190,6 +190,11 @@ enum Action {
         profile: String,
     },
     CancelTranslation,
+    ModelPick,
+    #[serde(skip)]
+    ModelFile(std::path::PathBuf),
+    #[serde(skip)]
+    ModelDone(std::result::Result<String, String>),
     AudioPick,
     #[serde(skip)]
     AudioFile(std::path::PathBuf),
@@ -298,6 +303,7 @@ enum Message {
     Tray(String),
     #[cfg(any(windows, target_os = "macos"))]
     Live(u64, scan::live::Event),
+    PickModel,
     PickAudio,
     PickArchives(Option<String>),
     Result(Value),
@@ -420,6 +426,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Action::Pin { pinned } => {
                     let _ = actions.send_event(Message::Pin(pinned));
+                }
+                Action::ModelPick if writable => {
+                    let _ = actions.send_event(Message::PickModel);
                 }
                 Action::AudioPick => {
                     let _ = actions.send_event(Message::PickAudio);
@@ -908,6 +917,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "window.activateSearch({},{translate})",
                         serde_json::json!(request.text)
                     ));
+                }
+            }
+            Event::UserEvent(Message::PickModel) => {
+                #[cfg(any(windows, target_os = "macos"))]
+                if let Some(path) = rfd::FileDialog::new()
+                    .add_filter("GGUF", &["gguf"])
+                    .pick_file()
+                {
+                    let _ = commands.send(Action::ModelFile(path));
                 }
             }
             Event::UserEvent(Message::PickAudio) => {

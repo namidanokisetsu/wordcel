@@ -176,6 +176,7 @@ pub use audio::Playback;
 pub mod history;
 mod legacy;
 mod login;
+mod models;
 mod profiles;
 pub use profiles::{DisplayPrefs, LookupPrefs};
 struct Desktop {
@@ -699,6 +700,44 @@ pub fn serve(
                 });
                 json!({"version":1,"type":"import","busy":true})
             }
+            Action::ModelFile(path) if options.writable => {
+                if job.is_some() {
+                    json!({"version":1,"type":"translationModels","error":"Another import is running."})
+                } else {
+                    let cancel = Arc::new(AtomicBool::new(false));
+                    job = Some(cancel.clone());
+                    let root = models.clone();
+                    let sender = commands.clone();
+                    let events = proxy.clone();
+                    std::thread::spawn(move || {
+                        let mut percent = 0;
+                        let result = models::install(&root, &path, &cancel, |bytes, total| {
+                            let value = bytes.saturating_mul(100) / total.max(1);
+                            if value != percent {
+                                percent = value;
+                                let data = json!({"version":1,"type":"translationModels","progress":percent});
+                                let _ = events.send_event(Message::Result(data));
+                            }
+                        });
+                        let _ = sender.send(Action::ModelDone(result.map_err(|e| e.to_string())));
+                    });
+                    json!({"version":1,"type":"translationModels","progress":0})
+                }
+            }
+            Action::ModelDone(result) if !closing => {
+                job = None;
+                match result {
+                    Ok(id) => {
+                        json!({"version":1,"type":"translationModels","items":models::choices(&models),"selected":id})
+                    }
+                    Err(error) => json!({"version":1,"type":"translationModels","error":error}),
+                }
+            }
+            Action::ModelDone(_) => {
+                job = None;
+                let _ = commands.send(Action::Close);
+                continue;
+            }
             Action::JobDone(mut error) => {
                 job = None;
                 if closing {
@@ -1162,7 +1201,7 @@ pub fn serve(
                     && !options.hover
                     && options.query.is_empty()
                     && options.report.is_none();
-                json!({"version":1,"type":"init","login":login::available(&options).then(||login::registration(None).unwrap_or(false)),"startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"translation":app.translation_for(&app.active),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"preload":app.settings["preload"]!=false,"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
+                json!({"version":1,"type":"init","modelChoices":models::choices(&models),"login":login::available(&options).then(||login::registration(None).unwrap_or(false)),"startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"translation":app.translation_for(&app.active),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"preload":app.settings["preload"]!=false,"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"],"layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "cornerSize":app.settings["cornerSize"],"shortcutPreset":profiles::shortcut_preset(),"vertical":options.vertical,"ankiProbe":fixture.is_some(),"probe":options.report.is_some() && fixture.is_none(),
                 "timing":options.report.is_some() || timing})

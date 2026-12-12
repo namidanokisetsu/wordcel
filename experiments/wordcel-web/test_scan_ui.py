@@ -27,6 +27,18 @@ window.onload = () => {
     try {
         receive({version:1,type:"init",scan:true,login:false,shortcutPreset:{anki:"Shift+KeyA",back:"Alt+ArrowLeft",next:"Control+PageDown"},scrollKeys:true,language:"ja",languages:["ja","en"],
             profiles:{ja:{language:"ja",target:"en"},en:{language:"en",target:"ja"}}});
+        translations.configure({enabled:true,profile:"compact",provider:"server"});
+        translations.models({},true);
+        element("translation-options").click();
+        receive({version:1,type:"translationModels",progress:40});
+        check(element("model-pick").disabled && element("model-progress").value === 40, "model progress");
+        element("model-stop").click();
+        check(sent.at(-1).action === "canceljob","model cancellation");
+        receive({version:1,type:"translationModels",items:{"gguf:test":"Test"},selected:"gguf:test"});
+        check(!element("model-pick").disabled && element("model-progress").hidden &&
+            element("translation-profile").selectedOptions[0].text === "Test","model installed");
+        element("translation-cancel").click();
+        translations.configure(null);
         visits.preferences({enabled:true,manual:true,pinned:true,hover:false,delay:0.5,retention:0});
         cards.configure({hasKey:true,endpoint:"http://127.0.0.1:8765/",fields:{},tags:[],enabled:true,deck:"Japanese",model:"Basic"});
         element("anki-options").click();
