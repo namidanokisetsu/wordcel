@@ -61,7 +61,7 @@ def check_native_placement(page, proc):
 
     def target_height():
         return page.js("""Math.min(current.data.anchor.area[3], 340, Math.max(current.preview ? 72 : 190,
-            Math.ceil(current.article.firstElementChild.offsetHeight + document.body.offsetHeight - pages.clientHeight)))""")
+            Math.ceil(current.article.firstElementChild.getBoundingClientRect().height + document.body.getBoundingClientRect().height - pages.getBoundingClientRect().height)))""")
 
     def check_frame(geometry, anchor):
         x, y, w, h = geometry.getRect()

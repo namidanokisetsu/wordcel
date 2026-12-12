@@ -96,6 +96,7 @@ class Page:
         self.socket = websocket.create_connection(url, suppress_origin=True, timeout=8,
                                                   http_no_proxy=["127.0.0.1", "localhost"])
         self.serial = 0
+        self.process = process
 
     def close_window(self):
         # The WebView can close before acknowledging Escape. child() verifies the process exit.
@@ -118,8 +119,14 @@ class Page:
             raise RuntimeError(response["exceptionDetails"])
         return response["result"].get("value")
 
+    def switch(self, language):
+        if self.js("activeProfile") != language:
+            self.js(f"window.switchProfile({json.dumps(language)})")
+            until(lambda: self.js(f"activeProfile==={json.dumps(language)} && !inFlight"), self.process)
+
     def search(self, word, language="tr", submit_only=False):
-        self.js(f"language.value={json.dumps(language)};query.focus();query.select()")
+        self.switch(language)
+        self.js("query.focus();query.select()")
         if submit_only:
             self.js(f"query.value={json.dumps(word)}")
         else:
@@ -221,8 +228,7 @@ def inspect_popup(page, proc, output):
             assert page.js("getComputedStyle(current.article.querySelector('h2')).direction === 'rtl'")
             assert page.js("Array.from(current.article.querySelectorAll('ol > li'), li => getComputedStyle(li).direction)") == ["ltr", "rtl"]
             assert page.js("current.article.scrollWidth === current.article.clientWidth")
-    page.js("window.switchProfile('ja')")
-    until(lambda: page.js("activeProfile==='ja' && !inFlight"), proc)
+    page.switch("ja")
     page.js("lookup('前日本へ', {preview:true, offset:1, profile:'ja', vertical:true})")
     until(lambda: page.js("current?.preview"), proc)
     until(lambda: page.js("innerHeight === 72"), proc)
@@ -233,10 +239,12 @@ def inspect_popup(page, proc, output):
     assert page.js("current.data.context === '前日本へ' && pinned && !current.preview")
     until(lambda: page.js("innerHeight === 190"), proc)
     capture("pinned")
-    page.js("""togglePin(); lookup('kitap', {profile:'tr'});
+    page.js("""togglePin(); lookup('犬', {profile:'ja'});
         query.dispatchEvent(new CompositionEvent('compositionstart'))""")
     assert page.js("composing && pending === null && current.data.context === '前日本へ'"), page.js("[composing,pending,current.data.context]")
-    page.js("""openSearch(); language.value='tr'; query.value='run';
+    page.js("openSearch()")
+    page.switch("tr")
+    page.js("""query.value='run';
         query.dispatchEvent(new CompositionEvent('compositionend'));
         query.value='ki'; query.dispatchEvent(new Event('input'));
         query.value='kitap'; query.dispatchEvent(new Event('input'))""")
@@ -330,6 +338,7 @@ def run_web(env, library, output, index, rounds, standalone):
             if index == 0:
                 result["cases"] = inspect_popup(page, proc, output)
                 from parity.native_placement import check_native_placement
+                page.switch("ja")
                 check_native_placement(page, proc)
             page.close_window()
         finally:

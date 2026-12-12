@@ -164,8 +164,8 @@ async function fit(placeAtSource = false) {
     if (!page?.fromHover) { send("fit", {height:null}); return; }
     await document.fonts.ready;
     if (page !== current || !page.fromHover) return;
-    const chrome = document.body.offsetHeight - pages.clientHeight;
-    const height = Math.ceil(page.article.firstElementChild.offsetHeight + chrome);
+    const chrome = document.body.getBoundingClientRect().height - pages.getBoundingClientRect().height;
+    const height = Math.ceil(page.article.firstElementChild.getBoundingClientRect().height + chrome);
     // Use the same compact and pinned bounds as QuickLookupWindow.
     const anchor = page.data.anchor;
     send("fit", {height: Math.min(anchor?.area[3] ?? screen.availHeight, 340, Math.max(page.preview ? 72 : 190, height)),

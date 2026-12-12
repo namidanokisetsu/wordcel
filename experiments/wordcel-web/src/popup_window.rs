@@ -66,6 +66,36 @@ pub struct PopupWindow {
     peek: Option<(HoverAnchor, [i64; 4])>,
 }
 
+#[cfg(windows)]
+pub fn shape(window: &Window, rounded: bool) {
+    use tao::platform::windows::WindowExtWindows;
+    use windows::Win32::{Foundation::HWND, Graphics::Gdi::*};
+    let hwnd = HWND(window.hwnd() as _);
+    unsafe {
+        if !rounded {
+            SetWindowRgn(hwnd, None, true);
+            return;
+        }
+        let size = window.outer_size();
+        if size.width == 0 || size.height == 0 {
+            return;
+        }
+        // Match the CSS frame radius and include GDI's excluded bottom/right edge.
+        let diameter = (16.0 * window.scale_factor()).round() as i32;
+        let region = CreateRoundRectRgn(
+            0,
+            0,
+            size.width as i32 + 1,
+            size.height as i32 + 1,
+            diameter,
+            diameter,
+        );
+        if !region.is_invalid() && SetWindowRgn(hwnd, Some(region), true) == 0 {
+            let _ = DeleteObject(region.into());
+        }
+    }
+}
+
 pub fn contains_cursor(window: &Window) -> bool {
     let (Ok(point), Ok(origin)) = (window.cursor_position(), window.outer_position()) else {
         return true;
@@ -76,12 +106,31 @@ pub fn contains_cursor(window: &Window) -> bool {
 }
 
 impl PopupWindow {
+    fn remember_search(&mut self, window: &Window) {
+        let scale = window.scale_factor();
+        let inner = window.inner_size().to_logical::<f64>(scale);
+        self.search.get_or_insert_with(|| {
+            let position = window.outer_position().ok().map(|pos| {
+                #[cfg(target_os = "macos")]
+                {
+                    Position::from(pos.to_logical::<f64>(scale))
+                }
+                #[cfg(not(target_os = "macos"))]
+                {
+                    Position::from(pos)
+                }
+            });
+            (inner, position)
+        });
+    }
     pub fn is_search(&self) -> bool {
         self.search.is_none()
     }
     #[cfg(any(windows, target_os = "macos"))]
     pub fn begin_scan(&mut self, window: &Window) {
         window.set_visible(false);
+        self.remember_search(window);
+        window.set_inner_size(LogicalSize::new(480., 340.));
         window.set_focusable(false);
         #[cfg(target_os = "macos")]
         {
@@ -114,26 +163,14 @@ impl PopupWindow {
         };
         let scale = window.scale_factor();
         let inner = window.inner_size().to_logical::<f64>(scale);
-        let (search, _) = self.search.get_or_insert_with(|| {
-            let position = window.outer_position().ok().map(|pos| {
-                #[cfg(target_os = "macos")]
-                {
-                    Position::from(pos.to_logical::<f64>(scale))
-                }
-                #[cfg(not(target_os = "macos"))]
-                {
-                    Position::from(pos)
-                }
-            });
-            (inner, position)
-        });
+        self.remember_search(window);
         let outer = window.outer_size().to_logical::<f64>(scale);
         let frame_w = (outer.width - inner.width).round() as i64;
         let frame_h = (outer.height - inner.height).round() as i64;
-        let width = search.width.round() as i64 + frame_w;
+        let width = inner.width.round() as i64 + frame_w;
         let requested = [width, i64::from(target) + frame_h];
         self.peek = if let Some(anchor) = anchor {
-            let expanded = [width, search.height.round() as i64 + frame_h];
+            let expanded = [width, 340 + frame_h];
             anchor
                 .placement()
                 .geometry(requested, expanded)

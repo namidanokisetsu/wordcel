@@ -86,6 +86,7 @@ button:disabled { color: var(--muted); cursor: default }
 button:hover:enabled, button[aria-pressed=true], summary:hover { background: var(--hover) }
 :focus-visible { outline: 1px solid currentColor; outline-offset: -1px }
 main { flex: 1; min-height: 0; margin-top: 3px }
+article > section { display:flow-root }
 article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-gutter:stable }
 .from-hover :is(#search,#more) { display:none }
 .from-hover main { margin:0 }
@@ -119,11 +120,11 @@ li::marker, summary, .source, .metadata, .part-of-speech { color: var(--muted) }
 /* Each sense can have a different writing direction from its list. */
 li { margin-block: 1px; list-style-position: inside }
 li > div:first-child { display:inline }
-article::-webkit-scrollbar { width:3px; height:3px }
+article::-webkit-scrollbar { width:9px; height:3px }
 article::-webkit-scrollbar-button { display:none }
 article::-webkit-scrollbar-track { background:transparent }
-article::-webkit-scrollbar-thumb { background:var(--border) }
-article::-webkit-scrollbar-thumb:hover { background:var(--muted) }
+article::-webkit-scrollbar-thumb { background:color-mix(in srgb,var(--foreground,white) 45%,var(--background,black)); border-inline:3px solid transparent; background-clip:padding-box }
+article::-webkit-scrollbar-thumb:hover { background-color:var(--muted) }
 body:not(.from-hover) article.snap:has(.word-group + .word-group) { container-type:size; scroll-snap-type:y proximity }
 body:not(.from-hover) article.snap .word-group:has(+ .word-group) { min-height:100cqh }
 body:not(.from-hover) article.snap .word-group { scroll-snap-align:start }

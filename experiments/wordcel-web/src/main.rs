@@ -462,6 +462,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut gestures: Option<selection::Gestures> = None;
     let mut popup = PopupWindow::default();
     let mut settings_window = None;
+    #[cfg(windows)]
+    let mut shape_size = None;
     #[cfg(any(windows, target_os = "macos"))]
     let live_proxy = event_loop.create_proxy();
     #[cfg(any(windows, target_os = "macos"))]
@@ -964,6 +966,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let _ = view.evaluate_script("window.dismissInactive()");
                 }
             }
+            #[cfg(windows)]
+            Event::WindowEvent {
+                event: WindowEvent::Resized(size),
+                ..
+            } if settings_window.is_none() && shape_size != Some(size) => {
+                shape_size = Some(size);
+                popup_window::shape(&window, true);
+            }
             Event::UserEvent(Message::Resize(direction)) => {
                 if settings_window.is_none() {
                     let _ = window.drag_resize_window(direction);
@@ -979,6 +989,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ));
                     window.set_visible(false);
                     window.set_always_on_top(false);
+                    #[cfg(windows)]
+                    {
+                        shape_size = None;
+                        popup_window::shape(&window, false);
+                    }
                     window.set_decorations(true);
                     window.set_title("Wordcel Settings");
                     let size = LogicalSize::new(900., 620.).to_physical::<u32>(scale);
