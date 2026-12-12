@@ -425,10 +425,19 @@ element("profile").onclick = () => {
         if (target.value === sourceSelect.value) target.value = sourceSelect.value === "en" ? "ja" : "en";
     };
     element("profile-error").textContent = "";
+    element("profile-reset").open = false;
+    resetScope.value = "popup";
+    resetScope.onchange();
     element("delete-profile").textContent = "Delete";
     element("delete-profile").disabled = language.length < 2;
     profileEditor.showModal();
     profileName.select();
+};
+const resetScope = element("reset-scope"), resetProfile = element("reset-profile");
+resetScope.onchange = () => resetProfile.textContent = "Reset";
+resetProfile.onclick = () => {
+    if (resetProfile.textContent === "Reset") resetProfile.textContent = "Confirm reset";
+    else changeProfile("reset-" + resetScope.value);
 };
 element("cancel-profile").onclick = () => profileEditor.close();
 element("delete-profile").onclick = event => {
@@ -446,10 +455,11 @@ const keyLabel = code => code.split(",").map(group => group.split("+").map(key =
 let shortcuts = {}, draftShortcuts = {}, shortcutKey = null;
 const shortcutLabels = {search:"Search", translate:"Translate", grab:"Grab text", hover:"Hover scan", copyHover:"Copy hover area", scan:"Toggle Scan", next:"Next profile", previous:"Previous profile"};
 const popupLabels = {back:"Back", anki:"Anki", replay:"Replay", history:"History"};
-const popupPreset = {back:"Alt+ArrowLeft", anki:"Shift+KeyA", replay:"KeyR", history:"Shift+KeyH"};
+let shortcutPreset = {};
 function shortcutSettings(data) {
     element("shortcut-options").hidden = !Object.hasOwn(data,"shortcuts");
-    shortcuts = {back:popupPreset.back,...data.shortcuts};
+    if (data.shortcutPreset) shortcutPreset = data.shortcutPreset;
+    shortcuts = {back:shortcutPreset.back,...data.shortcuts};
     if (data.shortcutError) statusText.textContent = data.shortcutError;
 }
 function shortcutRows(active = null) {
@@ -474,7 +484,7 @@ function shortcutRows(active = null) {
     }
 }
 element("shortcut-preset").onclick = () => {
-    draftShortcuts = {...popupPreset, search:"Control+Shift+KeyD", translate:"Control+Shift+KeyT", grab:"Control+Shift+KeyX", hover:"Control+Shift+KeyH", copyHover:"Control+Shift+KeyY", scan:"Control+Shift+KeyS", next:"Control+PageDown", previous:"Control+PageUp"};
+    draftShortcuts = {...shortcutPreset};
     shortcutRows();
 };
 element("shortcut-save").onclick = () => send("shortcuts",{bindings:draftShortcuts});

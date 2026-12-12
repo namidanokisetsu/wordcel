@@ -404,7 +404,8 @@ impl Desktop {
             "display":display,"token":token,"context":text,"span":[start,end],"entries":result.entries,"kanji":result.kanji,"full":full,"images":images,
             "selectionLookup":self.settings["profiles"][&self.active]["selection"]==true});
         data["recordings"] = json!(recordings);
-        if self.anki_settings().enabled && !result.entries.is_empty() {
+        let anki = self.anki_settings();
+        if anki.enabled && anki.valid() && !result.entries.is_empty() {
             data["ankiToken"] = json!(self.anki.remember(anki::Page {
                 entries: result.entries,
                 kanji: result.kanji,
@@ -957,7 +958,7 @@ pub fn serve(
                     && options.report.is_none();
                 json!({"version":1,"type":"init","startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"translation":app.translation(),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"],"layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
-                "vertical":options.vertical,"probe":options.report.is_some(),
+                "shortcutPreset":profiles::shortcut_preset(),"vertical":options.vertical,"probe":options.report.is_some(),
                 "timing":options.report.is_some() || timing})
             }
             Action::Lookup {

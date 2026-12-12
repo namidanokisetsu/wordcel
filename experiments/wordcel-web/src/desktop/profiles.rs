@@ -22,6 +22,119 @@ impl Default for DisplayPrefs {
         }
     }
 }
+pub(super) fn shortcut_preset() -> Value {
+    let primary = if cfg!(target_os = "macos") {
+        "Meta"
+    } else {
+        "Control"
+    };
+    let mut preset = json!({"anki":"Shift+KeyA","history":"Shift+KeyH","replay":"KeyR","back":"Alt+ArrowLeft",
+        "next":format!("{primary}+Alt+PageDown"),"previous":format!("{primary}+Alt+PageUp")});
+    for (name, key) in [
+        ("search", "D"),
+        ("translate", "T"),
+        ("grab", "X"),
+        ("hover", "H"),
+        ("copyHover", "Y"),
+        ("scan", "S"),
+    ] {
+        preset[name] = format!("{primary}+Shift+Key{key}").into();
+    }
+    preset
+}
+
+fn reset(settings: &mut Value, id: &str, scope: &str) -> Result<()> {
+    fn scoped<'a>(
+        settings: &'a mut Value,
+        key: &str,
+        id: &str,
+    ) -> Option<&'a mut serde_json::Map<String, Value>> {
+        settings.get_mut(key)?.get_mut(id)?.as_object_mut()
+    }
+    let applies = |page: &str| scope == "profile" || scope == page;
+    if !matches!(
+        scope,
+        "profile" | "popup" | "shortcuts" | "dictionaries" | "anki" | "audio" | "translation"
+    ) {
+        return Err("Unknown reset scope.".into());
+    }
+    if applies("popup") {
+        if let Some(profile) = scoped(settings, "profiles", id) {
+            profile.remove("display");
+        }
+        if let Some(layout) = scoped(settings, "layouts", id) {
+            layout.insert("selected".into(), json!(""));
+        }
+    }
+    if applies("dictionaries") {
+        if let Some(map) = settings
+            .get_mut("dictionaries")
+            .and_then(Value::as_object_mut)
+        {
+            map.remove(id);
+        }
+    }
+    if applies("anki") {
+        if let Some(anki) = scoped(settings, "profiles", id)
+            .and_then(|profile| profile.get_mut("anki"))
+            .and_then(Value::as_object_mut)
+        {
+            anki.retain(|name, _| matches!(name.as_str(), "enabled" | "endpoint" | "key"));
+        }
+    }
+    if applies("translation") {
+        if let Some(profile) = scoped(settings, "profiles", id) {
+            profile.remove("target");
+        }
+        if let Some(translation) = scoped(settings, "translation", id) {
+            translation.remove("chunk_size");
+            translation.remove("stream");
+        }
+    }
+    if applies("audio") {
+        if let Some(audio) = scoped(settings, "audio", id) {
+            if let (Some(names), Some(enabled)) = (
+                audio.get("names").and_then(Value::as_array),
+                audio.get("enabled").and_then(Value::as_array),
+            ) {
+                let ordered = json!(names
+                    .iter()
+                    .filter(|n| enabled.contains(n))
+                    .collect::<Vec<_>>());
+                audio.insert("enabled".into(), ordered);
+            }
+        }
+    }
+    if applies("shortcuts") {
+        let preset = shortcut_preset();
+        if let Some(bindings) = scoped(settings, "shortcuts", id) {
+            for (name, value) in bindings {
+                if value.as_str().is_some_and(|s| !s.is_empty()) && preset.get(name).is_some() {
+                    *value = preset[name].clone();
+                }
+            }
+        }
+        if let Some(keys) = scoped(settings, "scanKeys", id) {
+            let hold = keys.get("hold").and_then(Value::as_str).unwrap_or_default();
+            let mouse = |s: &str| matches!(s, "Middle" | "Mouse4" | "Mouse5");
+            let mut defaults = Vec::new();
+            if hold.split(',').any(|s| !s.is_empty() && !mouse(s)) {
+                defaults.push("Shift");
+            }
+            if hold.split(',').any(mouse) {
+                defaults.push("Middle");
+            }
+            if !defaults.is_empty() {
+                *keys = json!({"hold":defaults.join(","),"pin":"Click","dismiss":"Escape"})
+                    .as_object()
+                    .unwrap()
+                    .clone();
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Desktop {
     pub(super) fn display_prefs(&self, id: &str) -> DisplayPrefs {
         serde_json::from_value(self.settings["profiles"][id]["display"].clone()).unwrap_or_default()
@@ -82,6 +195,7 @@ impl Desktop {
         ];
         match op {
             "select" => {}
+            op if op.starts_with("reset-") => reset(&mut next, id, &op[6..])?,
             "delete" => {
                 if order.len() == 1 {
                     return Err("Keep at least one profile.".into());
@@ -179,4 +293,58 @@ impl Desktop {
         self.active = active;
         Ok(())
     }
+}
+
+#[test]
+fn scoped_defaults_preserve_assignments_and_disabled_inputs() -> Result<()> {
+    let mut settings = json!({
+        "profiles":{"ja":{"language":"ja","name":"Japanese","selection":true,"target":"tr","display":{"headwordFurigana":true},
+            "anki":{"enabled":true,"endpoint":"http://127.0.0.1:8765","key":"fixture","deck":"Vocabulary","fields":{"Word":"expression"}}},
+            "tr":{"name":"Turkish","target":"ja"}},
+        "shortcuts":{"ja":{"search":"","back":"","anki":"KeyS","grab":"Control+KeyG"}},
+        "scanKeys":{"ja":{"hold":"Mouse4","pin":"F9","dismiss":"F10","reserve":true}},
+        "translation":{"ja":{"enabled":true,"endpoint":"http://127.0.0.1:9999/v1","model":"local","stream":false,"chunk_size":300}},
+        "layouts":{"ja":{"selected":"Reading","presets":{"Reading":{}}}},
+        "audio":{"ja":{"path":"audio.db","names":["A","B","C"],"enabled":["C","A"]}},
+        "dictionaries":{"ja":{"disabled":["A"]},"tr":{"disabled":["B"]}},
+        "history":{"enabled":true,"delay":3.0},"hoverStartup":true});
+    let original = settings.clone();
+    reset(&mut settings, "ja", "popup")?;
+    assert!(settings["profiles"]["ja"].get("display").is_none());
+    assert_eq!(settings["layouts"]["ja"]["selected"], "");
+    assert_eq!(
+        settings["layouts"]["ja"]["presets"],
+        original["layouts"]["ja"]["presets"]
+    );
+    assert_eq!(settings["translation"], original["translation"]);
+    assert_eq!(
+        settings["profiles"]["ja"]["anki"],
+        original["profiles"]["ja"]["anki"]
+    );
+    reset(&mut settings, "ja", "profile")?;
+    assert_eq!(
+        settings["profiles"]["ja"],
+        json!({"language":"ja","name":"Japanese","selection":true,
+        "anki":{"enabled":true,"endpoint":"http://127.0.0.1:8765","key":"fixture"}})
+    );
+    assert_eq!(settings["profiles"]["tr"], original["profiles"]["tr"]);
+    assert_eq!(settings["history"], original["history"]);
+    assert_eq!(settings["hoverStartup"], true);
+    assert_eq!(settings["shortcuts"]["ja"]["back"], "");
+    assert_eq!(settings["shortcuts"]["ja"]["search"], "");
+    assert_eq!(settings["shortcuts"]["ja"]["anki"], "Shift+KeyA");
+    assert_eq!(settings["scanKeys"]["ja"]["hold"], "Middle");
+    assert_eq!(settings["audio"]["ja"]["enabled"], json!(["A", "C"]));
+    assert_eq!(settings["audio"]["ja"]["path"], "audio.db");
+    assert_eq!(settings["dictionaries"], json!({"tr":{"disabled":["B"]}}));
+    let translation: wordcel_web::translation::Settings =
+        serde_json::from_value(settings["translation"]["ja"].clone())?;
+    assert!(translation.enabled && translation.stream);
+    assert_eq!(translation.model, "local");
+    assert_eq!(translation.chunk_size, 2000);
+    assert_eq!(translation.endpoint, "http://127.0.0.1:9999/v1");
+    let mut empty = json!({});
+    reset(&mut empty, "ja", "profile")?;
+    assert_eq!(empty, json!({}));
+    Ok(())
 }

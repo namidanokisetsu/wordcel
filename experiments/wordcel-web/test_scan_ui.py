@@ -25,7 +25,7 @@ window.ipc = {postMessage: value => sent.push(JSON.parse(value))};
 window.onload = () => {
     const check = (condition, name) => {if (!condition) throw Error(name)};
     try {
-        receive({version:1,type:"init",scan:true,scrollKeys:true,language:"ja",languages:["ja","en"],
+        receive({version:1,type:"init",scan:true,shortcutPreset:{anki:"Shift+KeyA",back:"Alt+ArrowLeft",next:"Control+PageDown"},scrollKeys:true,language:"ja",languages:["ja","en"],
             profiles:{ja:{language:"ja",target:"en"},en:{language:"en",target:"ja"}}});
         visits.preferences({enabled:true,manual:true,pinned:true,hover:false,delay:0.5,retention:0});
         cards.configure({hasKey:true,endpoint:"http://127.0.0.1:8765/",fields:{},tags:[],enabled:true,deck:"Japanese",model:"Basic"});
@@ -65,6 +65,13 @@ window.onload = () => {
         check(sent.at(-1).settings.key === "fixture", "replace API key");
         element("anki-close").click();
         element("profile").click();
+        element("reset-profile").click();
+        element("reset-scope").value = "anki";
+        element("reset-scope").dispatchEvent(new Event("change"));
+        check(element("reset-profile").textContent === "Reset", "reset confirmation scope");
+        element("reset-profile").click();
+        element("reset-profile").click();
+        check(sent.at(-1).operation === "reset-anki", "reset Anki page");
         element("profile-name").value = "Game";
         element("selection-lookup").click();
         element("duplicate-profile").click();

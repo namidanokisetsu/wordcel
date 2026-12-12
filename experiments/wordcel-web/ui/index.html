@@ -92,6 +92,13 @@
 <tr><th>Frequency</th><td><input type="checkbox" id="previewFrequency" aria-label="Preview frequency"></td>
 <td><input type="checkbox" id="pinnedFrequency" aria-label="Pinned frequency"></td></tr>
 </tbody></table></details>
+<details id="profile-reset"><summary>Restore defaults</summary>
+<select id="reset-scope" aria-label="Reset settings">
+<option value="popup">Popup</option><option value="shortcuts">Shortcuts</option>
+<option value="dictionaries">Dictionaries</option><option value="audio">Audio</option>
+<option value="translation">Translation</option><option value="anki">Anki</option>
+<option value="profile">Entire profile</option></select>
+<button id="reset-profile">Reset</button></details>
 <p id="profile-error" role="status"></p>
 <div class="buttons"><button id="delete-profile">Delete</button><button id="new-profile">New</button>
 <button id="duplicate-profile">Duplicate</button><button id="cancel-profile">Cancel</button><button id="save-profile">Save</button></div>
