@@ -1,6 +1,7 @@
 """Exercise the same native recognizer on the same pixels through both adapters."""
 from dataclasses import asdict
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -66,6 +67,11 @@ def main():
             count += 1
     if not count:
         raise RuntimeError("No matching installed OCR language pack")
+    if sys.platform == "darwin" and selected:
+        # PyObjC can trap during interpreter teardown after both Vision comparisons.
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(0)
 
 
 if __name__ == "__main__":
