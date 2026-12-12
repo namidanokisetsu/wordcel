@@ -13,8 +13,9 @@ const editor = layoutEditor(() => current, () => language.value, (language, name
     send("preset", {language, name, layout}));
 
 function painted(id, start) {
+    const layout = current?.layout || "";
     if (timing) requestAnimationFrame(() => document.fonts.ready.then(() => requestAnimationFrame(() => {
-        send("painted", {id, elapsed: performance.now() - start});
+        send("painted", {id, elapsed: performance.now() - start, layout});
     })));
 }
 

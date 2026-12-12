@@ -17,6 +17,9 @@ from wordcel.dictionary.search import SearchEngine
 
 
 def smoke(worker, directory, language, text, expected, hover=False):
+    layout = "Reading" if text == "kitap" else ""
+    preset = dict(html='<div><slot name="dictionaries"></slot></div><slot name="headword"></slot>', css="",
+                  dictionaries={"TDK": dict(css=":scope {color: silver}", hide_examples=True)})
     with subprocess.Popen([HOST, directory], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           text=True, encoding="utf-8") as host:
         messages = queue.Queue()
@@ -35,6 +38,7 @@ def smoke(worker, directory, language, text, expected, hover=False):
                     raise RuntimeError("Host closed before painting")
                 if request["action"] == "ready":
                     reply = dict(version=1, type="init", languages=[language], language=language, initial=text,
+                                 layouts={language: dict(selected=layout, presets={"Reading": preset})},
                                  hover=hover, offset=1 if hover else 0, timing=True)
                 elif request["action"] == "lookup":
                     assert (request["text"], request["language"], request["preview"]) == (text, language, hover)
@@ -44,6 +48,7 @@ def smoke(worker, directory, language, text, expected, hover=False):
                         assert reply["span"] == [1, 3]
                 elif request["action"] == "painted":
                     if request["id"] > 0:
+                        assert request["layout"] == layout, request
                         print(f"{language} lookup painted", flush=True)
                         break
                     continue

@@ -84,6 +84,8 @@ enum Action {
     Painted {
         id: u64,
         elapsed: f64,
+        #[serde(default)]
+        layout: String,
     },
     Lookup {
         id: u64,

@@ -93,12 +93,12 @@ function layoutEditor(getPage, getProfile, save) {
         const saved = state(page.profile);
         // Default markup already has this order, including the sources and native disclosures.
         if (!saved.selected && !page.layout) { liveStyle.textContent = ""; return; }
-        let compiled;
+        let selected = saved.selected, compiled;
         let styles;
         try {
             compiled = compileLayout(preset(page.profile, saved.selected));
             styles = compiled.scoped("#pages article");
-        } catch { compiled = compileLayout(defaultLayout); styles = ""; }
+        } catch { compiled = compileLayout(defaultLayout); styles = ""; selected = ""; }
         const article = page.article, scroll = article.scrollTop;
         const box = article.getBoundingClientRect();
         const anchor = document.elementFromPoint(box.left + box.width / 2, box.top + 1);
@@ -110,7 +110,7 @@ function layoutEditor(getPage, getProfile, save) {
         liveStyle.textContent = styles;
         article.scrollTop = top !== null && anchor.isConnected ? scroll + anchor.getBoundingClientRect().top - top : scroll;
         if (range && range[0].isConnected && range[2].isConnected) selection.setBaseAndExtent(...range);
-        page.layout = saved.selected;
+        page.layout = selected;
     }
 
     function fields(value) {
