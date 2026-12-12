@@ -438,6 +438,7 @@ pub fn serve(
     let mut job: Option<Arc<AtomicBool>> = None;
     let mut audio = audio::Worker::default();
     let mut translator: Option<ureq::Agent> = None;
+    let timing = std::env::var("WORDCEL_TIMING").as_deref() == Ok("1");
     let mut closing = false;
     for action in inbox {
         if matches!(
@@ -921,7 +922,7 @@ pub fn serve(
                 json!({"version":1,"type":"init","startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"translation":app.translation(),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"],"layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "vertical":options.vertical,"probe":options.report.is_some(),
-                "timing":options.report.is_some() || std::env::var("WORDCEL_TIMING").as_deref()==Ok("1")})
+                "timing":options.report.is_some() || timing})
             }
             Action::Lookup {
                 id,
@@ -945,7 +946,15 @@ pub fn serve(
                 Ok(saved) => json!({"version":1,"type":"preset","profile":language,"saved":saved}),
                 Err(e) => json!({"version":1,"type":"preset","error":e.to_string()}),
             },
-            Action::Painted { id, probe, .. } => {
+            Action::Painted {
+                id, probe, elapsed, ..
+            } => {
+                if timing {
+                    let now = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)?
+                        .as_secs_f64();
+                    eprintln!("t={now:.6} id={id} web_paint elapsed_ms={elapsed:.3}");
+                }
                 if id > 0 {
                     if let Some(path) = &options.report {
                         drop(app.anki);

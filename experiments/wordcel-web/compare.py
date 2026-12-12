@@ -52,7 +52,12 @@ def child(command, env, log):
                                 stderr=stderr, encoding="utf-8")
         try:
             yield proc
+            try:
+                descendants = psutil.Process(proc.pid).children(recursive=True)
+            except psutil.NoSuchProcess:
+                descendants = []
             proc.wait(timeout=10)
+            psutil.wait_procs(descendants, timeout=5)
             if proc.returncode:
                 raise RuntimeError(f"Child exited with {proc.returncode}. See {log}")
         finally:
@@ -150,7 +155,7 @@ def check_layouts(page, proc, output):
         page.call("Emulation.clearDeviceMetricsOverride")
 
 
-def inspect_popup(page, proc, output):
+def inspect_popup(page, proc, output, standalone=False):
     cases = {}
 
     def capture(case):
@@ -164,6 +169,9 @@ def inspect_popup(page, proc, output):
                 entries:current.data.entries, span:current.data.span, source:current.data.source,
                 target:current.data.target, dpr:devicePixelRatio, font:getComputedStyle(heading).fontFamily}
         })()""")
+        if standalone:
+            cases[case]["entries"] = [{k: entry[k] for k in ("id", "source", "term", "reading")}
+                                      for entry in cases[case]["entries"]]
         png = page.call("Page.captureScreenshot", format="png")
         (output / f"web-{case}.png").write_bytes(base64.b64decode(png["data"]))
 
@@ -190,6 +198,8 @@ def inspect_popup(page, proc, output):
             page.js("""current.data.selectionLookup=true;
                 current.article.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}))""")
             until(lambda: page.js("history.length === 1"), proc)
+            if standalone:
+                page.js("current.data.backShortcut = null")
             page.js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',altKey:true}))")
             assert page.js("history.length === 1")
             page.js("""current.data.backShortcut=['left',false,false,true,false];
@@ -200,7 +210,10 @@ def inspect_popup(page, proc, output):
             assert page.js("getComputedStyle(current.article.querySelector('h2')).direction === 'rtl'")
             assert page.js("Array.from(current.article.querySelectorAll('ol > li'), li => getComputedStyle(li).direction)") == ["ltr", "rtl"]
             assert page.js("current.article.scrollWidth === current.article.clientWidth")
-    page.js("window.hover('前日本へ', 1, 'ja')")
+    if standalone:
+        page.js("window.switchProfile('ja')")
+        until(lambda: page.js("activeProfile==='ja' && !inFlight"), proc)
+    page.js("window.hover('前日本へ', 1, 'ja', true)")
     until(lambda: page.js("current?.preview"), proc)
     until(lambda: page.js("innerHeight === 72"), proc)
     capture("hover")
@@ -268,12 +281,20 @@ def reference_inventory(reference):
     return cases
 
 
-def run_web(env, library, output, index, rounds):
+def run_web(env, library, output, index, rounds, standalone=None):
     directory = output / "web-profile"
     log = output / f"web-{index}.log"
     command = [sys.executable, ROOT / "run.py", "--library", library, "--web-data", directory,
                "--layouts", library.parent / "layouts.ini"]
-    start = time.perf_counter()
+    if standalone:
+        directory = library.parent / "standalone"
+        directory.mkdir(exist_ok=True)
+        if not index:
+            (directory / "settings.json").write_text(json.dumps({
+                "profiles":{"ja":{"display":{"headwordFurigana": True}}}
+            }))
+        command = [standalone, "--library", library, "--profile", "tr", "--data-dir", directory, "--exit-on-close"]
+    start = time.time() if standalone else time.perf_counter()
     with child(command, dict(env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=0"), log) as proc:
         def trace():
             return log.read_text(encoding="utf-8", errors="replace")
@@ -301,9 +322,10 @@ def run_web(env, library, output, index, rounds):
                     if cycle:
                         result["samples"].append([word, float(event[1])])
             if index == 0:
-                result["cases"] = inspect_popup(page, proc, output)
-                from parity.native_placement import check_native_placement
-                check_native_placement(page, proc)
+                result["cases"] = inspect_popup(page, proc, output, bool(standalone))
+                if not standalone:
+                    from parity.native_placement import check_native_placement
+                    check_native_placement(page, proc)
             page.call("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape", windowsVirtualKeyCode=27)
         finally:
             page.socket.close()
@@ -329,6 +351,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reference", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--standalone", type=Path, help="Run the packaged Rust app instead of the comparison host")
     parser.add_argument("--launches", default=10, type=int)
     parser.add_argument("--rounds", default=5, type=int)
     args = parser.parse_args()
@@ -336,6 +359,8 @@ def main():
     sha = subprocess.check_output(["git", "-C", reference, "rev-parse", "HEAD"], text=True).strip()
     if sha != REFERENCE or subprocess.check_output(["git", "-C", reference, "status", "--porcelain", "--", "src"]):
         parser.error("Use a clean checkout of the pinned reference.")
+    if args.standalone:
+        args.standalone = args.standalone.resolve(strict=True)
     if args.launches < 1 or args.rounds < 1:
         parser.error("Use at least one launch and round.")
     output = args.output.resolve()
@@ -343,14 +368,14 @@ def main():
     env = dict(os.environ, WORDCEL_TIMING="1", PYTHONIOENCODING="utf-8", QT_QPA_PLATFORM="windows")
     results = dict(reference=sha, candidate=subprocess.check_output(["git", "-C", REPO, "rev-parse", "HEAD"],
                                                                      text=True).strip(),
-                   os=platform.platform(), qt=[], web=[])
-    with TemporaryDirectory() as tmp:
+                   os=platform.platform(), executable=str(args.standalone or "bridge"), qt=[], web=[])
+    with TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         library = Path(tmp) / "dictionaries"
         create_library(library)
         for index in range(args.launches):
             for name in (("qt", "web") if index % 2 == 0 else ("web", "qt")):
                 run = (run_qt(env, library, output, index, args.rounds, reference) if name == "qt"
-                       else run_web(env, library, output, index, args.rounds))
+                       else run_web(env, library, output, index, args.rounds, args.standalone))
                 results[name].append(run)
                 (output / "samples.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     compare_cases(output, results)
