@@ -12,7 +12,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from PIL import Image
 
-from fixtures import READER, create_library, term
+from fixtures import READER, create_library, import_yomitan, term
 from parity.reference import REFERENCE_DIR
 
 
@@ -40,6 +40,38 @@ def snapshot(path):
 
 class ImportTests(unittest.TestCase):
     maxDiff = 2200
+
+    def test_thumbnails(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "images.zip"
+            sizes = [(1800, 2), (6, 4320), (1960, 9), (6000, 30), (1739, 23), (7689, 51)]
+            with ZipFile(archive, "w") as z:
+                z.writestr("index.json", json.dumps(dict(title="Pictures", format=3)))
+                rows = []
+                for i, size in enumerate(sizes):
+                    image = Image.new("RGB", size, "white")
+                    width, height = size
+                    image.paste("#202040", (0, 0, width // 2, height // 2))
+                    if i >= 4:
+                        image.putalpha(202)
+                        image.paste((50, 90, 110, 0), (0, 0, width // 3, height))
+                    data = BytesIO()
+                    image.save(data, format="PNG")
+                    name = f"{i}.png"
+                    z.writestr(name, data.getvalue())
+                    rows.append(term(str(i), [{"type": "image", "path": name}]))
+                z.writestr("term_bank_1.json", json.dumps(rows))
+            reference = import_yomitan(archive, root / "reference")
+            subprocess.check_output([READER, "--import", root / "rust", archive])
+            expected, actual = snapshot(reference), snapshot(root / "rust" / reference.name)
+            for i, row in enumerate(expected["terms"]):
+                with self.subTest(size=sizes[i]):
+                    name = row[-1][0]["path"].split("/")[-1]
+                    size, pixels = expected[name]
+                    self.assertEqual(size, actual[name][0])
+                    diffs = [abs(a-b) for a,b in zip(pixels, actual[name][1], strict=True)]
+                    self.assertEqual(max(diffs), 0, f"{sum(d != 0 for d in diffs)} different channels")
 
     def test_import(self):
         with TemporaryDirectory() as tmp:

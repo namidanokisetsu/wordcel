@@ -1,5 +1,6 @@
 mod metadata;
 mod terms;
+mod thumbnail;
 use crate::{inventory::legacy_identity, Result};
 use regex::Regex;
 use rusqlite::{Connection, OpenFlags};
@@ -97,14 +98,12 @@ impl Archive {
         let Ok(raw) = self.read(name, 20 * 1024 * 1024) else {
             return Ok(None);
         };
-        let Some(mut img) = decode_image(&raw) else {
+        let Some(img) = decode_image(&raw) else {
             return Ok(None);
         };
-        if img.width() > 1280 || img.height() > 4096 {
-            img = img.thumbnail(1280, 4096)
-        }
+        let img = thumbnail::thumbnail(img);
         let file = format!("{:x}.png", Sha256::digest(name.as_bytes()));
-        img.to_rgba8().save(self.stage.path().join(&file))?;
+        img.save(self.stage.path().join(&file))?;
         Ok(Some((file, img.width(), img.height())))
     }
 
