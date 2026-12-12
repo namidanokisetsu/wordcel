@@ -121,6 +121,9 @@ impl Options {
         })
     }
 
+    pub fn forwardable(&self) -> bool {
+        self.writable && self.archives.is_empty() && self.report.is_none() && !self.hover
+    }
     pub fn web_data(&self) -> PathBuf {
         if self.bridge {
             self.root.clone()

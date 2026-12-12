@@ -11,8 +11,10 @@ base64 = "0.22"
 caseless = "0.2.2"
 directories = "6.0.0"
 flate2 = "1.1.11"
+getrandom = "0.4.4"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 indexmap = "2"
+interprocess = "2.4.11"
 lru = "0.19.2"
 regex = "1.13.2"
 rusqlite = { version = "0.44.0", features = ["bundled", "functions"] }

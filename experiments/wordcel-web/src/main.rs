@@ -1,5 +1,6 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 mod desktop;
+mod instance;
 mod placement;
 mod popup_window;
 #[cfg(any(windows, target_os = "macos"))]
@@ -183,6 +184,7 @@ enum Action {
 }
 
 enum Message {
+    Activate(instance::Launch),
     #[cfg(any(windows, target_os = "macos"))]
     Live(u64, scan::live::Event),
     PickArchives(Option<String>),
@@ -215,6 +217,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     let options = desktop::Options::parse()?;
+    let owner = if options.bridge {
+        None
+    } else {
+        let Some(owner) = instance::acquire(
+            &options.root,
+            &options.query,
+            options.scan,
+            options.forwardable(),
+        )?
+        else {
+            return Ok(());
+        };
+        Some(owner)
+    };
     let event_loop = EventLoopBuilder::<Message>::with_user_event().build();
     let hover = options.hover || options.scan;
     let window = WindowBuilder::new()
@@ -303,6 +319,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         let _ = input.send_event(Message::Close);
     });
+    let mut owner = owner;
+    let activation = event_loop.create_proxy();
     let mut popup = PopupWindow::default();
     #[cfg(target_os = "macos")]
     let mut saved_behavior = None;
@@ -412,6 +430,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
             }
+            Event::UserEvent(Message::Activate(request)) => {
+                #[cfg(any(windows, target_os = "macos"))]
+                if let Some(session) = &live {
+                    if !request.scan {
+                        let _ = live_proxy
+                            .send_event(Message::Live(session.id, scan::live::Event::End(None)));
+                        let _ = live_proxy.send_event(Message::Activate(request));
+                    }
+                    return;
+                }
+                if request.scan {
+                    let _ = view.evaluate_script("document.getElementById('scan').click()");
+                } else {
+                    window.set_minimized(false);
+                    window.set_visible(true);
+                    window.set_focus();
+                    let _ = view.evaluate_script(&format!(
+                        "window.activateSearch({})",
+                        serde_json::json!(request.text)
+                    ));
+                }
+            }
             Event::UserEvent(Message::PickArchives(id)) => {
                 #[cfg(any(windows, target_os = "macos"))]
                 {
@@ -507,6 +547,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         return;
                     }
                     shown = 0;
+                }
+                if data["type"] == "init" {
+                    if let Some(server) = owner.take() {
+                        let proxy = activation.clone();
+                        std::thread::spawn(move || loop {
+                            if let Ok(request) = server.next() {
+                                if proxy.send_event(Message::Activate(request)).is_err() {
+                                    break;
+                                }
+                            }
+                        });
+                    }
                 }
                 if let Err(error) = view.evaluate_script(&format!("window.receive({data})")) {
                     eprintln!("Web view: {error}");

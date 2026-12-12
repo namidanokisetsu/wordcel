@@ -613,6 +613,15 @@ window.receive = data => {
 window.hover = (context, offset, profile, vertical = false, source = null) =>
     lookup(context, true, offset, profile, false, vertical, source);
 
+window.activateSearch = text => {
+    if (document.querySelector("dialog[open]")) return;
+    if (pinned) pin.click();
+    if (current?.fromHover) element("open").click();
+    query.value = text;
+    edited();
+    query.focus();
+    query.select();
+};
 element("search").onsubmit = event => {
     event.preventDefault();
     if (!composing && query.value.trim()) lookup(query.value);
