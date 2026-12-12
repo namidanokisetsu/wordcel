@@ -138,7 +138,8 @@ def check_layouts(page, proc, output):
     (output / "web-custom-kitap.png").write_bytes(base64.b64decode(png["data"]))
     page.js("current.article.querySelector('summary').focus()")
     for kind in ("keyDown", "keyUp"):
-        page.call("Input.dispatchKeyEvent", type=kind, key="Enter", code="Enter", windowsVirtualKeyCode=13)
+        page.call("Input.dispatchKeyEvent", type=kind, key="Enter", code="Enter", windowsVirtualKeyCode=13,
+                  **({"text": "\r"} if kind == "keyDown" else {}))
     assert page.js("!current.article.querySelector('details').open")
     page.call("Emulation.setDeviceMetricsOverride", width=250, height=320, deviceScaleFactor=1.5, mobile=False)
     try:
