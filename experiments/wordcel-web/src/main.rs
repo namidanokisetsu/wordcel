@@ -473,6 +473,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Event::UserEvent(Message::Area(event)) => {
                 let selected = matches!(event, scan::area::Event::Selected(..));
                 if let Err(e) = area.handle(target, &window, event) {
+                    eprintln!("Region capture: {e}");
                     area.cancel(&window);
                     window.set_visible(true);
                     let _ = view.evaluate_script(&format!(
@@ -856,6 +857,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     && settings_window.is_none()
                     && live.is_none()
                     && !area.busy()
+                    && !window.is_focused()
                     && popup.is_search()
                     && !popup_window::contains_cursor(&window)
                 {

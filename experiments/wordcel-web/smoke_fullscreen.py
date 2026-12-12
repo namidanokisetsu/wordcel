@@ -176,7 +176,9 @@ def main():
                     user.SendMessageW(overlay, 0x200, move, point)
                     user.SendMessageW(overlay, button, 1 - move, point)
             drag(grab())
-            assert wait(lambda: visible() and sequence != user.GetClipboardSequenceNumber()), "Grab did not copy"
+            assert wait(lambda: sequence != user.GetClipboardSequenceNumber()), (
+                "Grab did not copy", proc.poll(), bool(selector()), bool(visible()), rect.right, rect.bottom)
+            assert visible(), "Search dismissed during Grab"
             assert app.clipboard().text().strip().lower() == "run"
             print("Grab text cancellation, reverse drag, OCR and clipboard passed", flush=True)
             drag(grab(0x74))

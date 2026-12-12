@@ -227,6 +227,7 @@ pub struct Area {
     monitors: Vec<MonitorHandle>,
     overlays: Vec<Overlay>,
     restore: bool,
+    excluded: bool,
     language: String,
     busy: bool,
     hover: bool,
@@ -269,6 +270,8 @@ impl Area {
         self.busy = true;
         if self.restore {
             window.set_visible(false);
+        } else if window.is_visible() {
+            self.excluded = super::platform::exclude(window, true);
         }
         let id = self.generation;
         let monitors = self.monitors.clone();
@@ -283,11 +286,18 @@ impl Area {
         Ok(())
     }
 
+    fn finish_capture(&mut self, window: &Window) {
+        if std::mem::take(&mut self.excluded) {
+            super::platform::exclude(window, false);
+        }
+    }
+
     pub fn cancel(&mut self, window: &Window) {
         if !self.busy {
             return;
         }
         self.generation += 1;
+        self.finish_capture(window);
         self.overlays.clear();
         self.monitors.clear();
         self.busy = false;
@@ -304,6 +314,7 @@ impl Area {
     ) -> Result<()> {
         match event {
             Event::Frozen(id, result) if self.generation == id => {
+                self.finish_capture(window);
                 let frames = result?;
                 if !window
                     .available_monitors()
