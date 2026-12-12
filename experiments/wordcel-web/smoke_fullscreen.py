@@ -16,7 +16,55 @@ from PyQt6.QtWidgets import QApplication, QLabel
 from fixtures import create_library
 
 
-def main(turkish=False):
+def fullscreen_video(root, user, wait):
+    page = root / "player.html"
+    page.write_text("""<!doctype html><title>Wordcel player</title>
+    <style>body{margin:0;background:#111}video{width:100vw;height:100vh;object-fit:fill}</style>
+    <video autoplay muted playsinline></video><script>
+    const video = document.querySelector("video"), canvas = document.createElement("canvas");
+    canvas.width = screen.width; canvas.height = screen.height;
+    const ctx = canvas.getContext("2d");
+    function paint(time) {
+        ctx.fillStyle = "#344050";
+        ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.fillStyle = "#507080";
+        ctx.fillRect(time/5 % canvas.width,0,120,canvas.height);
+        ctx.fillStyle = "white"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = "bold 54px Arial";
+        ctx.fillText("kitap",canvas.width/2,canvas.height*0.75);
+        requestAnimationFrame(paint);
+    }
+    requestAnimationFrame(paint);
+    video.srcObject = canvas.captureStream(30);
+    video.onplaying = () => document.title = "Wordcel playing";
+    onkeydown = async e => {
+        if (e.key === "f") {
+            await video.requestFullscreen();
+            video.requestVideoFrameCallback(() => document.title = "Wordcel fullscreen");
+        }
+    };
+    </script>""", encoding="utf-8")
+    chrome = Path(os.environ["ProgramFiles"]) / "Google/Chrome/Application/chrome.exe"
+    browser = subprocess.Popen([chrome, "--no-first-run", "--no-default-browser-check",
+        "--disable-background-networking", f"--user-data-dir={root / 'browser'}", page.as_uri()])
+    def active(title):
+        hwnd = user.GetForegroundWindow()
+        name = ctypes.create_unicode_buffer(256)
+        user.GetWindowTextW(wintypes.HWND(hwnd), name, len(name))
+        return hwnd if name.value.startswith(title) else None
+    try:
+        assert wait(lambda: active("Wordcel playing")), "Chrome video did not start"
+        user.keybd_event(0x46, 0, 0, 0)
+        user.keybd_event(0x46, 0, 2, 0)
+        hwnd = wait(lambda: active("Wordcel fullscreen"))
+        assert hwnd, "Video did not enter fullscreen"
+        return browser, hwnd
+    except BaseException:
+        browser.terminate()
+        raise
+
+
+def main(turkish=False, video=False):
     if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
         raise RuntimeError("Only run on an isolated GitHub-hosted runner")
     user = ctypes.WinDLL("user32")
@@ -70,6 +118,12 @@ def main(turkish=False):
         exe, = Path("dist/rust-dev").glob("*-windows-x64.exe")
     with TemporaryDirectory(ignore_cleanup_errors=True) as temp:
         root = Path(temp)
+        if video:
+            browser, target = fullscreen_video(root, user, wait)
+            assert user.GetWindowRect(wintypes.HWND(target), ctypes.byref(rect))
+            x = (rect.left + rect.right) // 2
+            y = rect.top + 3 * (rect.bottom - rect.top) // 4
+            assert user.SetCursorPos(x,y)
         create_library(root / "dictionaries")
         settings = {"profiles":{"en":{"automaticSelection":True}},
                     "audio":{"en":{"playback":{"volume":0}}},
@@ -128,6 +182,13 @@ def main(turkish=False):
                     try:
                         assert wait(visible) and focused(), "Turkish Shift preview"
                         elapsed = (time.perf_counter() - start) * 1000
+                        if video:
+                            bounds = wintypes.RECT()
+                            assert user.GetWindowRect(hwnd, ctypes.byref(bounds))
+                            center = wintypes.POINT((bounds.left+bounds.right)//2, (bounds.top+bounds.bottom)//2)
+                            user.WindowFromPoint.restype = user.GetAncestor.restype = wintypes.HWND
+                            top = user.WindowFromPoint(center)
+                            assert user.GetAncestor(wintypes.HWND(top), 2) == hwnd.value, "Popup behind Chrome"
                         print(f"Turkish Shift to visible preview {attempt+1}: {elapsed:.1f} ms", flush=True)
                         if attempt:
                             key(0x78, True)
@@ -288,8 +349,12 @@ def main(turkish=False):
             if not wait(lambda: proc.poll() is not None, 4):
                 proc.terminate()
             proc.wait(timeout=10)
+            if video:
+                user.PostMessageW(wintypes.HWND(target), 0x10, 0, 0)
+                if not wait(lambda: browser.poll() is not None, 4):
+                    browser.terminate()
             fixture.close()
 
 
 if __name__ == "__main__":
-    main("--turkish" in sys.argv)
+    main("--turkish" in sys.argv, "--video" in sys.argv)

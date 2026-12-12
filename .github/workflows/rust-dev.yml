@@ -149,7 +149,10 @@ jobs:
         if: runner.os == 'Windows'
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        run: python -X utf8 experiments/wordcel-web/smoke_fullscreen.py --turkish
+        run: |
+          python -X utf8 experiments/wordcel-web/smoke_fullscreen.py --turkish
+          if ($LASTEXITCODE) { exit 1 }
+          python -X utf8 experiments/wordcel-web/smoke_fullscreen.py --turkish --video
       - uses: actions/upload-artifact@v4
         with:
           name: wordcel-rust-dev-${{ matrix.os }}
