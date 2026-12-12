@@ -323,12 +323,11 @@ impl Desktop {
             result.text.clone()
         };
         let mut uris = Default::default();
-        let full = render::render(&result, false, &mut uris);
-        let compact = preview.then(|| render::render(&result, true, &mut uris));
+        let full = render::render(&result, &mut uris);
         let images = self.images.resolve(&self.search.library, uris);
         Ok(
             json!({"version":1,"type":"result","id":id,"text":shown,"source":result.source,"target":result.target,
-            "context":text,"span":[start,end],"entries":result.entries,"full":full,"preview":compact,"images":images,
+            "context":text,"span":[start,end],"entries":result.entries,"full":full,"sharedMarkup":true,"images":images,
             "selectionLookup":false, "backShortcut":["left",false,false,true,false]}),
         )
     }

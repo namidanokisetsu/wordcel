@@ -156,7 +156,8 @@ function show(data) {
     article.lang = data.source;
     article.tabIndex = 0;
     current = {article, data, preview, profile, fromHover:preview};
-    display(article, preview ? data.preview : data.full);
+    article.classList.toggle("shared", Boolean(data.sharedMarkup));
+    display(article, preview && !data.sharedMarkup ? data.preview : data.full);
     pages.append(article);
     editor.render(current);
     applyAppearance(data.appearance);
@@ -491,13 +492,21 @@ pin.onclick = () => {
     ++revision; pending = null;
     pinned = !pinned;
 
+    const article = current.article;
+    const rect = article.getBoundingClientRect();
+    const anchor = article.scrollTop && document.elementFromPoint(rect.left + rect.width / 2, rect.top + 1);
+    const top = anchor && article.contains(anchor) ? anchor.getBoundingClientRect().top : null;
     if (current.fromHover) {
         current.preview = !pinned;
-        display(current.article, pinned ? current.data.full : current.data.preview);
-        editor.render(current);
+        if (!current.data.sharedMarkup) {
+            display(article, pinned ? current.data.full : current.data.preview);
+            editor.render(current);
+        }
     }
     send("pin", {pinned});
     controls();
+    if (top !== null && anchor.isConnected && anchor.getClientRects().length)
+        article.scrollTop += anchor.getBoundingClientRect().top - top;
     fit();
 };
 element("open").onclick = () => {
@@ -507,7 +516,11 @@ element("open").onclick = () => {
         current.data.generation = 0;
     }
     current.fromHover = false;
-    if (current.preview) { display(current.article, current.data.full); current.preview = false; editor.render(current); }
+    if (current.preview && !current.data.sharedMarkup) {
+        display(current.article, current.data.full);
+        editor.render(current);
+    }
+    current.preview = false;
     controls(); fit(); query.focus(); query.select();
 };
 back.onclick = () => {

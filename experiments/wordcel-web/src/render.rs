@@ -23,18 +23,12 @@ fn direction(text: &str) -> &'static str {
     "ltr"
 }
 
-fn content(
-    node: &Value,
-    preview: bool,
-    out: &mut String,
-    owner: &str,
-    images: &mut HashSet<String>,
-) {
+fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<String>) {
     match node {
         Value::String(s) => out.push_str(&escape(s)),
         Value::Array(children) => {
             for child in children {
-                content(child, preview, out, owner, images);
+                content(child, out, owner, images);
             }
         }
         Value::Object(_) => {
@@ -60,7 +54,7 @@ fn content(
                 return;
             }
             if node["type"] == "text" {
-                content(&node["text"], preview, out, owner, images);
+                content(&node["text"], out, owner, images);
                 return;
             }
             let kind = node["data"]["content"].as_str().unwrap_or("");
@@ -70,9 +64,6 @@ fn content(
                 "tag" => "grammar-label",
                 _ => "",
             };
-            if preview && matches!(class, "example" | "grammar-label") {
-                return;
-            }
             let tag = match node["tag"].as_str() {
                 Some(
                     t @ ("div" | "span" | "ul" | "ol" | "li" | "ruby" | "rt" | "i" | "b" | "em"
@@ -95,7 +86,7 @@ fn content(
                 }
                 out.push('>');
             }
-            content(&node["content"], preview, out, owner, images);
+            content(&node["content"], out, owner, images);
             if let Some(t) = tag {
                 write!(out, "</{t}>").unwrap();
             }
@@ -104,7 +95,7 @@ fn content(
     }
 }
 
-pub fn render(result: &SearchResult, preview: bool, images: &mut HashSet<String>) -> String {
+pub fn render(result: &SearchResult, images: &mut HashSet<String>) -> String {
     let mut html = String::new();
     let mut groups = IndexMap::<_, IndexMap<_, Vec<&Entry>>>::new();
     for e in &result.entries {
@@ -175,7 +166,7 @@ pub fn render(result: &SearchResult, preview: bool, images: &mut HashSet<String>
                     definition.as_str().map(direction).unwrap_or("auto")
                 )
                 .unwrap();
-                content(definition, preview, &mut html, owner, images);
+                content(definition, &mut html, owner, images);
                 write!(html, "</{tag}>").unwrap();
             }
             if list {

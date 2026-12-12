@@ -24,6 +24,7 @@ article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-width
 .from-hover form input, .from-hover form select, .from-hover #scan, .from-hover #keys, .from-hover #profile, .from-hover #dictionaries, .from-hover #layouts { display: none }
 .compact form { position: absolute; inset-block-start: 4px; inset-inline-end: 6px; z-index: 1 }
 .compact #dismiss, .compact #open { display: none }
+.compact article.shared :is(.example, .grammar-label) { display: none !important }
 .compact .headword { margin-inline-end: var(--compact-actions) }
 article:lang(ja) { font-family: var(--font, Japanese), Japanese, Wordcel, sans-serif }
 article:lang(ar) { font-family: var(--font, Wordcel), Arabic, Wordcel, sans-serif }

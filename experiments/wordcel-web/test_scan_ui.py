@@ -47,10 +47,18 @@ window.onload = () => {
         element("scan").click();
         check(sent.at(-1).action === "scan" && sent.at(-1).language === "game", "start");
         receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",
-            preview:"<p>Preview</p>",full:"<p>Meaning</p>".repeat(100)});
+            sharedMarkup:true, full:'<p>Preview</p><div class="example">Example</div><details><summary>More</summary></details>' + "<p>Meaning</p>".repeat(100)});
+        const example = current.article.querySelector(".example");
+        const disclosure = current.article.querySelector("details");
+        disclosure.open = true;
+        check(!example.offsetHeight, "compact example");
+        const text = current.article.querySelector("p").firstChild;
+        getSelection().setBaseAndExtent(text, 0, text, 4);
         scrollScan(34);
         check(current.article.scrollTop === 0, "preview");
         pinScan();
+        check(example.offsetHeight && disclosure.isConnected && disclosure.open, "inline example");
+        check(getSelection().toString() === "Prev", "selection");
         scrollScan(34);
         check(current.article.scrollTop > 0, "page down");
         scrollScan(36);
