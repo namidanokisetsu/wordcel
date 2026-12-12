@@ -109,6 +109,7 @@ fn save(path: &Path, data: &Value) -> Result<()> {
 }
 
 struct Desktop {
+    images: wordcel_web::media::Images,
     search: Search,
     profiles: IndexSet<String>,
     active: String,
@@ -145,6 +146,7 @@ impl Desktop {
             search.prepare_turkish()?;
         }
         Ok(Self {
+            images: Default::default(),
             search,
             profiles,
             active,
@@ -272,11 +274,13 @@ impl Desktop {
         } else {
             result.text.clone()
         };
-        let full = render::render(&result, false);
-        let compact = preview.then(|| render::render(&result, true));
+        let mut uris = Default::default();
+        let full = render::render(&result, false, &mut uris);
+        let compact = preview.then(|| render::render(&result, true, &mut uris));
+        let images = self.images.resolve(&self.search.library, uris);
         Ok(
             json!({"version":1,"type":"result","id":id,"text":shown,"source":result.source,"target":result.target,
-            "context":text,"span":[start,end],"entries":result.entries,"full":full,"preview":compact,
+            "context":text,"span":[start,end],"entries":result.entries,"full":full,"preview":compact,"images":images,
             "selectionLookup":false, "backShortcut":["left",false,false,true,false]}),
         )
     }

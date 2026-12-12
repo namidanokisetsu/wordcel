@@ -14,8 +14,14 @@ const editor = layoutEditor(() => current, () => language.value, (language, name
 
 function painted(id, start) {
     const layout = current?.layout || "";
-    if (timing) requestAnimationFrame(() => document.fonts.ready.then(() => requestAnimationFrame(() => {
-        const page = probe && id && current ? {text: current.article.innerText, span: current.data.span,
+    if (!timing) return;
+    const ready = [document.fonts.ready];
+    if (probe && current) {
+        for (const image of current.article.querySelectorAll("img")) ready.push(image.decode().catch(() => {}));
+    }
+    requestAnimationFrame(() => Promise.all(ready).then(() => requestAnimationFrame(() => {
+        const page = probe && id && current ? {text: current.article.innerText,
+            images: [...current.article.querySelectorAll("img")].map(i => [i.alt, i.naturalWidth, i.naturalHeight]), span: current.data.span,
             ids: current.data.entries.map(entry => entry.id), language: current.profile, query: query.value} : undefined;
         send("painted", {id, elapsed: performance.now() - start, layout, probe:page || undefined});
     })));

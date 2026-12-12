@@ -5,6 +5,7 @@ pub mod inventory;
 pub mod japanese;
 pub mod language;
 pub mod lookup;
+pub mod media;
 pub mod ocr;
 mod pointed;
 pub mod render;

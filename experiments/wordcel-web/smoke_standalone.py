@@ -28,6 +28,7 @@ def smoke(app):
         for language, text, visible in [
                 ("tr", "kitaplar", ["kitap", "TDK", "book", "Masada bir kitap var."]),
                 ("tr", "kitabımızdan", ["kitap", "TDK", "book"]),
+                ("tr", "resim", ["picture"]),
                 ("ja", "nihon", ["日本", "Japan"]),
                 ("ja", "前日本へ", ["日本", "Japan"]),
                 ("tr", "race", ["koşmak", "yarışmak"])]:
@@ -54,6 +55,8 @@ def smoke(app):
             page = json.loads(report.read_bytes())
             assert page["query"] == text[slice(*span)] and page["language"] == language, page
             assert page["ids"] == [e["id"] for e in expected["entries"]], page
+            if text == "resim":
+                assert page["images"] == [["Picture", 48, 32]], page
             assert page["span"] == span, page
             assert all(value in page["text"] for value in visible), page
             print(f"{language} {text!a}: ordered IDs, source span and painted definition passed", flush=True)

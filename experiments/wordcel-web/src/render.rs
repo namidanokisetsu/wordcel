@@ -1,7 +1,7 @@
 use crate::{lookup::Entry, search::SearchResult};
 use indexmap::IndexMap;
 use serde_json::Value;
-use std::fmt::Write;
+use std::{collections::HashSet, fmt::Write};
 
 fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -21,17 +21,44 @@ fn direction(text: &str) -> &'static str {
     "ltr"
 }
 
-fn content(node: &Value, preview: bool, out: &mut String) {
+fn content(
+    node: &Value,
+    preview: bool,
+    out: &mut String,
+    owner: &str,
+    images: &mut HashSet<String>,
+) {
     match node {
         Value::String(s) => out.push_str(&escape(s)),
         Value::Array(children) => {
             for child in children {
-                content(child, preview, out);
+                content(child, preview, out, owner, images);
             }
         }
         Value::Object(_) => {
+            if node["type"] == "image" || node["tag"] == "img" {
+                let uri = node["path"].as_str().unwrap_or("");
+                let alt = escape(node["alt"].as_str().unwrap_or(""));
+                if uri
+                    .strip_prefix("wordcel-image:/")
+                    .and_then(|s| s.split_once('/'))
+                    .is_some_and(|(stem, _)| stem == owner)
+                {
+                    images.insert(uri.to_string());
+                    write!(out, "<img src=\"{}\" alt=\"{alt}\"", escape(uri)).unwrap();
+                    for (field, max) in [("width", 1280), ("height", 4096)] {
+                        if let Some(n) = node[field].as_u64().filter(|n| (1..=max).contains(n)) {
+                            write!(out, " {field}=\"{n}\"").unwrap();
+                        }
+                    }
+                    out.push('>');
+                } else {
+                    out.push_str(&alt);
+                }
+                return;
+            }
             if node["type"] == "text" {
-                content(&node["text"], preview, out);
+                content(&node["text"], preview, out, owner, images);
                 return;
             }
             let kind = node["data"]["content"].as_str().unwrap_or("");
@@ -66,7 +93,7 @@ fn content(node: &Value, preview: bool, out: &mut String) {
                 }
                 out.push('>');
             }
-            content(&node["content"], preview, out);
+            content(&node["content"], preview, out, owner, images);
             if let Some(t) = tag {
                 write!(out, "</{t}>").unwrap();
             }
@@ -75,7 +102,7 @@ fn content(node: &Value, preview: bool, out: &mut String) {
     }
 }
 
-pub fn render(result: &SearchResult, preview: bool) -> String {
+pub fn render(result: &SearchResult, preview: bool, images: &mut HashSet<String>) -> String {
     let mut html = String::new();
     let mut groups = IndexMap::<_, IndexMap<_, Vec<&Entry>>>::new();
     for e in &result.entries {
@@ -103,12 +130,18 @@ pub fn render(result: &SearchResult, preview: bool) -> String {
         for (source, entries) in sources {
             let name = escape(source);
             write!(html,"<section class=\"dictionary\" data-dictionary=\"{name}\"><details open><summary class=\"source\"><small>{name}</small></summary>").unwrap();
-            let definitions: Vec<_> = entries.iter().flat_map(|e| &e.definitions).collect();
+            let definitions: Vec<_> = entries
+                .iter()
+                .flat_map(|e| {
+                    let owner = e.id.split(':').next().unwrap_or("");
+                    e.definitions.iter().map(move |d| (owner, d))
+                })
+                .collect();
             let list = definitions.len() > 1;
             if list {
                 html.push_str("<ol>")
             }
-            for definition in definitions {
+            for (owner, definition) in definitions {
                 let tag = if list { "li" } else { "div" };
                 write!(
                     html,
@@ -116,7 +149,7 @@ pub fn render(result: &SearchResult, preview: bool) -> String {
                     direction(definition.as_str().unwrap_or(""))
                 )
                 .unwrap();
-                content(definition, preview, &mut html);
+                content(definition, preview, &mut html, owner, images);
                 write!(html, "</{tag}>").unwrap();
             }
             if list {
