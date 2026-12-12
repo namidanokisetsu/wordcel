@@ -67,7 +67,7 @@ window.onload = () => {
         check(sent.at(-1).action === "scan" && sent.at(-1).language === "game", "start");
         receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",context:"a test",target:"en",recordings:[["猫","ねこ"]],token:1,ankiToken:9,
             kanji:[{character:"猫", meanings:["cat"],source:"A"}, {character:"猫", meanings:["feline"],source:"B"}],
-            sharedMarkup:true, full:'<section data-group><header class="headword"><h2>猫犬</h2></header></section><p>Preview</p><div class="example">Example</div><details><summary>More</summary></details>' + "<p>Meaning</p>".repeat(100)});
+             full:'<section data-group><header class="headword"><h2>猫犬</h2></header></section><p>Preview</p><div class="example">Example</div><details><summary>More</summary></details>' + "<p>Meaning</p>".repeat(100)});
         const example = current.article.querySelector(".example");
         const disclosure = current.article.querySelector("details");
         disclosure.open = true;
@@ -134,7 +134,7 @@ window.onload = () => {
         text.parentNode.dispatchEvent(new MouseEvent("mouseup", {bubbles:true}));
         const nested = sent.at(-1);
         check(nested.action === "lookup" && nested.text === "Prev", "nested selection");
-        receive({version:1,type:"result",id:nested.id,source:"en",text:"Prev",sharedMarkup:true,full:"Nested"});
+        receive({version:1,type:"result",id:nested.id,source:"en",text:"Prev",full:"Nested"});
         check(pinned && current.fromHover && current.article.innerText === "Nested", "nested page");
         back.click();
         check(current.article.scrollTop === top && getSelection().toString() === "Prev", "nested back " + [current.article.scrollTop,top,getSelection().toString(),current.selection]);
@@ -159,12 +159,12 @@ window.onload = () => {
             rows:[{language:"ja",form:"猫",context:"あ猫い",start:1,end:2,timestamp:100,id:1,words:[["ja","猫","ねこ"]]}]}});
         const previous = inFlight;
         element("history-list").querySelector("button").click();
-        if (previous !== null) receive({version:1,type:"result",id:previous,source:"en",text:"original",sharedMarkup:true,full:"Old"});
+        if (previous !== null) receive({version:1,type:"result",id:previous,source:"en",text:"original",full:"Old"});
         check(JSON.stringify(sent.at(-1).restored) === JSON.stringify(["あ猫い",1,2]), "restore context");
-        receive({version:1,type:"result",id:inFlight,source:"ja",target:"en",text:"猫",sharedMarkup:true,full:"cat"});
+        receive({version:1,type:"result",id:inFlight,source:"ja",target:"en",text:"猫",full:"cat"});
         translations.configure({enabled:true});
         window.activateSearch("猫だ", true);
-        receive({version:1,type:"result",id:inFlight,source:"ja",target:"en",text:"猫だ",sharedMarkup:true,full:"cat"});
+        receive({version:1,type:"result",id:inFlight,source:"ja",target:"en",text:"猫だ",full:"cat"});
         check(sent.at(-1).action === "translate" && sent.at(-1).text === "猫だ", "translate shortcut");
         document.body.textContent = "passed";
     } catch (error) { document.body.textContent = error.stack; }

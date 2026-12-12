@@ -400,7 +400,7 @@ impl Desktop {
         let (full, recordings) = render::render(&result, &mut uris, display.headword_furigana);
         let images = self.images.resolve(&self.search.library, uris);
         let mut data = json!({"version":1,"type":"result","id":id,"text":shown,"source":result.source,"target":result.target,
-            "display":display,"token":token,"context":text,"span":[start,end],"entries":result.entries,"kanji":result.kanji,"full":full,"sharedMarkup":true,"images":images,
+            "display":display,"token":token,"context":text,"span":[start,end],"entries":result.entries,"kanji":result.kanji,"full":full,"images":images,
             "selectionLookup":self.settings["profiles"][&self.active]["selection"]==true, "backShortcut":["left",false,false,true,false]});
         data["recordings"] = json!(recordings);
         if self.anki_settings().enabled && !result.entries.is_empty() {
@@ -921,7 +921,6 @@ pub fn serve(
                 offset,
                 vertical,
                 restored,
-                ..
             } => app
                 .lookup(id, &text, &language, preview, offset, vertical, restored)
                 .unwrap_or_else(
@@ -935,9 +934,7 @@ pub fn serve(
                 Ok(saved) => json!({"version":1,"type":"preset","profile":language,"saved":saved}),
                 Err(e) => json!({"version":1,"type":"preset","error":e.to_string()}),
             },
-            Action::Painted {
-                id, probe, elapsed, ..
-            } => {
+            Action::Painted { id, probe, elapsed } => {
                 if timing {
                     let now = std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)?

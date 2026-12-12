@@ -93,7 +93,7 @@ struct DictionaryStyle {
     hide_examples: Option<bool>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
 enum Action {
     #[cfg(any(windows, target_os = "macos"))]
@@ -221,8 +221,6 @@ enum Action {
         offset: usize,
         #[serde(default)]
         vertical: bool,
-        source: Option<[i32; 4]>,
-        #[serde(skip_serializing_if = "Option::is_none")]
         restored: Option<(String, usize, usize)>,
     },
     Preset {

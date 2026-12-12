@@ -33,7 +33,7 @@ article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-width
 .from-hover form input, .from-hover form select, .from-hover #visits, .from-hover #scan, .from-hover #keys, .from-hover #profile, .from-hover #dictionaries, .from-hover #layouts { display: none }
 .compact form { position: absolute; inset-block-start: 4px; inset-inline-end: 6px; z-index: 1 }
 .compact #dismiss, .compact #open { display: none }
-.compact article.shared :is(.example, .grammar-label) { display: none !important }
+.compact article :is(.example, .grammar-label) { display: none !important }
 .compact .headword { margin-inline-end: var(--compact-actions) }
 article:lang(ja) { font-family: var(--font, Japanese), Japanese, Wordcel, sans-serif }
 article:lang(ja) .headword { line-height: 1.2 }
@@ -56,14 +56,14 @@ ol, ul { padding-inline-start: 0 }
 li::marker, summary, .source, .metadata, .part-of-speech { color: var(--muted) }
 /* Each sense can have a different writing direction from its list. */
 li { margin-block: 1px; list-style-position: inside }
-article.shared :is(.part-of-speech, .grammar-label) { display:block; font-size:.8em; line-height:1.5; color:var(--muted) }
+article :is(.part-of-speech, .grammar-label) { display:block; font-size:.8em; line-height:1.5; color:var(--muted) }
 .part-of-speech::first-letter { text-transform: uppercase }
-article.shared .example, rt { color:var(--muted) }
-article.shared .pitch { color:var(--pitch, #f8b457) }
-article.shared .frequency { font-size: .93em }
-article.shared .headword:has(h2[dir="rtl"]) { text-align:right }
-.compact article.shared .dictionary > details > summary { display:none }
-.compact article.shared :is(.part-of-speech, .word-group ~ .word-group, .dictionary ~ .dictionary) { display:none }
+article .example, rt { color:var(--muted) }
+article .pitch { color:var(--pitch, #f8b457) }
+article .frequency { font-size: .93em }
+article .headword:has(h2[dir="rtl"]) { text-align:right }
+.compact article .dictionary > details > summary { display:none }
+.compact article :is(.part-of-speech, .word-group ~ .word-group, .dictionary ~ .dictionary) { display:none }
 .source::marker { font-size: .65em }
 .source { margin: 4px 0 1px; line-height:1.2 }
 summary { width: fit-content }

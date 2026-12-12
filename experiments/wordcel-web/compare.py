@@ -211,17 +211,17 @@ def inspect_popup(page, proc, output):
             assert page.js("current.article.scrollWidth === current.article.clientWidth")
     page.js("window.switchProfile('ja')")
     until(lambda: page.js("activeProfile==='ja' && !inFlight"), proc)
-    page.js("window.hover('前日本へ', 1, 'ja', true)")
+    page.js("lookup('前日本へ', {preview:true, offset:1, profile:'ja', vertical:true})")
     until(lambda: page.js("current?.preview"), proc)
     until(lambda: page.js("innerHeight === 72"), proc)
     capture("hover")
     assert cases["hover"]["span"] == [1, 3]
     assert page.js("current.article.querySelector('ruby rt').textContent === 'にほん'")
-    page.js("pin.click(); window.hover('犬', 0, 'ja')")
+    page.js("pin.click(); lookup('犬', {preview:true, profile:'ja'})")
     assert page.js("current.data.context === '前日本へ' && pinned && !current.preview")
     until(lambda: page.js("innerHeight === 190"), proc)
     capture("pinned")
-    page.js("""pin.click(); lookup('kitap',false,0,'tr');
+    page.js("""pin.click(); lookup('kitap', {profile:'tr'});
         query.dispatchEvent(new CompositionEvent('compositionstart'))""")
     assert page.js("composing && pending === null && current.data.context === '前日本へ'"), page.js("[composing,pending,current.data.context]")
     page.js("""element('open').click(); language.value='tr'; query.value='run';
@@ -312,7 +312,7 @@ def run_web(env, library, output, index, rounds, standalone):
                     revision = page.search(word, submit_only=True)
                     pattern = rf"id={revision} web_paint elapsed_ms=([\d.]+)"
                     event = until(lambda: re.search(pattern, trace()), proc)
-                    assert page.js(f"current.data.text === {json.dumps(word)}")
+                    assert page.js(f"current.data.text === {json.dumps(word)}"), (word, revision, page.js("[current.data.text, query.value, language.value, inFlight, pending, document.activeElement.id]"))
                     if cycle:
                         result["samples"].append([word, float(event[1])])
             if index == 0:

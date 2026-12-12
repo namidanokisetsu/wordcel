@@ -84,7 +84,7 @@ def check_native_placement(page, proc):
                 if (data.type === 'result') data.anchor = {json.dumps(anchor)};
                 window.realReceive(data);
             }}; true""")
-            page.js(f"window.hover('前日本へ', 1, 'ja', {json.dumps(vertical)})")
+            page.js(f"lookup('前日本へ', {{preview:true, offset:1, profile:'ja', vertical:{json.dumps(vertical)}}})")
             wait(lambda: page.js(f"current?.preview && current.data.anchor?.vertical === {json.dumps(vertical)}"),
                  "waiting for OCR replay")
             page.js("document.fonts.ready")
@@ -99,7 +99,7 @@ def check_native_placement(page, proc):
             pinned = expanded_geometry(compact, QSize(normal.width(), target_height() + frame_h), area,
                                        point, vertical, **options)
             check_frame(pinned, anchor)
-            page.js("lookup('犬', false, 0, 'ja', true)")
+            page.js("lookup('犬', {nested:true, profile:'ja'})")
             wait(lambda: page.js("current?.data.text === '犬'"), "nested result")
             page.js("back.click()")
             assert page.js("current.data.context === '前日本へ'")

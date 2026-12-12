@@ -28,7 +28,7 @@ const visits = historyBrowser(element, send, item => {
         language.value = id;
         restoredVisit = item;
         changeProfile("select");
-    } else lookup(item.form, false, 0, id, true, false, null, item);
+    } else lookup(item.form, {profile:id, nested:true, restored:item});
 });
 let restoredVisit = null;
 
@@ -95,7 +95,7 @@ function content(html, images = {}) {
         if (/^suggest:\d+$/.test(href)) {
             const button = document.createElement("button");
             button.textContent = result.textContent;
-            button.addEventListener("click", () => lookup(button.textContent, false, 0, language.value, true));
+            button.addEventListener("click", () => lookup(button.textContent, {nested:true}));
             return button;
         }
         return result;
@@ -219,23 +219,23 @@ function display(article, html) {
     article.replaceChildren(body);
 }
 
-function lookup(text, preview = false, offset = 0, profile = language.value, nested = false, vertical = false, source = null, restored = null) {
+function lookup(text, {preview = false, offset = 0, profile = language.value, nested = false, vertical = false, restored = null} = {}) {
     if (preview && pinned) return;
     if (pending && pending.text === text && pending.preview === preview && pending.offset === offset
-        && pending.profile === profile && pending.nested === nested && pending.vertical === vertical && pending.source === source) return;
-    pending = {id: ++revision, text, preview, offset, profile, nested, vertical, source, restored, start: performance.now()};
+        && pending.profile === profile && pending.nested === nested && pending.vertical === vertical && pending.restored === restored) return;
+    pending = {id: ++revision, text, preview, offset, profile, nested, vertical, restored, start: performance.now()};
     statusText.textContent = "";
     dispatch();
 }
 
 function dispatch() {
     if (inFlight !== null || !pending) return;
-    const {id, text, profile, preview, offset, vertical, source} = pending;
+    const {id, text, profile, preview, offset, vertical} = pending;
     inFlight = id;
     const visit = pending.restored;
     const restored = visit && Number.isInteger(visit.start) && Number.isInteger(visit.end)
         ? [visit.context, visit.start, visit.end] : undefined;
-    send("lookup", {id, text, language: profile, preview, offset, vertical, source, restored});
+    send("lookup", {id, text, language: profile, preview, offset, vertical, restored});
 }
 
 function remember() {
@@ -273,8 +273,7 @@ function show(data) {
         data.span = [restored.start, restored.end];
     }
     current = {article, data, preview, profile, fromHover:preview || Boolean(nested && beforeScan)};
-    article.classList.toggle("shared", Boolean(data.sharedMarkup));
-    display(article, preview && !data.sharedMarkup ? data.preview : data.full);
+    display(article, data.full);
     pages.append(article);
     editor.render(current);
     applyAppearance(data.appearance);
@@ -641,7 +640,7 @@ window.receive = data => {
         painted(0, performance.now());
         if (data.startScan) element("scan").click();
         else if (data.importing) query.value = data.initial;
-        else if (data.initial) lookup(data.initial, data.hover, data.offset, language.value, false, data.vertical);
+        else if (data.initial) lookup(data.initial, {preview:data.hover, offset:data.offset, vertical:data.vertical});
     } else if (data.type === "audio" || data.type === "clip") recordings.receive(data);
     else if (data.type.startsWith("translation")) translations.receive(data);
     else if (data.type === "ankiSaved") cards.saved(data);
@@ -688,7 +687,7 @@ window.receive = data => {
         } else if (restoredVisit) {
             const item = restoredVisit;
             restoredVisit = null;
-            lookup(item.form, false, 0, language.value, false, false, null, item);
+            lookup(item.form, {restored:item});
         } else edited();
     } else if (data.type === "shortcuts") {
         element("key-error").textContent = data.error || data.shortcutError || "";
@@ -736,10 +735,6 @@ window.receive = data => {
         dispatch();
     }
 };
-// Controlled OCR replay uses code-point offsets, as does Wordcel's capture pipeline.
-window.hover = (context, offset, profile, vertical = false, source = null) =>
-    lookup(context, true, offset, profile, false, vertical, source);
-
 window.openPanel = id => {
     if (!document.querySelector("dialog[open]")) element(id).click();
 };
@@ -794,10 +789,6 @@ pin.onclick = () => {
     const top = anchor && article.contains(anchor) ? anchor.getBoundingClientRect().top : null;
     if (current.fromHover && (!beforeScan || !history.length)) {
         current.preview = !pinned;
-        if (!current.data.sharedMarkup) {
-            display(article, pinned ? current.data.full : current.data.preview);
-            editor.render(current);
-        }
     }
     if (pinned) visits.display(current, "pinned");
     send("pin", {pinned});
@@ -813,10 +804,6 @@ element("open").onclick = () => {
         current.data.generation = 0;
     }
     current.fromHover = false;
-    if (current.preview && !current.data.sharedMarkup) {
-        display(current.article, current.data.full);
-        editor.render(current);
-    }
     current.preview = false;
     controls(); fit(); query.focus(); query.select();
 };
@@ -841,7 +828,7 @@ function lookupSelection() {
     const selection = getSelection();
     if (!current?.article.contains(selection.anchorNode) || !current.article.contains(selection.focusNode)) return;
     const word = selection.toString().trim();
-    if (word && Array.from(word).length <= 2000) lookup(word, false, 0, language.value, true);
+    if (word && Array.from(word).length <= 2000) lookup(word, {nested:true});
 }
 pages.onmouseup = event => {
     if (event.button === 0 && current?.data.selectionLookup && !event.target.closest("button,summary"))
