@@ -1,0 +1,159 @@
+use super::*;
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde::{Deserialize, Serialize};
+use wordcel_web::audio::Repository;
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Settings {
+    path: PathBuf,
+    names: Vec<String>,
+    enabled: Vec<String>,
+}
+
+impl Desktop {
+    fn audio(&self) -> Settings {
+        serde_json::from_value(self.settings["audio"][&self.active].clone()).unwrap_or_default()
+    }
+    pub(super) fn recordings(&self) -> Value {
+        let settings = self.audio();
+        json!({"file":settings.path.file_name().and_then(|v|v.to_str()),"names":settings.names,"enabled":settings.enabled})
+    }
+    pub(super) fn save_recordings(
+        &mut self,
+        new: Option<(PathBuf, Vec<String>)>,
+        enabled: Option<Vec<String>>,
+    ) -> Result<()> {
+        let mut settings = self.audio();
+        if let Some((path, names)) = new {
+            if names.is_empty() {
+                return Err("No recordings found.".into());
+            }
+            if settings.path == path {
+                settings.enabled.retain(|name| names.contains(name));
+                for name in &names {
+                    if !settings.names.contains(name) {
+                        settings.enabled.push(name.clone());
+                    }
+                }
+            } else {
+                settings.enabled = names.clone();
+            }
+            settings.path = path;
+            settings.names = names;
+        } else if let Some(enabled) = enabled {
+            if enabled.iter().any(|name| !settings.names.contains(name))
+                || enabled.iter().collect::<IndexSet<_>>().len() != enabled.len()
+            {
+                return Err("Invalid recording sources.".into());
+            }
+            settings.enabled = enabled;
+        } else {
+            settings = Settings::default();
+        }
+        let mut next = self.settings.clone();
+        next["audio"][&self.active] = json!(settings);
+        save(&self.settings_path, &next)?;
+        self.settings = next;
+        Ok(())
+    }
+    pub(super) fn prepare_recordings(&self, path: PathBuf, commands: Sender<Action>) {
+        let profile = self.active.clone();
+        std::thread::spawn(move || {
+            let result = Repository::open(&path)
+                .and_then(|db| db.sources())
+                .map(|names| (path, names))
+                .map_err(|_| "Cannot read audio database.".to_string());
+            let _ = commands.send(Action::AudioReady { profile, result });
+        });
+    }
+    pub(super) fn play(
+        &self,
+        worker: &mut Worker,
+        proxy: &EventLoopProxy<Message>,
+        request: u64,
+        term: String,
+        reading: String,
+        source: Option<String>,
+    ) {
+        let mut settings = self.audio();
+        if let Some(source) = source {
+            settings.enabled.retain(|s| *s == source);
+        }
+        let tx = worker.tx.get_or_insert_with(|| {
+            let (tx, rx) = std::sync::mpsc::channel::<Request>();
+            let proxy = proxy.clone();
+            std::thread::spawn(move || {
+                let mut db = None;
+                while let Ok(mut job) = rx.recv() {
+                    for next in rx.try_iter() {
+                        job = next;
+                    }
+                    let data = match job.load(&mut db) {
+                        Ok((source, uri)) => json!({"source":source,"uri":uri}),
+                        Err(e) => json!({"error":e.to_string()}),
+                    };
+                    let _ = proxy.send_event(Message::Result(
+                        json!({"version":1,"type":"clip","request":job.request,"data":data}),
+                    ));
+                }
+            });
+            tx
+        });
+        let _ = tx.send(Request {
+            request,
+            settings,
+            term,
+            reading,
+        });
+    }
+}
+#[derive(Default)]
+pub(super) struct Worker {
+    tx: Option<Sender<Request>>,
+}
+struct Request {
+    request: u64,
+    settings: Settings,
+    term: String,
+    reading: String,
+}
+impl Request {
+    fn load(&self, db: &mut Option<(PathBuf, Repository)>) -> Result<(String, String)> {
+        let settings = &self.settings;
+        if settings.enabled.is_empty() {
+            return Err("No recording source enabled.".into());
+        }
+        if db.as_ref().is_none_or(|(path, _)| *path != settings.path) {
+            *db = Some((
+                settings.path.clone(),
+                Repository::open(&settings.path).map_err(|_| "Cannot open audio database.")?,
+            ));
+        }
+        let clip = db
+            .as_ref()
+            .unwrap()
+            .1
+            .load(&self.term, &self.reading, &settings.enabled, true)?
+            .ok_or("No recording found.")?;
+        let mime = match clip
+            .filename
+            .rsplit('.')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "wav" => "wav",
+            "m4a" | "mp4" => "mp4",
+            "ogg" | "opus" => "ogg",
+            "flac" => "flac",
+            "webm" => "webm",
+            _ => "mpeg",
+        };
+        Ok((
+            clip.source,
+            format!("data:audio/{mime};base64,{}", STANDARD.encode(clip.data)),
+        ))
+    }
+}

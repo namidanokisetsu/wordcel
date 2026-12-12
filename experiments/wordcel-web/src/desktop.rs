@@ -163,6 +163,7 @@ fn save(path: &Path, data: &Value) -> Result<()> {
 }
 
 pub mod anki;
+mod audio;
 pub mod history;
 mod profiles;
 pub use profiles::DisplayPrefs;
@@ -407,11 +408,12 @@ impl Desktop {
         });
         let mut uris = Default::default();
         let display = self.display_prefs(&self.active);
-        let full = render::render(&result, &mut uris, display.headword_furigana);
+        let (full, recordings) = render::render(&result, &mut uris, display.headword_furigana);
         let images = self.images.resolve(&self.search.library, uris);
         let mut data = json!({"version":1,"type":"result","id":id,"text":shown,"source":result.source,"target":result.target,
             "display":display,"token":token,"context":text,"span":[start,end],"entries":result.entries,"kanji":result.kanji,"full":full,"sharedMarkup":true,"images":images,
             "selectionLookup":self.settings["profiles"][&self.active]["selection"]==true, "backShortcut":["left",false,false,true,false]});
+        data["recordings"] = json!(recordings);
         if self.anki_settings().enabled && !result.entries.is_empty() {
             data["ankiToken"] = json!(self.anki.remember(anki::Page {
                 entries: result.entries,
@@ -434,6 +436,7 @@ pub fn serve(
     app.history
         .start(options.root.join("history.sqlite3"), proxy.clone());
     let mut job: Option<Arc<AtomicBool>> = None;
+    let mut audio = audio::Worker::default();
     let mut translator: Option<ureq::Agent> = None;
     let mut closing = false;
     for action in inbox {
@@ -696,6 +699,42 @@ pub fn serve(
                     continue;
                 }
             }
+            Action::AudioPick => continue,
+            Action::AudioFile(path) => {
+                app.prepare_recordings(path, commands.clone());
+                continue;
+            }
+            Action::AudioReady { profile, result } => {
+                if profile != app.active {
+                    continue;
+                }
+                let error = result
+                    .and_then(|new| {
+                        app.save_recordings(Some(new), None)
+                            .map_err(|e| e.to_string())
+                    })
+                    .err();
+                if error.is_none() {
+                    audio = audio::Worker::default();
+                }
+                json!({"version":1,"type":"audio","audio":app.recordings(),"error":error})
+            }
+            Action::AudioSources { enabled } => {
+                let error = app
+                    .save_recordings(None, enabled)
+                    .err()
+                    .map(|e| e.to_string());
+                json!({"version":1,"type":"audio","audio":app.recordings(),"error":error})
+            }
+            Action::Play {
+                request,
+                term,
+                reading,
+                source,
+            } => {
+                app.play(&mut audio, &proxy, request, term, reading, source);
+                continue;
+            }
             Action::AnkiSettings { settings } => {
                 let mut next = app.settings.clone();
                 next["profiles"][&app.active]["anki"] = json!(settings);
@@ -836,7 +875,7 @@ pub fn serve(
                     )
                     .err()
                     .map(|e| e.to_string());
-                json!({"version":1,"type":"profile","translation":app.translation(),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings(),"error":error,"language":app.active,"startup":app.settings["startup"],"profiles":app.descriptions(),
+                json!({"version":1,"type":"profile","audio":app.recordings(),"translation":app.translation(),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings(),"error":error,"language":app.active,"startup":app.settings["startup"],"profiles":app.descriptions(),
                     "languages":app.profiles.iter().collect::<Vec<_>>(),"packs":app.dictionaries(),"layouts":app.settings["layouts"],"scanKeys":app.settings["scanKeys"]})
             }
             Action::Ready => {
@@ -858,7 +897,7 @@ pub fn serve(
                         })
                         .map_err(|_| "Import queue closed")?;
                 }
-                json!({"version":1,"type":"init","translation":app.translation(),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
+                json!({"version":1,"type":"init","audio":app.recordings(),"translation":app.translation(),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings(),"startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"],"layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "vertical":options.vertical,"probe":options.report.is_some(),
                 "timing":options.report.is_some() || std::env::var("WORDCEL_TIMING").as_deref()==Ok("1")})

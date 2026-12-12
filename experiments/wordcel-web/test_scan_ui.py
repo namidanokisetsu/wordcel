@@ -33,7 +33,7 @@ window.onload = () => {
         element("selection-lookup").click();
         element("duplicate-profile").click();
         check(sent.at(-1).selection && sent.at(-1).operation === "duplicate" && sent.at(-1).target === "en", "duplicate");
-        receive({version:1,type:"profile",language:"game",shortcuts:{},translation:{enabled:true},languages:["game","ja"],packs:[],
+        receive({version:1,type:"profile",language:"game",shortcuts:{},translation:{enabled:true},audio:{file:"android.db",names:["B","A"],enabled:["B"]},languages:["game","ja"],packs:[],
             profiles:{game:{language:"ja",name:"Game",target:"en"},ja:{language:"ja"}}});
         element("keys").click();
         element("shortcut-options").open = true;
@@ -65,7 +65,7 @@ window.onload = () => {
         query.value = "original";
         element("scan").click();
         check(sent.at(-1).action === "scan" && sent.at(-1).language === "game", "start");
-        receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",context:"a test",target:"en",token:1,ankiToken:9,
+        receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",context:"a test",target:"en",recordings:[["猫","ねこ"]],token:1,ankiToken:9,
             kanji:[{character:"猫", meanings:["cat"],source:"A"}, {character:"猫", meanings:["feline"],source:"B"}],
             sharedMarkup:true, full:'<section data-group><header class="headword"><h2>猫犬</h2></header></section><p>Preview</p><div class="example">Example</div><details><summary>More</summary></details>' + "<p>Meaning</p>".repeat(100)});
         const example = current.article.querySelector(".example");
@@ -81,6 +81,23 @@ window.onload = () => {
         check(!sent.some(s => s.action === "record"), "hover disabled");
         pinScan();
         check(sent.filter(s => s.action === "record").length === 1, "record pin");
+        const play = current.article.querySelector(".play-clip");
+        play.click();
+        const clip = sent.at(-1);
+        check(clip.action === "play" && clip.term === "猫" && clip.reading === "ねこ", "audio reading");
+        play.click();
+        const latest = sent.at(-1);
+        let played;
+        window.Audio = class {
+            constructor(uri) { this.uri = uri; }
+            play() { played = this.uri; return Promise.resolve(); }
+            pause() {}
+            removeAttribute() {}
+        };
+        receive({version:1,type:"clip",request:clip.request,data:{uri:"data:audio/wav;base64,AA=="}});
+        check(!played, "stale clip");
+        receive({version:1,type:"clip",request:latest.request,data:{uri:"data:audio/wav;base64,AQ=="}});
+        check(played.endsWith("AQ=="), "play current clip");
         const translate = element("translate");
         translate.click();
         const firstJob = sent.at(-1);

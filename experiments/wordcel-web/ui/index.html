@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Wordcel</title><link rel="stylesheet" href="/popup.css"><script defer src="/layouts.js"></script><script defer src="/history.js"></script><script defer src="/anki.js"></script><script defer src="/translation.js"></script><script defer src="/popup.js"></script></head>
+<title>Wordcel</title><link rel="stylesheet" href="/popup.css"><script defer src="/layouts.js"></script><script defer src="/history.js"></script><script defer src="/anki.js"></script><script defer src="/translation.js"></script><script defer src="/audio.js"></script><script defer src="/popup.js"></script></head>
 <body>
 <form id="search"><button id="back" type="button" aria-label="Back" title="Back" hidden>←</button>
 <input id="query" aria-label="Search" placeholder="Search" autocomplete="off" disabled>
@@ -37,6 +37,10 @@
 </dialog>
 <dialog id="confirm-clear"><p>Delete all encounters?</p>
 <div class="buttons"><button id="keep-history" autofocus>Cancel</button><button id="delete-history">Delete</button></div></dialog>
+<dialog id="audio-panel" aria-label="Audio">
+<div class="buttons"><button id="audio-pick">Open database</button><button id="audio-remove">Disconnect</button></div>
+<p id="audio-name"></p><div id="audio-list"></div>
+<p id="audio-error" role="status"></p><div class="buttons"><button id="audio-close">Close</button><button id="audio-apply">Apply</button></div></dialog>
 <dialog id="translation-panel" aria-label="Translation">
 <label><input id="translation-enabled" type="checkbox"> Local translation</label>
 <label>Server <input id="translation-endpoint"></label>
@@ -61,6 +65,7 @@
 <label>New profile language <select id="profile-source"></select></label>
 <label>Target <select id="profile-target"></select></label>
 <label><input id="selection-lookup" type="checkbox"> Look up selection inside results</label>
+<button id="audio-options" hidden>Audio</button>
 <button id="translation-options" hidden>Translation</button>
 <button id="anki-options" hidden>Anki</button>
 <details id="display-options"><summary>Readings and frequency</summary>

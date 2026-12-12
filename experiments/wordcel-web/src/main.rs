@@ -24,7 +24,7 @@ use tao::window::WindowBuilder;
 use wry::{http::Response, NewWindowResponse, WebContext, WebViewBuilder};
 
 const HOME: &str = "wordcel://localhost/";
-const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-src 'none'";
+const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src data:; media-src data:; base-uri 'none'; form-action 'none'; frame-src 'none'";
 
 fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
     let (mime, data): (&str, &[u8]) = match path {
@@ -36,6 +36,7 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
             "application/javascript",
             include_bytes!("../ui/translation.js"),
         ),
+        "/audio.js" => ("application/javascript", include_bytes!("../ui/audio.js")),
         "/anki.js" => ("application/javascript", include_bytes!("../ui/anki.js")),
         "/history.js" => ("application/javascript", include_bytes!("../ui/history.js")),
         "/popup.js" => ("application/javascript", include_bytes!("../ui/popup.js")),
@@ -157,6 +158,23 @@ enum Action {
         profile: String,
     },
     CancelTranslation,
+    AudioPick,
+    #[serde(skip)]
+    AudioFile(std::path::PathBuf),
+    #[serde(skip)]
+    AudioReady {
+        profile: String,
+        result: std::result::Result<(std::path::PathBuf, Vec<String>), String>,
+    },
+    AudioSources {
+        enabled: Option<Vec<String>>,
+    },
+    Play {
+        request: u64,
+        term: String,
+        reading: String,
+        source: Option<String>,
+    },
     AnkiSettings {
         settings: desktop::anki::Settings,
     },
@@ -233,6 +251,7 @@ enum Message {
     Tray(String),
     #[cfg(any(windows, target_os = "macos"))]
     Live(u64, scan::live::Event),
+    PickAudio,
     PickArchives(Option<String>),
     Result(Value),
     Pin(bool),
@@ -302,6 +321,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let commands = sender.clone();
     let worker = sender.clone();
     let view = WebViewBuilder::new_with_web_context(&mut context)
+        .with_autoplay(true)
         .with_focused(!hover)
         .with_custom_protocol("wordcel".into(), |_, request| asset(request.uri().path()))
         .with_navigation_handler(|url| matches!(url.as_str(), HOME | "http://wordcel.localhost/"))
@@ -321,6 +341,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Action::Pin { pinned } => {
                     let _ = actions.send_event(Message::Pin(pinned));
+                }
+                Action::AudioPick if !bridge => {
+                    let _ = actions.send_event(Message::PickAudio);
                 }
                 Action::Import if writable => {
                     let _ = actions.send_event(Message::PickArchives(None));
@@ -593,6 +616,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "window.activateSearch({},{translate})",
                         serde_json::json!(request.text)
                     ));
+                }
+            }
+            Event::UserEvent(Message::PickAudio) => {
+                #[cfg(any(windows, target_os = "macos"))]
+                if let Some(path) = rfd::FileDialog::new()
+                    .add_filter("Audio database", &["db", "sqlite3", "sqlite"])
+                    .pick_file()
+                {
+                    let _ = commands.send(Action::AudioFile(path));
                 }
             }
             Event::UserEvent(Message::PickArchives(id)) => {

@@ -9,6 +9,7 @@ let revision = 0, pinned = false, current = null, pending = null;
 let inFlight = null, composing = false;
 let timing = false, probe = false;
 const history = [];
+const recordings = localAudio(element, send, () => current, statusText);
 const translations = localTranslation(element, send, () => current);
 const cards = ankiCards(element, send, statusText);
 const editor = layoutEditor(() => current, () => language.value, (language, name, layout) =>
@@ -97,6 +98,7 @@ function content(html, images = {}) {
 }
 
 function controls() {
+    recordings.display();
     translations.display();
     pin.disabled = !current;
     element("scan").disabled = pinned || Boolean(dictionaries.dataset.busy);
@@ -204,6 +206,7 @@ function display(article, html) {
             }));
         }
     }
+    recordings.attach(body, current);
     cards.attach(body, current.data.ankiToken, current);
     article.replaceChildren(body);
 }
@@ -599,6 +602,7 @@ window.pinScan = () => { if (!pinned && current?.fromHover) pin.click(); };
 window.receive = data => {
     if (data.version !== 1) return;
     if (data.type === "init") {
+        recordings.configure(data.audio);
         translations.configure(data.translation);
         shortcutSettings(data);
         cards.configure(data.anki);
@@ -624,7 +628,8 @@ window.receive = data => {
         if (data.startScan) element("scan").click();
         else if (data.importing) query.value = data.initial;
         else if (data.initial) lookup(data.initial, data.hover, data.offset, language.value, false, data.vertical);
-    } else if (data.type.startsWith("translation")) translations.receive(data);
+    } else if (data.type === "audio" || data.type === "clip") recordings.receive(data);
+    else if (data.type.startsWith("translation")) translations.receive(data);
     else if (data.type === "ankiSaved") cards.saved(data);
     else if (data.type === "ankiSettings") {
         if (data.error) element("anki-error").textContent = data.error;
@@ -649,6 +654,7 @@ window.receive = data => {
             }
             return;
         }
+        recordings.configure(data.audio);
         translations.configure(data.translation);
         shortcutSettings(data);
         cards.configure(data.anki);
@@ -740,6 +746,7 @@ element("search").onsubmit = event => {
     if (!composing && query.value.trim()) lookup(query.value);
 };
 function edited() {
+    recordings.stop();
     translations.cancel();
     ++revision; pending = null; statusText.textContent = "";
     visits.reset();
@@ -830,7 +837,7 @@ pages.onkeydown = event => {
 };
 element("dismiss").onclick = () => beforeScan && pinned ? pin.click() : send("close");
 document.onkeydown = event => {
-    if (event.isComposing || element("translation-panel").open || element("anki-panel").open || element("history-panel").open || profileEditor.open || keyEditor.open || packDialog.open || element("editor").open) return;
+    if (event.isComposing || element("audio-panel").open || element("translation-panel").open || element("anki-panel").open || element("history-panel").open || profileEditor.open || keyEditor.open || packDialog.open || element("editor").open) return;
     if (event.key === "Escape") send("close");
     const binding = current?.data.backShortcut;
     if ((!history.length && !current?.kanjiPanel) || !binding) return;

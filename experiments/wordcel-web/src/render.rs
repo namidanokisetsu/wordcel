@@ -96,14 +96,17 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
     }
 }
 
-pub fn render(
-    result: &SearchResult,
+pub fn render<'a>(
+    result: &'a SearchResult,
     images: &mut HashSet<String>,
     headword_furigana: bool,
-) -> String {
+) -> (String, Vec<(&'a str, &'a str)>) {
     let mut html = String::new();
     let groups = groups(&result.entries);
+    let mut recordings = Vec::with_capacity(groups.len());
     for ((word, reading), sources) in groups {
+        let first = sources[0][0];
+        recordings.push((first.term.as_str(), first.reading.as_str()));
         write!(html, "<section class=\"word-group\" data-group><header class=\"headword\" data-slot=\"headword\"><h2 dir=\"{}\">", direction(word)).unwrap();
         let ruby =
             result.source == "ja" && headword_furigana && !reading.is_empty() && reading != word;
@@ -191,7 +194,7 @@ pub fn render(
             write!(html, "<a href=\"suggest:{i}\">{}</a> ", escape(s)).unwrap();
         }
     }
-    html
+    (html, recordings)
 }
 
 type Groups<'a> = IndexMap<(&'a str, &'a str), IndexMap<&'a String, Vec<&'a Entry>>>;

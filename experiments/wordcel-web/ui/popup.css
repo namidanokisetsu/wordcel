@@ -78,3 +78,8 @@ dialog::backdrop { background: rgb(0 0 0 / 55%) }
 
 #translated { white-space: pre-wrap; max-height: 35%; overflow: auto; overflow-wrap: anywhere; border-top: 1px solid var(--border); padding-block: .4em }
 #translation-close { float: right }
+
+.compact .play-clip { display: none }
+.play-clip { margin-inline-start: .5em }
+#audio-list > div { display: flex; align-items: center; gap: .4em }
+#audio-list input { min-width: 0 }

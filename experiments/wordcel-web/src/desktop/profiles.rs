@@ -78,6 +78,7 @@ impl Desktop {
             "dictionaries",
             "shortcuts",
             "translation",
+            "audio",
         ];
         match op {
             "select" => {}
