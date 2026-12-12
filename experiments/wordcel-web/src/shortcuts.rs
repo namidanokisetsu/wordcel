@@ -9,18 +9,33 @@ type Map = BTreeMap<u32, (HotKey, String)>;
 
 fn parse(bindings: &Bindings) -> Result<Map, &'static str> {
     let mut map = Map::new();
+    let mut ids = std::collections::BTreeSet::new();
+    if !bindings.contains_key("back") {
+        ids.insert("Alt+ArrowLeft".parse::<HotKey>().unwrap().id);
+    }
     for (name, chord) in bindings {
-        if !matches!(
-            name.as_str(),
-            "search" | "translate" | "hover" | "copyHover" | "grab" | "scan" | "next" | "previous"
-        ) {
+        let popup = matches!(name.as_str(), "back" | "anki" | "replay" | "history");
+        if !popup
+            && !matches!(
+                name.as_str(),
+                "search"
+                    | "translate"
+                    | "hover"
+                    | "copyHover"
+                    | "grab"
+                    | "scan"
+                    | "next"
+                    | "previous"
+            )
+        {
             return Err("Unknown shortcut.");
         }
         if chord.is_empty() {
             continue;
         }
         let key = chord.parse::<HotKey>().map_err(|_| "Invalid shortcut.")?;
-        if key.mods.is_empty()
+        if !popup
+            && key.mods.is_empty()
             && !matches!(
                 chord.as_str(),
                 "F1" | "F2"
@@ -38,8 +53,11 @@ fn parse(bindings: &Bindings) -> Result<Map, &'static str> {
         {
             return Err("Use a modifier or a function key.");
         }
-        if map.insert(key.id, (key, name.clone())).is_some() {
+        if !ids.insert(key.id) {
             return Err("Choose distinct shortcuts.");
+        }
+        if !popup {
+            map.insert(key.id, (key, name.clone()));
         }
     }
     Ok(map)
@@ -133,6 +151,8 @@ fn shortcuts_follow_profile_order_and_reject_reordered_duplicates() {
         ("next".into(), "Control+PageDown".into()),
         ("previous".into(), "Control+PageUp".into()),
         ("scan".into(), "".into()),
+        ("anki".into(), "Shift+KeyA".into()),
+        ("replay".into(), "KeyR".into()),
     ]);
     let mut owner = Owner::default();
     owner.active = parse(&bindings).unwrap();
@@ -149,6 +169,10 @@ fn shortcuts_follow_profile_order_and_reject_reordered_duplicates() {
         );
     }
     let mut next = bindings;
+    for key in ["Alt+ArrowLeft", "Shift+KeyA"] {
+        next.insert("scan".into(), key.into());
+        assert!(parse(&next).is_err());
+    }
     next.insert("scan".into(), "Shift+Control+KeyD".into());
     assert!(parse(&next).is_err());
     owner.active.clear();

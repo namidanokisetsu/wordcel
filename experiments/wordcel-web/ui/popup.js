@@ -445,32 +445,36 @@ const keyLabel = code => code.split(",").map(group => group.split("+").map(key =
     key.replace(/^Key/, "").replace(/(Left|Right)$/, " $1")).join("+")).join(" / ");
 let shortcuts = {}, draftShortcuts = {}, shortcutKey = null;
 const shortcutLabels = {search:"Search", translate:"Translate", grab:"Grab text", hover:"Hover scan", copyHover:"Copy hover area", scan:"Toggle Scan", next:"Next profile", previous:"Previous profile"};
+const popupLabels = {back:"Back", anki:"Anki", replay:"Replay", history:"History"};
+const popupPreset = {back:"Alt+ArrowLeft", anki:"Shift+KeyA", replay:"KeyR", history:"Shift+KeyH"};
 function shortcutSettings(data) {
     element("shortcut-options").hidden = !Object.hasOwn(data,"shortcuts");
-    shortcuts = data.shortcuts || {};
+    shortcuts = {back:popupPreset.back,...data.shortcuts};
     if (data.shortcutError) statusText.textContent = data.shortcutError;
 }
 function shortcutRows(active = null) {
     shortcutKey = active;
-    const list = element("shortcut-list");
-    list.replaceChildren();
-    for (const [name, label] of Object.entries(shortcutLabels)) {
-        const row = document.createElement("label");
-        const record = document.createElement("button"), clear = document.createElement("button");
-        record.textContent = active === name ? "Press keys" : keyLabel(draftShortcuts[name] || "Off");
-        record.onclick = () => {
-            showKeys(draftKeys);
-            shortcutRows(active === name ? null : name);
-        };
-        clear.textContent = "×";
-        clear.title = "Disable";
-        clear.onclick = () => { draftShortcuts[name] = ""; shortcutRows(); };
-        row.append(label + " ", record, " ", clear);
-        list.append(row);
+    for (const [id, title, labels] of [["shortcut-list","Global",shortcutLabels],["popup-keys","Popup",popupLabels]]) {
+        const list = element(id);
+        list.replaceChildren(title);
+        for (const [name, label] of Object.entries(labels)) {
+            const row = document.createElement("label");
+            const record = document.createElement("button"), clear = document.createElement("button");
+            record.textContent = active === name ? "Press keys" : keyLabel(draftShortcuts[name] || "Off");
+            record.onclick = () => {
+                showKeys(draftKeys);
+                shortcutRows(active === name ? null : name);
+            };
+            clear.textContent = "×";
+            clear.title = "Disable";
+            clear.onclick = () => { draftShortcuts[name] = ""; shortcutRows(); };
+            row.append(label + " ", record, " ", clear);
+            list.append(row);
+        }
     }
 }
 element("shortcut-preset").onclick = () => {
-    draftShortcuts = {search:"Control+Shift+KeyD", translate:"Control+Shift+KeyT", grab:"Control+Shift+KeyX", hover:"Control+Shift+KeyH", copyHover:"Control+Shift+KeyY", scan:"Control+Shift+KeyS", next:"Control+PageDown", previous:"Control+PageUp"};
+    draftShortcuts = {...popupPreset, search:"Control+Shift+KeyD", translate:"Control+Shift+KeyT", grab:"Control+Shift+KeyX", hover:"Control+Shift+KeyH", copyHover:"Control+Shift+KeyY", scan:"Control+Shift+KeyS", next:"Control+PageDown", previous:"Control+PageUp"};
     shortcutRows();
 };
 element("shortcut-save").onclick = () => send("shortcuts",{bindings:draftShortcuts});
@@ -525,9 +529,9 @@ keyEditor.onkeydown = event => {
         event.stopPropagation();
         if (event.key === "Escape") { shortcutRows(); return; }
         if (/^(Control|Shift|Meta|Alt)/.test(event.code)) return;
-        const mods = ["Control","Shift","Alt","Meta"].filter(key => event.getModifierState(key));
-        if ((!mods.length && !/^F\d+$/.test(event.code)) ||
-            !/^(Key[A-Z]|Digit\d|PageUp|PageDown|Space|F([1-9]|1[0-2]))$/.test(event.code)) {
+        const mods = chordModifiers(event);
+        if ((!Object.hasOwn(popupLabels,shortcutKey) && !mods.length && !/^F\d+$/.test(event.code)) ||
+            !/^(Key[A-Z]|Digit\d|Arrow(Left|Right|Up|Down)|PageUp|PageDown|Space|F([1-9]|1[0-2]))$/.test(event.code)) {
             element("key-error").textContent = "Use a modifier or a function key.";
             return;
         }
@@ -839,15 +843,23 @@ pages.onkeydown = event => {
     if (event.key === "Enter" && event.target.tagName === "ARTICLE") lookupSelection();
 };
 element("dismiss").onclick = () => beforeScan && pinned ? pin.click() : send("close");
+function chordModifiers(event) {
+    return ["Control","Shift","Alt","Meta"].filter(key => event.getModifierState(key));
+}
 document.onkeydown = event => {
-    if (event.isComposing || tools.open || element("audio-panel").open || element("translation-panel").open || element("anki-panel").open || element("history-panel").open || profileEditor.open || keyEditor.open || packDialog.open || element("editor").open) return;
+    if (event.isComposing || document.querySelector("dialog[open]")) return;
     if (event.key === "Escape") send("close");
-    const binding = current?.data.backShortcut;
-    if ((!history.length && !current?.kanjiPanel) || !binding) return;
-    const names = {Enter:event.location === 3 ? "enter" : "return", " ":"space", Delete:"del",
-                   Insert:"ins", PageUp:"pgup", PageDown:"pgdown", Escape:"esc"};
-    const key = names[event.key] || event.key.replace(/^Arrow/, "").toLowerCase();
-    const chord = [key, event.ctrlKey, event.metaKey, event.altKey, event.shiftKey];
-    if (chord.every((part, i) => part === binding[i])) { event.preventDefault(); back.click(); }
+    if (!event.code || event.repeat || event.defaultPrevented) return;
+    const chord = [...chordModifiers(event),event.code].join("+");
+    let button;
+    if (chord === shortcuts.back && (history.length || current?.kanjiPanel)) button = back;
+    else if (event.target.closest?.("input,textarea,select,[contenteditable]")) return;
+    else if (chord === shortcuts.anki) button = current?.article.querySelector(".save-note");
+    else if (chord === shortcuts.replay) button = current?.article.querySelector(".play-clip");
+    else if (chord === shortcuts.history) button = element("visits");
+    if (button && !button.hidden && !button.disabled) {
+        event.preventDefault();
+        button.click();
+    }
 };
 send("ready");

@@ -146,7 +146,13 @@ window.onload = () => {
         receive({version:1,type:"translation",id:firstJob.id,value:"stale",done:true});
         check(element("translated").innerText.includes("good"), "ignore stale translation");
         receive({version:1,type:"translation",id:secondJob.id,value:"done",done:true});
-        add.click();
+        const addKey = (target,extra) => target.dispatchEvent(new KeyboardEvent("keydown",{code:"KeyA",shiftKey:true,bubbles:true,...extra}));
+        const beforeAdd = sent.length;
+        addKey(query);
+        addKey(document,{repeat:true});
+        addKey(document,{isComposing:true});
+        check(sent.length === beforeAdd, "ignore typing and repeated saves");
+        addKey(document);
         const job = sent.at(-1);
         check(job.action === "ankisave" && job.translation === "done" && job.group === 0 && job.token === 9 && job.selection === "Prev" && add.disabled, "Anki snapshot");
         receive({version:1,type:"ankiSaved",request:job.request,error:"duplicate"});

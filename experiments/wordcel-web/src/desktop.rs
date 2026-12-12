@@ -402,7 +402,7 @@ impl Desktop {
         let images = self.images.resolve(&self.search.library, uris);
         let mut data = json!({"version":1,"type":"result","id":id,"text":shown,"source":result.source,"target":result.target,
             "display":display,"token":token,"context":text,"span":[start,end],"entries":result.entries,"kanji":result.kanji,"full":full,"images":images,
-            "selectionLookup":self.settings["profiles"][&self.active]["selection"]==true, "backShortcut":["left",false,false,true,false]});
+            "selectionLookup":self.settings["profiles"][&self.active]["selection"]==true});
         data["recordings"] = json!(recordings);
         if self.anki_settings().enabled && !result.entries.is_empty() {
             data["ankiToken"] = json!(self.anki.remember(anki::Page {
