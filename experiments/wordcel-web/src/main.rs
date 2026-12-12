@@ -522,6 +522,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(any(windows, target_os = "macos"))]
     let mut shown = 0;
     #[cfg(any(windows, target_os = "macos"))]
+    let mut cursor_margin = None;
+    #[cfg(any(windows, target_os = "macos"))]
+    let mut resized = false;
+    #[cfg(any(windows, target_os = "macos"))]
     let mut area = scan::area::Area::default();
     #[cfg(any(windows, target_os = "macos"))]
     let mut preload_ocr = true;
@@ -543,6 +547,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         #[cfg(any(windows, target_os = "macos"))]
         indicator.tick(control);
+        #[cfg(any(windows, target_os = "macos"))]
+        if let (Some(grace), Some(session)) = (cursor_margin, live.as_ref()) {
+            if shown != 0
+                && window.is_visible()
+                && session.pinned.load(std::sync::atomic::Ordering::SeqCst)
+            {
+                if matches!(control, ControlFlow::Wait) {
+                    *control = ControlFlow::WaitUntil(
+                        std::time::Instant::now() + std::time::Duration::from_millis(50),
+                    );
+                }
+                if matches!(event, Event::NewEvents(_)) && !scan::left_button() {
+                    if resized {
+                        resized = !popup_window::contains_cursor(&window);
+                    } else if popup.left(&window, grace) {
+                        shown = 0;
+                        let _ = live_proxy
+                            .send_event(Message::Live(session.id, scan::live::Event::End(None)));
+                    }
+                }
+            }
+        }
         #[cfg(any(windows, target_os = "macos"))]
         if let Some(keys) = &trigger {
             if matches!(event, Event::NewEvents(_)) && live.is_none() && !window.is_visible() {
@@ -652,6 +678,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             return;
                         }
                         shown = 0;
+                        resized = false;
                         popup.begin_scan(&window);
                         let region = area.selected.take();
                         let excluded = (region.is_some() || keys.refresh)
@@ -1057,6 +1084,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             Event::UserEvent(Message::Resize(direction)) => {
                 if settings_window.is_none() {
+                    #[cfg(any(windows, target_os = "macos"))]
+                    {
+                        resized = live.is_some();
+                    }
                     let _ = window.drag_resize_window(direction);
                 }
             }
@@ -1207,6 +1238,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         held = keys.down();
                         trigger = (!keys.manual_only).then_some(keys);
                     }
+                    let prefs = &data["profiles"][id]["display"];
+                    cursor_margin = (prefs["closeOnCursorLeave"] == true).then(|| {
+                        prefs["cursorCloseMargin"]
+                            .as_f64()
+                            .unwrap_or(60.)
+                            .clamp(0., 300.)
+                    });
                     let old = provider.clone();
                     provider.paddle = data["profiles"][id]["paddle"] == true;
                     provider.language = data["profiles"][id]["language"]

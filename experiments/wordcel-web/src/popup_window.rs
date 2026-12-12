@@ -64,6 +64,7 @@ pub struct PopupWindow {
     )>,
     search: Option<(LogicalSize<f64>, Option<Position>)>,
     peek: Option<(HoverAnchor, [i64; 4])>,
+    entered: bool,
 }
 
 #[cfg(windows)]
@@ -96,6 +97,23 @@ pub fn shape(window: &Window, rounded: bool) {
     }
 }
 
+fn entry_path(along: f64, across: f64, target: f64, position: f64, depth: f64, width: f64) -> bool {
+    if (0.0..=depth).contains(&along) {
+        return false;
+    }
+    let edge = if along < 0. { 0. } else { depth };
+    let progress = (target - along) / (edge - along);
+    let start = across * (1. - progress);
+    (0.0..=1.0).contains(&progress) && (start..=start + width * progress).contains(&position)
+}
+
+#[test]
+fn cursor_can_travel_to_either_edge() {
+    assert!(entry_path(-20., 30., -10., 40., 200., 100.));
+    assert!(entry_path(220., 30., 210., 40., 200., 100.));
+    assert!(!entry_path(-20., 30., -10., 80., 200., 100.));
+}
+
 pub fn contains_cursor(window: &Window) -> bool {
     let (Ok(point), Ok(origin)) = (window.cursor_position(), window.outer_position()) else {
         return true;
@@ -123,6 +141,37 @@ impl PopupWindow {
             (inner, position)
         });
     }
+    #[cfg(any(windows, target_os = "macos"))]
+    pub fn left(&mut self, window: &Window, grace: f64) -> bool {
+        let (Ok(point), Ok(origin)) = (window.cursor_position(), window.outer_position()) else {
+            return false;
+        };
+        let size = window.outer_size();
+        let scale = window.scale_factor();
+        let x = point.x - f64::from(origin.x);
+        let y = point.y - f64::from(origin.y);
+        let (w, h) = (f64::from(size.width), f64::from(size.height));
+        let margin = grace * scale;
+        if x >= 0. && y >= 0. && x < w && y < h {
+            self.entered = true;
+        }
+        if x >= -margin && y >= -margin && x < w + margin && y < h + margin {
+            return false;
+        }
+        if let Some((a, _)) = self.peek.as_ref().filter(|_| !self.entered) {
+            let start = a.position(a.point[0], a.point[1]).to_physical::<f64>(scale);
+            let (ax, ay) = (start.x - f64::from(origin.x), start.y - f64::from(origin.y));
+            if if a.vertical {
+                entry_path(ax, ay, x, y, w, h)
+            } else {
+                entry_path(ay, ax, y, x, h, w)
+            } {
+                return false;
+            }
+        }
+        true
+    }
+
     pub fn is_search(&self) -> bool {
         self.search.is_none()
     }
@@ -170,6 +219,7 @@ impl PopupWindow {
         let width = inner.width.round() as i64 + frame_w;
         let requested = [width, i64::from(target) + frame_h];
         self.peek = if let Some(anchor) = anchor {
+            self.entered = false;
             let expanded = [width, 340 + frame_h];
             anchor
                 .placement()

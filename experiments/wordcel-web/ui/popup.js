@@ -653,7 +653,7 @@ element("create-form").onsubmit = event => {
 };
 const previewLimit = element("previewDefinitions");
 for (let n = 1; n <= 50; n++) previewLimit.add(new Option(String(n), String(n)));
-const displayOptions = [...element("display-options").querySelectorAll("input")];
+const displayOptions = [...element("display-options").querySelectorAll("input[type=checkbox]")];
 const sections = [["shownGrammar",".grammar-section"],["shownEtymology",".etymology-section"],["hiddenExamples",".examples-section"]];
 const wiktionary = title => /wiktionary|^wty-[a-z-]+$/i.test(title);
 function sectionVisible(prefs, key, title, id) {
@@ -692,7 +692,7 @@ function changeProfile(operation) {
     if (operation !== "lookup") { ++revision; pending = null; }
     send("profile", {id:language.value, operation, name:profileName.value, source:profiles?.[language.value]?.language || language.value, target:target.value,
         lookup:{refresh:!element("lookup-freeze").checked, selection:element("selection-lookup").checked, automatic:element("automaticSelection").checked, all:element("search-all").checked, paddle:element("ocr-model").value==="paddle"},
-        display:{...sectionPrefs(),previewDefinitions:Number(previewLimit.value),appearance:appearance.read(), ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
+        display:{...sectionPrefs(),cursorCloseMargin:Math.min(300,Math.max(0,Math.round(Number(element("cursorCloseMargin").value)))),previewDefinitions:Number(previewLimit.value),appearance:appearance.read(), ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
 }
 for (const field of profileEditor.querySelectorAll(".lookup input, .lookup select")) {
     field.onchange = () => {
@@ -735,9 +735,10 @@ element("profile").onclick = () => {
     const partner = profiles[id]?.target || (source === "en" ? "ja" : "en");
     appearance.load(profiles[id]?.display?.appearance);
     editSections(profiles[id]?.display || {});
+    element("cursorCloseMargin").value = profiles[id]?.display?.cursorCloseMargin ?? 60;
     previewLimit.value = String(profiles[id]?.display?.previewDefinitions ?? 3);
     profileName.value = language.selectedOptions[0].text;
-    for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? !["headwordFurigana","pinnedSentence","sentenceAudioButton","copyButton","previewGrammar","pinnedGrammar"].includes(field.id);
+    for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? !["closeOnCursorLeave","headwordFurigana","pinnedSentence","sentenceAudioButton","copyButton","previewGrammar","pinnedGrammar"].includes(field.id);
     const showJapanese = () => {
         for (const node of profileEditor.querySelectorAll("[data-japanese]"))
             node.hidden = ![source, target.value].includes("ja");

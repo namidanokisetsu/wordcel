@@ -163,12 +163,14 @@
 <label>Sentence <input id="sentenceSize" type="number" min="10" max="48" value="15"></label>
 <label data-japanese>Furigana <input id="ruby" type="number" min="30" max="100" value="50">%</label></div>
 </details>
-<details id="display-options"><summary>Popup</summary>
+<details id="display-options" open><summary>Popup</summary>
+<label><input id="compactPreview" type="checkbox"> Compact preview</label>
+<label>Preview meanings <select id="previewDefinitions"><option value="0">All</option></select></label>
+<label title="Includes pinned popups"><input id="closeOnCursorLeave" type="checkbox"> Close popup when cursor leaves</label>
+<label>Cursor grace area <input type="number" id="cursorCloseMargin" min="0" max="300" value="60"> px</label>
 <label><input id="snapScrolling" type="checkbox"> Snap to headwords</label>
 <label data-japanese><input type="checkbox" id="headwordFurigana"> Headword furigana</label>
 <label data-japanese><input type="checkbox" id="definitionFurigana"> Definition furigana</label>
-<label><input id="compactPreview" type="checkbox"> Compact preview</label>
-<label>Preview meanings <select id="previewDefinitions"><option value="0">All</option></select></label>
 <label><input id="dictionaryLabels" type="checkbox"> Dictionary labels</label>
 <details><summary>Buttons</summary><div id="popup-buttons">
 <label><input id="sentenceAudioButton" type="checkbox"> Sentence audio</label>

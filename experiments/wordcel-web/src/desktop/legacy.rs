@@ -91,7 +91,8 @@ fn activation(value: &str) -> Option<String> {
     (!groups.is_empty()).then(|| groups.into_iter().collect::<Vec<_>>().join(","))
 }
 
-const LABELS: [(&str, &str); 13] = [
+const LABELS: [(&str, &str); 14] = [
+    ("close_on_cursor_leave", "closeOnCursorLeave"),
     ("buttons/audio_sentence", "sentenceAudioButton"),
     ("buttons/audio", "wordAudioButton"),
     ("buttons/anki", "ankiButton"),
@@ -130,6 +131,11 @@ pub(super) fn restore_labels(settings: &mut Value) {
         else {
             continue;
         };
+        if let Ok(margin) = key.get_u32("cursor_close_margin") {
+            display
+                .entry("cursorCloseMargin")
+                .or_insert(json!(margin.min(300)));
+        }
         if let Ok(limit) = key.get_u32("preview_definitions") {
             display
                 .entry("previewDefinitions")
@@ -239,6 +245,9 @@ fn convert(ini: &Ini) -> Result<Value> {
             }
         }
         let mut display = json!(DisplayPrefs::default());
+        if let Some(margin) = get("cursor_close_margin").and_then(|v| v.parse::<u32>().ok()) {
+            display["cursorCloseMargin"] = json!(margin.min(300));
+        }
         if let Some(limit) = get("preview_definitions").and_then(|v| v.parse::<u32>().ok()) {
             display["previewDefinitions"] = json!(limit.min(50));
         }
