@@ -117,8 +117,9 @@ article:lang(ar) { font-family: var(--font, Wordcel), Arabic, Wordcel, sans-seri
 .compact article .related { display:none }
 .compact article .dictionary > details details,
 .compact article .definitions > li:has(> .meaning > details:only-child) { display:none }
-.compact article :is(ol > li:only-child, .definitions > li) { list-style:none }
+.compact article ol > li:only-child { list-style:none }
 .compact article .definitions > li { margin-block: .25em }
+.compact article .definitions:not(:has(> li > .meaning > .sense > .explanation)) > li { list-style:none }
 .pitch { display: inline-block; white-space: nowrap }
 .mora { display: inline-block; position: relative; line-height: 1.15; border-top: .07em solid transparent }
 .mora.high { border-top-color: currentColor }
@@ -160,9 +161,10 @@ body:not(.compact) .definitions > li::before { content:counter(definition) "."; 
   text-align:right; color:var(--muted) }
 .meaning { min-width:0 }
 /* Keep bilingual explanations and examples flush with the dictionary heading. */
-body:not(.compact) .definitions:has(> li > .meaning > .sense > .explanation) {
+.definitions:has(> li > .meaning > .sense > .explanation) {
   display:block;
   & > li { display:list-item }
+  & > li::marker { color:var(--muted) }
   & > li::before { content:none }
   & > li > .meaning, & > li > .meaning > .sense { display:contents }
 }
