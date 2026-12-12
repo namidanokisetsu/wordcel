@@ -49,15 +49,22 @@ article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Word
 #tools nav summary { padding:.65em .45em; color:inherit }
 #tools nav details > div, #settings-filter { background:#1d1d1d }
 #settings-filter { width:100%; padding:.32em; border:0; border-radius:3px }
+#tools #scope label { margin:0 }
 #tools #scope { display:flex; gap:.45em; align-items:center; margin:0 0 .45em }
 #scope select { flex:1; min-width:0 }
-#tools nav button:not([hidden],.filtered) { display:block; width:100%; padding:.05em .35em; text-align:start; background:transparent }
+#tools nav button[data-page]:not([hidden],.filtered) { display:block; width:100%; padding:.05em .35em; text-align:start; background:transparent }
 #tools nav button.filtered { display:none }
 #tools nav button:enabled:hover { background:#383838 }
 #tools nav button[aria-current=true] { background:#326ca8 }
-#tools-close { grid-column:2; justify-self:end; min-width:6em }
+#reset-lookup { grid-column:1; grid-row:2; justify-self:start }
+#tools:not([data-page=lookup]) #reset-lookup, #tools[data-page=lookup] #profile-editor > :is(#profile-reset,.buttons) { display:none }
+#settings-page input[type=checkbox] { min-width:0; margin-inline:0 .45em; vertical-align:middle }
+#settings-page #ocr-choice:not([hidden]) { display:flex; align-items:center; gap:1em }
+#ocr-model { flex:1 }
+#settings-page h3 { font:inherit; margin:1.6em 0 .6em }
+#tools-close { grid-column:2; grid-row:2; justify-self:end; min-width:6em }
 #settings-content { display:flex; flex-direction:column; min-height:0 }
-#settings-title { padding:.55em .6em; font-weight:600 }
+#settings-title { padding:.55em .6em }
 #settings-title span { display:block; font-weight:normal; margin-top:.4em; white-space:pre-wrap }
 #settings-page { flex:1; min-height:0; border:1px solid var(--border) }
 #settings-page > dialog { position:static; width:100%; height:100%; max-height:none; max-width:none;

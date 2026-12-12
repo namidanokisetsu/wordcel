@@ -2,10 +2,10 @@
 
 function settingsNavigation(tools, element, send) {
     const host = element("settings-page"), filter = element("settings-filter");
-    const links = [...tools.querySelectorAll("nav button")];
+    const links = [...tools.querySelectorAll("nav button[data-page]")];
     let section, panel;
     const searchTerms = {
-        lookup:"selection ocr language scan target", switching:"add name duplicate delete rename",
+        lookup:"selection ocr language scan freeze search all profiles", switching:"target add name duplicate delete rename",
         shortcuts:"keys hotkeys pin dismiss hover grab text", popup:"appearance font theme wiktionary pitch frequency furigana",
         dictionaries:"import zip remove order", anki:"anki connect deck note fields"
     };
@@ -31,7 +31,11 @@ function settingsNavigation(tools, element, send) {
         title.textContent = link.textContent;
         if (link.closest("details") === tools.querySelector("nav details:last-child")) {
             const active = document.createElement("span");
-            active.textContent = "Active profile   " + (language.selectedOptions[0]?.text || "");
+            const code = profiles?.[language.value]?.language || language.value;
+            let name = code;
+            try { name = new Intl.DisplayNames([code], {type:"language"}).of(code); } catch {}
+            title.textContent = "Active profile";
+            active.textContent = "Lookup language    " + name.charAt(0).toUpperCase() + name.slice(1);
             title.append(active);
         }
         links.forEach(item => item.setAttribute("aria-current",String(item === link)));
@@ -63,7 +67,7 @@ function settingsNavigation(tools, element, send) {
         tools.showModal();
         send("settings",{open:true});
         select(links.find(link => !link.hidden && link.dataset.page === (section || "lookup")) || links[0]);
-        filter.focus();
+        tools.focus();
     }
     function close() {
         if (!tools.open) return;
@@ -90,6 +94,7 @@ function settingsNavigation(tools, element, send) {
         if (panel === event.target && !panel.open) close();
     }, true);
     tools.oncancel = event => { event.preventDefault(); close(); };
+    element("manage-profile").onclick = () => select(links.find(link => link.dataset.page === "switching"));
     element("tools-close").onclick = close;
     element("more").onclick = open;
     window.closeSettings = close;

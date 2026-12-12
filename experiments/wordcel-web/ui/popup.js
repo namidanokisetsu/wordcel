@@ -478,10 +478,20 @@ function sectionPrefs() {
     return Object.fromEntries(sections.map(([key]) => [key,[...choices[key]]]));
 }
 function changeProfile(operation) {
-    ++revision; pending = null;
-    send("profile", {id:language.value, operation, name:profileName.value, source:sourceSelect.value, target:target.value, selection:element("selection-lookup").checked, automatic:element("automaticSelection").checked, all:element("search-all").checked, paddle:element("ocr-model").value==="paddle",
+    if (operation !== "lookup") { ++revision; pending = null; }
+    send("profile", {id:language.value, operation, name:profileName.value, source:sourceSelect.value, target:target.value,
+        lookup:{refresh:!element("lookup-freeze").checked, selection:element("selection-lookup").checked, automatic:element("automaticSelection").checked, all:element("search-all").checked, paddle:element("ocr-model").value==="paddle"},
         display:{...sectionPrefs(),appearance:appearance.read(), ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
 }
+for (const field of profileEditor.querySelectorAll(".lookup input, .lookup select")) {
+    field.onchange = () => {
+        if (tools.open && tools.dataset.page === "lookup") changeProfile("lookup");
+    };
+}
+element("reset-lookup").onclick = () => {
+    element("lookup-freeze").checked = true;
+    changeProfile("lookup");
+};
 function populate(data) {
     profiles = data.profiles;
     activeProfile = data.language;
@@ -510,6 +520,7 @@ element("profile").onclick = () => {
         for (const node of profileEditor.querySelectorAll("[data-japanese]"))
             node.hidden = ![sourceSelect.value, target.value].includes("ja");
     };
+    element("lookup-freeze").checked = !scanKeys[id]?.refresh;
     element("search-all").checked = Boolean(profiles[id]?.searchAll);
     element("automaticSelection").checked = Boolean(profiles[id]?.automaticSelection);
     element("selection-lookup").checked = Boolean(profiles[id]?.selection);
@@ -524,7 +535,7 @@ element("profile").onclick = () => {
     model.value = profiles[id]?.paddle ? "paddle" : "system";
     const paddle = model.options[1];
     paddle.disabled = !profiles[id]?.paddleInstalled;
-    paddle.text = paddle.disabled ? "PaddleOCR (not installed)" : "PaddleOCR";
+    paddle.text = paddle.disabled ? "PaddleOCR (not installed)" : "PaddleOCR (local)";
     element("ocr-choice").hidden = source !== "tr";
     sourceSelect.value = source;
     showJapanese();
@@ -541,7 +552,7 @@ element("profile").onclick = () => {
     element("delete-profile").textContent = "Delete";
     element("delete-profile").disabled = language.length < 2;
     navigation.present(profileEditor);
-    profileName.select();
+    if (!tools.open || tools.dataset.page === "switching") profileName.select();
 };
 const resetScope = element("reset-scope"), resetProfile = element("reset-profile");
 resetScope.onchange = () => resetProfile.textContent = "Reset";
@@ -790,6 +801,15 @@ window.receive = data => {
     } else if (data.type === "startup") {
         element("startup").value = data.startup || "";
         element("profile-error").textContent = data.error || "";
+    } else if (data.type === "lookupSettings") {
+        if (data.language !== activeProfile) return;
+        const changed = profiles[activeProfile]?.searchAll !== data.profiles[activeProfile]?.searchAll;
+        profiles = data.profiles;
+        scanKeys = data.scanKeys || {};
+        if (data.error && profileEditor.open) element("profile").onclick();
+        element("profile-error").textContent = data.error || data.shortcutError || "";
+        if (current?.data?.owner === activeProfile) current.data.selectionLookup = profiles[activeProfile].selection;
+        if (changed && !pinned && !current?.fromHover) edited();
     } else if (data.type === "profile") {
         if (data.error) {
             (profileEditor.open ? element("profile-error") : statusText).textContent = data.error;

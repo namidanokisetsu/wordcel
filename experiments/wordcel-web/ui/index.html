@@ -50,7 +50,7 @@
 <button data-page="about">About</button>
 </div></details>
 <details open><summary>Profile settings</summary>
-<label id="scope">Editing <select id="language" aria-label="Active profile"></select></label>
+<div id="scope"><label for="language">Editing</label> <select id="language" aria-label="Active profile"></select><button id="manage-profile" title="Manage profiles" aria-label="Manage profiles">⚙</button></div>
 <div>
 <button data-page="lookup" id="profile" hidden>Lookup</button>
 <button data-page="dictionaries" id="dictionaries" hidden>Dictionaries</button>
@@ -65,7 +65,7 @@
 <div id="settings-content">
 <div id="settings-title"></div><div id="settings-page"></div>
 </div>
-<button id="tools-close">Close</button>
+<button id="reset-lookup">Reset Lookup…</button><button id="tools-close">Close</button>
 </dialog>
 <dialog id="storage"><h3>Dictionaries</h3><div id="storage-list"></div></dialog>
 <dialog id="about"><h3>Wordcel Rust Dev</h3><p>Wordcel contributors</p><p>GNU General Public License v3.0</p></dialog>
@@ -116,13 +116,15 @@
 <label class="startup">On launch <select id="startup"></select></label>
 <label class="switching">Name <input id="profile-name" autocomplete="off"></label>
 <label class="switching">New profile language <select id="profile-source"></select></label>
-<label class="lookup">Target <select id="profile-target"></select></label>
+<label class="switching">Target <select id="profile-target"></select></label>
 <label class="lookup"><input id="search-all" type="checkbox"> Search all profiles</label>
-<label class="lookup"><input id="automaticSelection" type="checkbox"> Look up text selected in other apps</label>
+<label class="lookup"><input id="automaticSelection" type="checkbox"> Look up selected text automatically</label>
 <label class="lookup"><input id="selection-lookup" type="checkbox"> Look up selection inside results</label>
 <div class="lookup"><h3>Screen recognition</h3>
 <label id="ocr-choice">OCR model <select id="ocr-model"><option value="system">System OCR</option><option value="paddle">PaddleOCR</option></select></label>
-<button id="scan" title="Hold Shift to scan · Click to pin · Esc to return" hidden>Scan</button></div>
+<details><summary>Advanced</summary>
+<label><input id="lookup-freeze" type="checkbox"> Freeze while held</label>
+<button id="scan" title="Hold Shift to scan · Click to pin · Esc to return" hidden>Scan</button></details></div>
 <details id="appearance"><summary>Appearance</summary>
 <label>Theme <select id="theme"></select></label>
 <div id="custom-colors" hidden>

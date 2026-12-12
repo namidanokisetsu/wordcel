@@ -167,13 +167,8 @@ enum Action {
     Profile {
         id: String,
         source: String,
-        selection: bool,
         #[serde(default)]
-        automatic: bool,
-        #[serde(default)]
-        all: bool,
-        #[serde(default)]
-        paddle: bool,
+        lookup: desktop::LookupPrefs,
         #[serde(default)]
         display: desktop::DisplayPrefs,
         operation: String,

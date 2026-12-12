@@ -68,6 +68,12 @@ window.onload = () => {
         check(sectionVisible({shownGrammar:["id"]},"shownGrammar","wty-tr-en","id"), "Saved grammar choice");
         element("more").click();
         check(tools.open && tools.dataset.page === "lookup" && element("profile-editor").open, "open settings");
+        element("lookup-freeze").click();
+        check(sent.at(-1).operation === "lookup" && sent.at(-1).lookup.refresh, "save lookup immediately");
+        element("reset-lookup").click();
+        check(!sent.at(-1).lookup.refresh, "reset lookup");
+        element("manage-profile").click();
+        check(tools.dataset.page === "switching", "profile manager");
         const filter = element("settings-filter");
         filter.value = "font";
         filter.oninput();
@@ -92,7 +98,7 @@ window.onload = () => {
         element("profile-name").value = "Game";
         element("selection-lookup").click();
         element("duplicate-profile").click();
-        check(sent.at(-1).selection && sent.at(-1).operation === "duplicate" && sent.at(-1).target === "en", "duplicate");
+        check(sent.at(-1).lookup.selection && sent.at(-1).operation === "duplicate" && sent.at(-1).target === "en", "duplicate");
         const style = sent.at(-1).display.appearance;
         appearance.apply(style);
         const css = document.documentElement.style;

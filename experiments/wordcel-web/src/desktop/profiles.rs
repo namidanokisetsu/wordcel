@@ -1,5 +1,15 @@
 use super::*;
 
+#[derive(Default, serde::Deserialize)]
+#[serde(default)]
+pub struct LookupPrefs {
+    pub selection: bool,
+    pub automatic: bool,
+    pub all: bool,
+    pub paddle: bool,
+    pub refresh: Option<bool>,
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 #[serde(default, rename_all = "camelCase")]
 pub struct DisplayPrefs {
@@ -232,12 +242,16 @@ impl Desktop {
         name: &str,
         target: &str,
         source: &str,
-        selection: bool,
-        automatic: bool,
-        all: bool,
-        paddle: bool,
+        lookup: LookupPrefs,
         display: DisplayPrefs,
     ) -> Result<()> {
+        let LookupPrefs {
+            selection,
+            automatic,
+            all,
+            paddle,
+            refresh,
+        } = lookup;
         let index = self.profiles.get_index_of(id).ok_or("Unknown profile.")?;
         let mut order = self.profiles.clone();
         let mut next = self.settings.clone();
@@ -252,6 +266,24 @@ impl Desktop {
         ];
         match op {
             "select" => {}
+            "lookup" => {
+                if id != self.active {
+                    return Err("Profile changed.".into());
+                }
+                let profile = &mut next["profiles"][id];
+                profile["selection"] = selection.into();
+                profile["automaticSelection"] = automatic.into();
+                profile["searchAll"] = all.into();
+                profile["paddle"] = (paddle && self.language(id) == "tr").into();
+                #[cfg(any(windows, target_os = "macos"))]
+                if let Some(refresh) = refresh {
+                    let keys = &mut next["scanKeys"][id];
+                    if keys.is_null() {
+                        *keys = json!(crate::scan::live::Keys::default());
+                    }
+                    keys["refresh"] = refresh.into();
+                }
+            }
             op if op.starts_with("reset-") => reset(&mut next, id, &op[6..])?,
             "delete" => {
                 if order.len() == 1 {

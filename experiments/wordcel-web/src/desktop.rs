@@ -175,7 +175,7 @@ mod audio;
 pub mod history;
 mod legacy;
 mod profiles;
-pub use profiles::DisplayPrefs;
+pub use profiles::{DisplayPrefs, LookupPrefs};
 struct Desktop {
     anki: anki::Queue,
     history: history::History,
@@ -1078,24 +1078,22 @@ pub fn serve(
             Action::Profile {
                 id,
                 source,
-                selection,
-                automatic,
-                all,
-                paddle,
+                lookup,
                 display,
                 operation,
                 name,
                 target,
             } => {
                 let error = app
-                    .change_profile(
-                        &id, &operation, &name, &target, &source, selection, automatic, all,
-                        paddle, display,
-                    )
+                    .change_profile(&id, &operation, &name, &target, &source, lookup, display)
                     .err()
                     .map(|e| e.to_string());
-                json!({"version":1,"type":"profile","audio":app.recordings(),"translation":app.translation_for(&app.active),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"error":error,"language":app.active,"startup":app.settings["startup"],"profiles":app.descriptions(),
+                if operation == "lookup" {
+                    json!({"version":1,"type":"lookupSettings","language":app.active,"profiles":app.descriptions(),"scanKeys":app.settings["scanKeys"],"shortcuts":app.settings["shortcuts"][&app.active],"error":error})
+                } else {
+                    json!({"version":1,"type":"profile","audio":app.recordings(),"translation":app.translation_for(&app.active),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"error":error,"language":app.active,"startup":app.settings["startup"],"profiles":app.descriptions(),
                     "languages":app.profiles.iter().collect::<Vec<_>>(),"packs":app.dictionaries(),"layouts":app.settings["layouts"],"scanKeys":app.settings["scanKeys"]})
+                }
             }
             Action::Ready => {
                 #[cfg(any(windows, target_os = "macos"))]
@@ -1263,10 +1261,12 @@ mod tests {
             " Game ",
             "tr",
             "ja",
-            true,
-            true,
-            true,
-            false,
+            LookupPrefs {
+                selection: true,
+                automatic: true,
+                all: true,
+                ..Default::default()
+            },
             Default::default(),
         )?;
         let copy = app.active.clone();
@@ -1287,6 +1287,29 @@ mod tests {
         assert_eq!(app.descriptions()[&copy]["selection"], true);
         assert_eq!(app.descriptions()[&copy]["automaticSelection"], true);
         assert_eq!(app.descriptions()["ja"]["selection"], false);
+        app.change_profile(
+            &copy,
+            "lookup",
+            "",
+            "",
+            "",
+            LookupPrefs {
+                refresh: Some(true),
+                ..Default::default()
+            },
+            Default::default(),
+        )?;
+        let saved = Desktop::open(&options)?;
+        assert_eq!(saved.descriptions()[&copy]["automaticSelection"], false);
+        assert_eq!(saved.descriptions()[&copy]["name"], "Game");
+        assert_eq!(saved.partner(&copy), "tr");
+        #[cfg(any(windows, target_os = "macos"))]
+        assert!(
+            serde_json::from_value::<crate::scan::live::Keys>(
+                saved.settings["scanKeys"][&copy].clone()
+            )?
+            .refresh
+        );
         assert!(app.search.library.active("ja", None).len() == 2);
         app.change_profile(
             "ja",
@@ -1294,10 +1317,7 @@ mod tests {
             "",
             "",
             "ja",
-            false,
-            false,
-            false,
-            false,
+            Default::default(),
             Default::default(),
         )?;
         assert_eq!(app.dictionaries(), expected);
@@ -1313,10 +1333,7 @@ mod tests {
             "",
             "",
             "ja",
-            false,
-            false,
-            false,
-            false,
+            Default::default(),
             Default::default(),
         )?;
         let mut app = Desktop::open(&options)?;
@@ -1328,10 +1345,7 @@ mod tests {
             "",
             "",
             "ja",
-            false,
-            false,
-            false,
-            false,
+            Default::default(),
             Default::default(),
         )?;
         app.change_profile(
@@ -1340,10 +1354,7 @@ mod tests {
             "",
             "",
             "ja",
-            false,
-            false,
-            false,
-            false,
+            Default::default(),
             Default::default(),
         )?;
         assert!(app
@@ -1353,10 +1364,7 @@ mod tests {
                 "",
                 "",
                 "ja",
-                false,
-                false,
-                false,
-                false,
+                Default::default(),
                 Default::default()
             )
             .is_err());
