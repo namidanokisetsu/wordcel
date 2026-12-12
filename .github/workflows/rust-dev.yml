@@ -145,6 +145,11 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           Copy-Item experiments/wordcel-web/target/release/wordcel-web.exe build/package/wordcel.exe
           python -X utf8 experiments/wordcel-web/smoke_standalone.py build/package/wordcel.exe
+      - name: Measure Turkish Shift preview and check cursor dismissal
+        if: runner.os == 'Windows'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: python -X utf8 experiments/wordcel-web/smoke_fullscreen.py --turkish
       - uses: actions/upload-artifact@v4
         with:
           name: wordcel-rust-dev-${{ matrix.os }}

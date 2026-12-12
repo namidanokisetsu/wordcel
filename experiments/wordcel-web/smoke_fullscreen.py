@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sqlite3
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import time
 
@@ -15,7 +16,7 @@ from PyQt6.QtWidgets import QApplication, QLabel
 from fixtures import create_library
 
 
-def main():
+def main(turkish=False):
     if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
         raise RuntimeError("Only run on an isolated GitHub-hosted runner")
     user = ctypes.WinDLL("user32")
@@ -23,7 +24,7 @@ def main():
     user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
     app = QApplication([])
     screen = app.primaryScreen()
-    fixture = QLabel("run", flags=Qt.WindowType.FramelessWindowHint)
+    fixture = QLabel("kitap" if turkish else "run", flags=Qt.WindowType.FramelessWindowHint)
     received = set()
     fixture.keyPressEvent = lambda event: received.add(event.nativeVirtualKey())
     fixture.setStyleSheet("background: white; color: black; font: 64px Arial")
@@ -62,7 +63,11 @@ def main():
             assert focused(), "Source lost focus"
         user.keybd_event(vk, 0, 0 if down else 2, 0)
 
-    exe, = Path("dist/rust-dev").glob("*-windows-x64.exe")
+    if turkish:
+        exe = Path("build/package/wordcel.exe")
+        assert (exe.parent / "resources/paddle/onnxruntime.dll").is_file()
+    else:
+        exe, = Path("dist/rust-dev").glob("*-windows-x64.exe")
     with TemporaryDirectory(ignore_cleanup_errors=True) as temp:
         root = Path(temp)
         create_library(root / "dictionaries")
@@ -71,8 +76,14 @@ def main():
                     "scanKeys": {"en": {"hold":"F8", "pin":"F9", "dismiss":"F10", "reserve":True}},
                     "shortcuts": {"en": {"search":"F7", "grab":"F6", "hover":"F5", "copyHover":"F4"}},
                     "history": {"enabled":True, "pinned":True, "hover":True, "delay":0.6}}
+        if turkish:
+            settings = {"profiles":{"tr":{"paddle":True,"display":{"closeOnCursorLeave":True}}},
+                        "audio":{"tr":{"playback":{"volume":0}}},
+                        "scanKeys":{"tr":{"hold":"Shift","pin":"F9","dismiss":"F10"}},
+                        "shortcuts":{"tr":{"search":"Control+Shift+KeyD"}},
+                        "history":{"enabled":True,"pinned":True}}
         (root / "settings.json").write_text(json.dumps(settings))
-        proc = subprocess.Popen([exe.resolve(), "--data-dir", root, "--profile", "en", "--scan"], cwd=root)
+        proc = subprocess.Popen([exe.resolve(), "--data-dir", root, "--profile", "tr" if turkish else "en", "--background" if turkish else "--scan"], cwd=root)
         windows = []
 
         @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -95,6 +106,34 @@ def main():
             hwnd = wait(ready)[0]
             visible = lambda: user.IsWindowVisible(hwnd)
             assert not visible() and focused()
+            if turkish:
+                def registered():
+                    if user.RegisterHotKey(None, 1, 6, 0x44):
+                        user.UnregisterHotKey(None, 1)
+                        return False
+                    return True
+                assert wait(registered), "Missing Ctrl+Shift+D"
+                for attempt in range(2):
+                    start = time.perf_counter()
+                    key(0xA0, True)
+                    try:
+                        assert wait(visible) and focused(), "Turkish Shift preview"
+                        elapsed = (time.perf_counter() - start) * 1000
+                        print(f"Turkish Shift to visible preview {attempt+1}: {elapsed:.1f} ms", flush=True)
+                        if attempt:
+                            key(0x78, True)
+                            key(0x78, False)
+                            wait(lambda: False, .2)
+                    finally:
+                        key(0xA0, False)
+                    if attempt:
+                        assert focused() and visible(), "Turkish pin"
+                        user.SetCursorPos(rect.left + 2, rect.top + 2)
+                    assert wait(lambda: not visible()) and focused(), "Turkish preview dismissal"
+                with sqlite3.connect((root / "history.sqlite3").as_uri() + "?mode=ro", uri=True) as db:
+                    assert db.execute("SELECT form FROM encounters ORDER BY id DESC LIMIT 1").fetchone() == ("kitap",)
+                print("Turkish Shift, repeated hold, pin and cursor exit passed", flush=True)
+                return
             def reserved():
                 if user.RegisterHotKey(None, 1, 0, 0x77):
                     user.UnregisterHotKey(None, 1)
@@ -250,4 +289,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main("--turkish" in sys.argv)
