@@ -21,6 +21,10 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: d3a356e57b88cfae3e7de9c0c7cbac5bbcf4cb43
+          path: build/parity-reference
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

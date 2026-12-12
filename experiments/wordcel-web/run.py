@@ -15,6 +15,7 @@ from wordcel.dictionary.search import SearchEngine
 from wordcel.dictionary.library import default_library_path
 from wordcel.utils.timing import mark
 from layouts import Layouts
+from rust_library import RustLibrary
 from trial_engine import PopupLookup, profile_menu
 
 ROOT = Path(__file__).resolve().parent
@@ -59,7 +60,7 @@ def main():
             settings.setValue("profiles/ja/headword_furigana", True)
             settings.setValue("profiles/tr/pinned_grammar", True)
         layouts = Layouts(args.layouts)
-        with closing(SearchEngine(directory)) as engine:
+        with closing(SearchEngine(directory, library_factory=RustLibrary)) as engine:
             try:
                 names, selected = profile_menu(engine, settings, args.profile, args.installed)
             except ValueError as error:

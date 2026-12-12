@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import QApplication
 
 from fixtures import create_library
 from run import HOST
+from rust_library import RustLibrary
 from trial_engine import PopupLookup
 from wordcel.dictionary.search import SearchEngine
 
@@ -74,7 +75,7 @@ def main():
         root = Path(tmp)
         create_library(root / "packs")
         settings = QSettings(str(root / "settings.ini"), QSettings.Format.IniFormat)
-        with closing(SearchEngine(root / "packs")) as engine:
+        with closing(SearchEngine(root / "packs", library_factory=RustLibrary)) as engine:
             worker = PopupLookup(engine, settings)
             for language, text, terms in (("tr", "run", ["run"]), ("tr", "kitap", ["kitap", "kitap"]),
                                           ("ja", "前日本へ", ["日本"]), ("ar", "كِتَاب", ["كتاب"])):

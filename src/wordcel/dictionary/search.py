@@ -29,8 +29,8 @@ class SearchResult:
 
 
 class SearchEngine:
-    def __init__(self, directory=None, translator=None):
-        self.library = Library(directory)
+    def __init__(self, directory=None, translator=None, *, library_factory=Library):
+        self.library = library_factory(directory)
         self.translator = translator or LocalTranslator()
         self.cache = OrderedDict()
         self.deconjugator = None
