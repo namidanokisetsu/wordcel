@@ -326,6 +326,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         ));
                     }
                     Control::Start(..) => {}
+                    Control::Capture(ticket, screen, worker) => {
+                        if live.as_ref().is_some_and(|s| {
+                            s.generation.load(std::sync::atomic::Ordering::SeqCst) == ticket
+                        }) {
+                            // Serialize hiding with frame requests, including rapid re-presses and display changes.
+                            shown = 0;
+                            scan::live::visible(&window, false);
+                            if worker.send((ticket, screen)).is_err() {
+                                let _ = live_proxy.send_event(Message::Live(
+                                    id,
+                                    Control::End(Some("Screen unavailable.".into())),
+                                ));
+                            }
+                        }
+                    }
                     Control::Hide => {
                         shown = 0;
                         scan::live::visible(&window, false);
@@ -408,6 +423,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         .pinned
                         .store(pinned, std::sync::atomic::Ordering::SeqCst);
                     if !pinned {
+                        session
+                            .generation
+                            .store(0, std::sync::atomic::Ordering::SeqCst);
                         shown = 0;
                         scan::live::visible(&window, false);
                     }
@@ -434,12 +452,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         window.set_focus();
                         return;
                     }
-                    if generation != Some(shown)
-                        || shown == 0
-                        || session.generation.load(std::sync::atomic::Ordering::SeqCst) != shown
-                    {
+                    let current = session.generation.load(std::sync::atomic::Ordering::SeqCst);
+                    if generation != Some(current) || current == 0 {
                         return;
                     }
+                    shown = current;
                     popup.fit(&window, height, anchor);
                     scan::live::visible(&window, true);
                     return;
@@ -465,7 +482,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                         return;
                     }
-                    shown = generation;
+                    shown = 0;
                 }
                 if let Err(error) = view.evaluate_script(&format!("window.receive({data})")) {
                     eprintln!("Web view: {error}");

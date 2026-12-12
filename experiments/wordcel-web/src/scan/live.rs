@@ -102,6 +102,7 @@ fn scan_bindings() {
 
 pub enum Event {
     Start(String, Keys),
+    Capture(u64, Display, Sender<(u64, Display)>),
     Hide,
     Pin,
     Unpin,
@@ -145,11 +146,12 @@ impl Session {
         let token = generation.clone();
         let stop = stopped.clone();
         let code = language.clone();
+        let errors = proxy.clone();
         std::thread::spawn(move || {
             let engine = match Recognizer::new(&code) {
                 Ok(engine) => engine,
                 Err(e) => {
-                    let _ = result.send((0, Err(e.to_string())));
+                    let _ = errors.send_event(Message::Live(id, Event::End(Some(e.to_string()))));
                     return;
                 }
             };
@@ -211,7 +213,7 @@ impl Session {
                 let clicked = down && !mouse;
                 mouse = down;
                 while let Ok((key, value)) = frames.try_recv() {
-                    if key == 0 || key == ticket {
+                    if key == ticket {
                         match value {
                             Ok(scan) => frame = Some(scan),
                             Err(e) => {
@@ -238,9 +240,6 @@ impl Session {
                     break;
                 };
                 if display != Some(screen) {
-                    if display.is_some() {
-                        send(Event::Hide);
-                    }
                     #[cfg(windows)]
                     navigation.remember();
                     display = Some(screen);
@@ -249,10 +248,7 @@ impl Session {
                     frame = None;
                     cursor = None;
                     last = None;
-                    if request.send((ticket, screen)).is_err() {
-                        if let Ok((_, Err(e))) = frames.recv() {
-                            send(Event::End(Some(e)));
-                        }
+                    if !send(Event::Capture(ticket, screen, request.clone())) {
                         break;
                     }
                 }
