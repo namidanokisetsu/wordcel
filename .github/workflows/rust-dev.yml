@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel, windows-latest]
+        os: [macos-26, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     concurrency:
       group: rust-dev-${{ github.ref }}-${{ matrix.os }}
@@ -22,6 +22,17 @@ jobs:
       WORDCEL_TURKISH_GRAPH: ${{ github.workspace }}/build/wordcel-rust/tr-graph.json.gz
       WORDCEL_TURKISH_COUNTS: ${{ github.workspace }}/build/wordcel-rust/tr-graph.json.counts.json
     steps:
+      - name: Verify native macOS host and Rust toolchain
+        if: runner.os == 'macOS'
+        run: |
+          expected=arm64
+          rust_arch=aarch64
+          if [[ "${{ matrix.os }}" == *-intel ]]; then
+            expected=x86_64
+            rust_arch=x86_64
+          fi
+          test "$(uname -m)" = "$expected"
+          rustc -vV | grep -Fx "host: $rust_arch-apple-darwin"
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
