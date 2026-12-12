@@ -1,3 +1,4 @@
+pub mod deconjugator;
 pub mod forms;
 
 use rusqlite::{Connection, OpenFlags, ToSql};

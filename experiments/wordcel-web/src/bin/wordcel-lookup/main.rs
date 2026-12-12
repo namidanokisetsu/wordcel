@@ -5,6 +5,9 @@ use wordcel_web::{forms, open_packs, read_entries, Result, EXACT_GLOSS, FOLDED};
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Lookup {
+    Deconjugate {
+        text: String,
+    },
     Forms {
         keys: Vec<String>,
         language: String,
@@ -31,6 +34,7 @@ fn main() -> Result<()> {
     let mut input = io::stdin().lock().lines();
     let paths = input.next().ok_or("Missing pack list")??;
     let packs = open_packs(serde_json::from_str(&paths)?)?;
+    let rules = wordcel_web::deconjugator::Deconjugator::bundled();
     let mut out = io::BufWriter::new(io::stdout().lock());
     writeln!(out, "null")?;
     out.flush()?;
@@ -41,6 +45,9 @@ fn main() -> Result<()> {
             limit,
         } = serde_json::from_str(&line?)?;
         match lookup {
+            Lookup::Deconjugate { text } => {
+                serde_json::to_writer(&mut out, &rules.deconjugate(&text))?
+            }
             Lookup::Forms {
                 keys,
                 language,
