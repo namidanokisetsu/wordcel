@@ -112,10 +112,17 @@ window.onload = () => {
         check(sent.filter(s => s.action === "record").length === 1, "no backfill");
         element("visits").click();
         receive({version:1,type:"history",revision:sent.at(-1).revision,result:{languages:["ja"],total:1,
-            rows:[{form:"猫",context:"あ猫い",start:1,end:2,timestamp:100,id:1,words:[["ja","猫","ねこ"]]}]}});
+            rows:[{language:"ja",form:"猫",context:"あ猫い",start:1,end:2,timestamp:100,id:1,words:[["ja","猫","ねこ"]]}]}});
         check(element("history-list").querySelector("mark").textContent === "猫", "history span");
         element("history-close").click();
         check(query.value === "original" && !pinned && !current, "restore");
+        element("visits").click();
+        receive({version:1,type:"history",revision:sent.at(-1).revision,result:{languages:["ja"],total:1,
+            rows:[{language:"ja",form:"猫",context:"あ猫い",start:1,end:2,timestamp:100,id:1,words:[["ja","猫","ねこ"]]}]}});
+        const previous = inFlight;
+        element("history-list").querySelector("button").click();
+        if (previous !== null) receive({version:1,type:"result",id:previous,source:"en",text:"original",sharedMarkup:true,full:"Old"});
+        check(JSON.stringify(sent.at(-1).restored) === JSON.stringify(["あ猫い",1,2]), "restore context");
         document.body.textContent = "passed";
     } catch (error) { document.body.textContent = error.stack; }
 };

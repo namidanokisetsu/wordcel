@@ -178,6 +178,8 @@ enum Action {
         #[serde(default)]
         vertical: bool,
         source: Option<[i32; 4]>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        restored: Option<(String, usize, usize)>,
     },
     Preset {
         language: String,

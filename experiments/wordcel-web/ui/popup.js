@@ -219,7 +219,10 @@ function dispatch() {
     if (inFlight !== null || !pending) return;
     const {id, text, profile, preview, offset, vertical, source} = pending;
     inFlight = id;
-    send("lookup", {id, text, language: profile, preview, offset, vertical, source});
+    const visit = pending.restored;
+    const restored = visit && Number.isInteger(visit.start) && Number.isInteger(visit.end)
+        ? [visit.context, visit.start, visit.end] : undefined;
+    send("lookup", {id, text, language: profile, preview, offset, vertical, source, restored});
 }
 
 function remember() {

@@ -177,6 +177,24 @@ struct Desktop {
     settings_path: PathBuf,
 }
 
+fn previous_span<'a>(
+    visit: Option<&'a (String, usize, usize)>,
+    text: &str,
+) -> Option<(&'a str, usize, usize)> {
+    let (sentence, start, end) = visit?;
+    if start >= end
+        || end - start != text.chars().count()
+        || !sentence
+            .chars()
+            .skip(*start)
+            .take(end - start)
+            .eq(text.chars())
+    {
+        return None;
+    }
+    Some((sentence, *start, *end))
+}
+
 impl Desktop {
     fn open(options: &Options) -> Result<Self> {
         fs::create_dir_all(&options.root)?;
@@ -310,6 +328,7 @@ impl Desktop {
         preview: bool,
         offset: usize,
         vertical: bool,
+        restored: Option<(String, usize, usize)>,
     ) -> Result<Value> {
         if !self.profiles.contains(profile) {
             return Err("Unknown profile.".into());
@@ -319,6 +338,11 @@ impl Desktop {
         if text.chars().count() > 2000 {
             return Err("Enter at most 2,000 characters.".into());
         }
+        let context = if preview {
+            None
+        } else {
+            previous_span(restored.as_ref(), text)
+        };
         let (start, end, result) = if preview {
             let mut hit = Hit::at(text, profile, offset, vertical).ok_or("Point at a word.")?;
             let result = hit.resolve(&self.search, 25, profile == "tr")?;
@@ -334,7 +358,7 @@ impl Desktop {
                     romaji: true,
                     max_length: 25,
                     morphology: profile == "tr",
-                    context: None,
+                    context,
                 },
             )?;
             let start = text.chars().take_while(|c| c.is_whitespace()).count();
@@ -345,6 +369,7 @@ impl Desktop {
             };
             (start, start + length, result)
         };
+        let (text, start, end) = context.unwrap_or((text, start, end));
         self.present(id, text, preview, start, end, result)
     }
 
@@ -758,9 +783,10 @@ pub fn serve(
                 preview,
                 offset,
                 vertical,
+                restored,
                 ..
             } => app
-                .lookup(id, &text, &language, preview, offset, vertical)
+                .lookup(id, &text, &language, preview, offset, vertical, restored)
                 .unwrap_or_else(
                     |e| json!({"version":1,"type":"result","id":id,"error":e.to_string()}),
                 ),
@@ -798,6 +824,13 @@ mod tests {
     use super::*;
     use rusqlite::Connection;
 
+    #[test]
+    fn history_uses_original_codepoint_offsets() {
+        let visit = ("😀猫です".to_string(), 1, 2);
+        assert_eq!(previous_span(Some(&visit), "猫"), Some(("😀猫です", 1, 2)));
+        assert!(previous_span(Some(&visit), "犬").is_none());
+        assert!(previous_span(Some(&("猫".into(), 2, 1)), "猫").is_none());
+    }
     #[test]
     fn preferences_survive_restart_and_reject_stale_lists() -> Result<()> {
         let root = tempfile::tempdir()?;
