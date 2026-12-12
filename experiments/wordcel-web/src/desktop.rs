@@ -24,6 +24,8 @@ pub struct Options {
     pub report: Option<PathBuf>,
     pub bridge: bool,
     pub hover: bool,
+    pub offset: usize,
+    pub vertical: bool,
 }
 
 impl Options {
@@ -37,6 +39,8 @@ impl Options {
         let mut query = String::new();
         let mut bridge = false;
         let mut hover = false;
+        let mut offset = 0;
+        let mut vertical = false;
         let mut args = std::env::args_os().skip(1);
         while let Some(flag) = args.next() {
             let mut value = || args.next().ok_or("Missing option value");
@@ -53,6 +57,8 @@ impl Options {
                 Some("--query") => query = value()?.into_string().map_err(|_| "Invalid query")?,
                 Some("--paint-report") => report = Some(PathBuf::from(value()?)),
                 Some("--hover") => hover = true,
+                Some("--offset") => offset = value()?.to_string_lossy().parse()?,
+                Some("--vertical") => vertical = true,
                 _ => return Err(format!("Unknown option {}", flag.to_string_lossy()).into()),
             }
         }
@@ -65,6 +71,8 @@ impl Options {
             report,
             bridge,
             hover,
+            offset,
+            vertical,
         })
     }
 
@@ -222,7 +230,8 @@ pub fn serve(
         let data = match action {
             Action::Ready => {
                 json!({"version":1,"type":"init","language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
-                "layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":0,"probe":options.report.is_some(),
+                "layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
+                "vertical":options.vertical,"probe":options.report.is_some(),
                 "timing":options.report.is_some() || std::env::var("WORDCEL_TIMING").as_deref()==Ok("1")})
             }
             Action::Lookup {

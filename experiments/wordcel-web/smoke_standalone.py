@@ -21,20 +21,31 @@ def smoke(app):
                 ("tr", "kitaplar", ["kitap", "TDK", "book", "Masada bir kitap var."]),
                 ("tr", "kitabımızdan", ["kitap", "TDK", "book"]),
                 ("ja", "nihon", ["日本", "Japan"]),
+                ("ja", "前日本へ", ["日本", "Japan"]),
                 ("tr", "race", ["koşmak", "yarışmak"])]:
             request = dict(kind="search", foreign=language, partner="en", text=text, exact_only=False,
                            romaji=True, max_length=25, morphology=text == "kitabımızdan")
+            hover = text == "前日本へ"
+            if hover:
+                request = dict(kind="pointed", language=language, text=text, offset=1, vertical=True,
+                               limit=25, morphology=False)
             expected = json.loads(subprocess.check_output(
                 [sys.executable, HERE / "parity/library_oracle.py", packs], input=json.dumps(request),
                 encoding="utf-8", env=dict(os.environ, PYTHONPATH=str(REFERENCE_DIR / "src"))))
             report.unlink(missing_ok=True)
             args = ["--data-dir", str(root), "--profile", language, "--query", text, "--paint-report", str(report)]
+            if hover:
+                args.extend(["--hover", "--vertical", "--offset", "1"])
+                hit, expected = expected
+                span = [hit["start"], hit["end"]]
+            else:
+                span = [0, expected["matched_length"]]
             command = ["open", "-n", "-W", app, "--args"] if app.suffix == ".app" else [app]
             subprocess.run([*command, *args], check=True, timeout=45, stdin=subprocess.DEVNULL)
             page = json.loads(report.read_bytes())
-            assert page["query"] == text and page["language"] == language, page
+            assert page["query"] == text[slice(*span)] and page["language"] == language, page
             assert page["ids"] == [e["id"] for e in expected["entries"]], page
-            assert page["span"] == [0, expected["matched_length"]], page
+            assert page["span"] == span, page
             assert all(value in page["text"] for value in visible), page
             print(f"{language} {text!a}: ordered IDs, source span and painted definition passed", flush=True)
 
