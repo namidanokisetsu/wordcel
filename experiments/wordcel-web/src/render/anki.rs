@@ -2,6 +2,9 @@ use super::*;
 use indexmap::IndexSet;
 use serde_json::json;
 
+pub fn picture(filename: &str) -> String {
+    format!(r#"<img src="{}">"#, field(filename))
+}
 pub(super) fn field(s: &str) -> String {
     escape(s).replace('\'', "&#x27;")
 }

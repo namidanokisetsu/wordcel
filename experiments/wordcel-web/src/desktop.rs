@@ -360,7 +360,7 @@ impl Desktop {
             (start, start + length, result)
         };
         let (text, start, end) = context.unwrap_or((text, start, end));
-        self.present(id, text, preview, start, end, result)
+        self.present(id, text, preview, start, end, result, None)
     }
 
     fn translation(&self) -> wordcel_web::translation::Settings {
@@ -379,6 +379,7 @@ impl Desktop {
         start: usize,
         end: usize,
         result: wordcel_web::search::SearchResult,
+        snapshot: Option<Arc<image::DynamicImage>>,
     ) -> Result<Value> {
         let shown = if preview {
             text.chars().skip(start).take(end - start).collect()
@@ -407,6 +408,7 @@ impl Desktop {
             data["ankiToken"] = json!(self.anki.remember(anki::Page {
                 entries: result.entries,
                 kanji: result.kanji,
+                snapshot,
                 sentence: text.into(),
                 form: shown,
                 profile: self.active.clone()
@@ -584,7 +586,15 @@ pub fn serve(
                     let selected = selection?;
                     let mut hit = selected.hit();
                     let result = hit.resolve(&app.search, 25, hit.language == "tr")?;
-                    let mut data = app.present(1, hit.text, true, hit.start, hit.end, result)?;
+                    let mut data = app.present(
+                        1,
+                        hit.text,
+                        true,
+                        hit.start,
+                        hit.end,
+                        result,
+                        selected.snapshot.clone(),
+                    )?;
                     data["profile"] = json!(app.active);
                     data["anchor"] = selected.anchor.into();
                     Ok(data)
@@ -645,7 +655,11 @@ pub fn serve(
                 .unwrap_or_default();
                 let _ = proxy.send_event(Message::Live(
                     0,
-                    crate::scan::live::Event::Start(app.language(&language).into(), keys),
+                    crate::scan::live::Event::Start(
+                        app.language(&language).into(),
+                        keys,
+                        app.anki_settings().screenshot(),
+                    ),
                 ));
                 continue;
             }
@@ -920,6 +934,7 @@ pub fn serve(
                         path,
                         point,
                         app.language(&app.active).into(),
+                        app.anki_settings().screenshot(),
                         commands.clone(),
                     )
                 }

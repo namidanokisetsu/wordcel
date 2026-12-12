@@ -440,7 +440,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     return;
                 }
                 match action {
-                    Control::Start(language, keys) if live.is_none() => {
+                    Control::Start(language, keys, screenshot) if live.is_none() => {
                         #[cfg(target_os = "macos")]
                         if let Err(e) = scan::macos::permissions() {
                             window.set_visible(true);
@@ -457,6 +457,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         live = Some(scan::live::Session::start(
                             language,
                             keys,
+                            screenshot,
                             region,
                             excluded,
                             commands.clone(),

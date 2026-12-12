@@ -10,13 +10,17 @@ use windows as platform;
 mod windows;
 use crate::Action;
 use image::DynamicImage;
-use std::{path::PathBuf, sync::mpsc::Sender};
+use std::{
+    path::PathBuf,
+    sync::{mpsc::Sender, Arc},
+};
 use wordcel_web::{
     ocr::{Frame, Hit, Recognizer},
     Result,
 };
 
 pub struct Selection {
+    pub snapshot: Option<Arc<DynamicImage>>,
     pub anchor: Option<serde_json::Value>,
     pub generation: u64,
     pub text: String,
@@ -43,14 +47,16 @@ impl Selection {
 }
 
 struct Scan {
+    snapshot: Option<Arc<DynamicImage>>,
     frame: Frame,
     size: [u32; 2],
 }
 
 impl Scan {
-    fn recognize(engine: &Recognizer, image: DynamicImage) -> Result<Self> {
+    fn recognize(engine: &Recognizer, image: DynamicImage, screenshot: bool) -> Result<Self> {
         let size = [image.width(), image.height()];
         Ok(Self {
+            snapshot: screenshot.then(|| Arc::new(image.clone())),
             frame: Frame::new(engine.scan(image)?),
             size,
         })
@@ -63,6 +69,7 @@ impl Scan {
         ];
         let hit = self.frame.hit(point, language)?;
         Some(Selection {
+            snapshot: self.snapshot.clone(),
             anchor: None,
             generation: 0,
             text: hit.text.into(),
@@ -75,11 +82,17 @@ impl Scan {
     }
 }
 
-pub fn replay(path: PathBuf, point: [i32; 2], language: String, commands: Sender<Action>) {
+pub fn replay(
+    path: PathBuf,
+    point: [i32; 2],
+    language: String,
+    screenshot: bool,
+    commands: Sender<Action>,
+) {
     std::thread::spawn(move || {
         let run = || -> Result<Selection> {
             let engine = Recognizer::new(&language)?;
-            let scan = Scan::recognize(&engine, image::open(path)?)?;
+            let scan = Scan::recognize(&engine, image::open(path)?, screenshot)?;
             scan.select(point, &language)
                 .ok_or_else(|| "Point at a word.".into())
         };

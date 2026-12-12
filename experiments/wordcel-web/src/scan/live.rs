@@ -199,7 +199,7 @@ fn scan_bindings() {
 }
 
 pub enum Event {
-    Start(String, Keys),
+    Start(String, Keys, bool),
     Capture(u64, Display, bool, Sender<(u64, Display, bool)>),
     Copied(std::result::Result<String, String>),
     Hide,
@@ -244,6 +244,7 @@ impl Session {
     pub fn start(
         language: String,
         keys: Keys,
+        screenshot: bool,
         region: Option<Region>,
         excluded: bool,
         commands: Sender<Action>,
@@ -301,7 +302,7 @@ impl Session {
                 } else {
                     screen.capture()
                 }
-                .and_then(|image| Scan::recognize(&engine, image))
+                .and_then(|image| Scan::recognize(&engine, image, screenshot))
                 .map_err(|e| e.to_string());
                 if result.send((ticket, scan)).is_err() {
                     break;

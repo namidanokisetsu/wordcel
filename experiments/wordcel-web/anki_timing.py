@@ -1,6 +1,8 @@
 """Time actual WebView2 save clicks against a delayed, disposable AnkiConnect endpoint."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import base64
+import io
+from PIL import Image
 import json
 import os
 from pathlib import Path
@@ -12,7 +14,7 @@ import time
 from compare import Page, child, create_library, until, ROOT
 
 
-def exercise(executable, delay, media=False):
+def exercise(executable, delay, media=False, screenshot=False):
     blocked, release, finished = Event(), Event(), Event()
     notes, calls = [], []
 
@@ -26,15 +28,20 @@ def exercise(executable, delay, media=False):
             action = request["action"]
             calls.append(action)
             if action == "storeMediaFile":
-                assert request["params"]["filename"] == filename
-                assert base64.b64decode(request["params"]["data"]) == wav
+                data = base64.b64decode(request["params"]["data"])
+                if screenshot:
+                    assert request["params"]["filename"] == media_value(data, "png")["filename"]
+                    with Image.open(io.BytesIO(data)) as uploaded, Image.open(image) as original:
+                        assert uploaded.size == original.size and uploaded.tobytes() == original.tobytes()
+                else:
+                    assert request["params"]["filename"] == filename and data == wav
             if action == "version":
                 blocked.set()
                 release.wait(4)
                 finished.set()
             if action == "addNote":
                 notes.append(request["params"]["note"])
-            values = dict(version=6, deckNames=["Test"], modelNames=["Basic"], modelFieldNames=["Front","Back","Sound"], storeMediaFile="stored.wav",
+            values = dict(version=6, deckNames=["Test"], modelNames=["Basic"], modelFieldNames=["Front","Back","Sound","Image"], storeMediaFile='a&b.png' if screenshot else "stored.wav",
                           deckNamesAndIds={"Test":1}, modelNamesAndIds={"Basic":2}, findNotes=[], addNote=len(notes))
             if action == "multi":
                 result = [dict(result=values[item["action"]], error=None) for item in request["params"]["actions"]]
@@ -55,7 +62,7 @@ def exercise(executable, delay, media=False):
         create_library(library)
         settings = dict(enabled=True, deck="Test", model="Basic", fields=dict(Front="expression", Back="glossary"),
                         endpoint=f"http://127.0.0.1:{server.server_port}/", key="fixture")
-        profile = "ja" if media else "tr"
+        profile = "en" if screenshot else "ja" if media else "tr"
         path = root / "settings.json"
         config = {}
         if media:
@@ -65,18 +72,26 @@ def exercise(executable, delay, media=False):
             filename = media_value(wav, "wav")["filename"]
             config = json.loads(path.read_text())
             settings["fields"]["Sound"] = "word_audio"
+        if screenshot:
+            from smoke_standalone import native_ocr_cases
+            from wordcel.anki import media_value
+            image = next(path for code, _, _, path in native_ocr_cases(root) if code == "en")
+            settings["fields"]["Image"] = "picture"
         config["profiles"] = {profile:{"anki":settings}}
         path.write_text(json.dumps(config))
         env = dict(os.environ, WORDCEL_TIMING='1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=0")
         cmd = [executable, "--data-dir", root, "--library", library, "--profile", profile, "--exit-on-close"]
+        if screenshot:
+            cmd.extend(["--ocr-image", image, "60", "70"])
         timings = []
         with child(cmd, env, root / "log") as proc:
-            until(lambda: "id=0 web_paint" in (root / "log").read_text(encoding="utf-8", errors="replace"), proc)
+            until(lambda: "web_paint" in (root / "log").read_text(encoding="utf-8", errors="replace"), proc)
             page = Page(root, proc)
             try:
-                for i in range(1 if media else 21):
-                    word = "日本" if media else ("kitap","run")[i % 2]
-                    page.search(word, profile, submit_only=True)
+                for i in range(1 if media or screenshot else 21):
+                    word = "run" if screenshot else "日本" if media else ("kitap","run")[i % 2]
+                    if not screenshot:
+                        page.search(word, profile, submit_only=True)
                     until(lambda: page.js(f"current?.data.text === '{word}' && !!current.article.querySelector('.save-note')"), proc)
                     if media:
                         assert page.js("recordings.exercise(current.article.querySelector('.play-clip'))")["ended"]
@@ -100,6 +115,9 @@ def exercise(executable, delay, media=False):
                     assert len(notes) == i+1 and notes[-1]["fields"]["Front"] == word
                     if media:
                         assert notes[-1]["fields"]["Sound"] == "[sound:stored.wav]"
+                    if screenshot:
+                        assert notes[-1]["fields"]["Image"] == '<img src="a&amp;b.png">'
+                    if screenshot or media:
                         assert calls[1:] == ["multi","multi","storeMediaFile","multi","addNote"], calls
                     timings.append(elapsed)
                 page.call("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape", windowsVirtualKeyCode=27)
@@ -107,14 +125,16 @@ def exercise(executable, delay, media=False):
                 release.set()
                 page.socket.close()
                 server.shutdown()
-        if media:
-            print(f"Played WAV and verified media upload, duplicate recheck and save in {timings[0]:.1f} ms")
+        if media or screenshot:
+            kind = "OCR screenshot" if screenshot else "Played WAV"
+            print(f"{kind} upload, duplicate recheck and save in {timings[0]:.1f} ms")
             return
         print(f"service delay {delay*1000:g} ms per request, first {timings[0]:.1f} ms, "
               f"warm median {statistics.median(timings[1:]):.1f} ms, max {max(timings[1:]):.1f} ms")
 
 
 if __name__ == "__main__":
+    exercise(ROOT / "target/release/wordcel-web.exe", 0, screenshot=True)
     exercise(ROOT / "target/release/wordcel-web.exe", 0, media=True)
     for delay in (0, .025):
         exercise(ROOT / "target/release/wordcel-web.exe", delay)

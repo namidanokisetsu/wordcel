@@ -24,6 +24,9 @@ pub struct Settings {
 use wordcel_web::anki::{endpoint, Client};
 
 impl Settings {
+    pub(super) fn screenshot(&self) -> bool {
+        self.enabled && self.fields.values().any(|source| source == "picture")
+    }
     pub fn public(&self) -> Value {
         let mut data = json!(self);
         data.as_object_mut().unwrap().remove("key");
@@ -57,6 +60,7 @@ impl Settings {
 pub struct Page {
     pub entries: Vec<Entry>,
     pub kanji: Vec<Value>,
+    pub snapshot: Option<Arc<image::DynamicImage>>,
     pub sentence: String,
     pub form: String,
     pub profile: String,
@@ -103,6 +107,22 @@ fn send(job: Job, timeout: Duration) -> Result<()> {
             .transpose()?;
         values["sentence_furigana"] = note.sentence_readings(&page.sentence, db.as_ref())?.into();
     }
+    let mut uploaded = false;
+    if mapped("picture") {
+        values["picture"] = "".into();
+        if let Some(frame) = &page.snapshot {
+            use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+            let mut png = Vec::new();
+            frame.write_with_encoder(PngEncoder::new_with_quality(
+                &mut png,
+                CompressionType::Fast,
+                FilterType::NoFilter,
+            ))?;
+            let name = client.store_media(&png, "png")?;
+            values["picture"] = render::anki::picture(&name).into();
+            uploaded = true;
+        }
+    }
     if mapped("word_audio") {
         values["word_audio"] = "".into();
         if let Some(recording) = job
@@ -121,11 +141,12 @@ fn send(job: Job, timeout: Duration) -> Result<()> {
             ) {
                 let name = client.store_media(&clip.data, &ext)?;
                 values["word_audio"] = format!("[sound:{name}]").into();
-                if let Some(query) = recheck {
-                    client.ensure_new(&query)?;
-                }
+                uploaded = true;
             }
         }
+    }
+    if let Some(query) = recheck.filter(|_| uploaded) {
+        client.ensure_new(&query)?;
     }
     let mut fields = BTreeMap::new();
     for (target, source) in &s.fields {
@@ -159,9 +180,25 @@ impl Queue {
     pub fn remember(&mut self, page: Page) -> u64 {
         self.seq += 1;
         self.pages.push_back((self.seq, Arc::new(page)));
-        if self.pages.len() > 16 {
-            self.pages.pop_front();
-        }
+        // Selections from one frozen frame share its pixels. Bound distinct frames on high-DPI displays.
+        let mut frames = std::collections::HashSet::new();
+        let mut bytes = 0;
+        let keep = self
+            .pages
+            .iter()
+            .rev()
+            .take(16)
+            .take_while(|(_, page)| {
+                if let Some(frame) = &page.snapshot {
+                    if frames.insert(Arc::as_ptr(frame)) {
+                        bytes += frame.as_bytes().len();
+                    }
+                }
+                bytes <= 128 * 1024 * 1024
+            })
+            .count()
+            .max(1);
+        self.pages.drain(..self.pages.len() - keep);
         self.seq
     }
     pub(super) fn enqueue(
@@ -274,7 +311,7 @@ mod tests {
             morphology: vec![],
             lookup_length: 1,
         };
-        Job{recording:None,library:PathBuf::new(),preferences:None,page:Arc::new(Page{kanji:vec![],entries:vec![entry],sentence:"猫だ".into(),form:"猫".into(),profile:"ja".into()}),group:0,selection:"cat & dog".into(),translation:String::new(),
+        Job{recording:None,library:PathBuf::new(),preferences:None,page:Arc::new(Page{snapshot:None,kanji:vec![],entries:vec![entry],sentence:"猫だ".into(),form:"猫".into(),profile:"ja".into()}),group:0,selection:"cat & dog".into(),translation:String::new(),
  settings:serde_json::from_value(json!({"endpoint":url,"key":"fixture","deck":"Original","enabled":true,"model":"Basic","fields":{"Front":"expression","Back":"popup-selection-text"},"tags":["wordcel"]})).unwrap()}
     }
 
