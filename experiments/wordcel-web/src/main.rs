@@ -190,6 +190,11 @@ enum Action {
         profile: String,
     },
     CancelTranslation,
+    DownloadDictionary {
+        id: String,
+    },
+    #[serde(skip)]
+    DownloadDone(Option<String>),
     BundlePick {
         export: bool,
     },

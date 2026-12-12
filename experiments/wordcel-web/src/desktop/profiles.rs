@@ -237,7 +237,7 @@ impl Desktop {
     pub(super) fn descriptions(&self) -> Value {
         let mut out = json!({});
         for id in &self.profiles {
-            out[id] = json!({"display":self.display_prefs(id),"language":self.language(id),"target":self.partner(id),"name":self.settings["profiles"][id]["name"],"paddle":self.paddle(id),"paddleInstalled":self.paddle_installed,"searchAll":self.settings["profiles"][id]["searchAll"]==true,"automaticSelection":self.settings["profiles"][id]["automaticSelection"]==true,"selection":self.settings["profiles"][id]["selection"]==true});
+            out[id] = json!({"recommendations":super::catalog::choices(self.language(id)),"display":self.display_prefs(id),"language":self.language(id),"target":self.partner(id),"name":self.settings["profiles"][id]["name"],"paddle":self.paddle(id),"paddleInstalled":self.paddle_installed,"searchAll":self.settings["profiles"][id]["searchAll"]==true,"automaticSelection":self.settings["profiles"][id]["automaticSelection"]==true,"selection":self.settings["profiles"][id]["selection"]==true});
         }
         out
     }

@@ -181,6 +181,7 @@ fn save(path: &Path, data: &Value) -> Result<()> {
 pub mod anki;
 mod audio;
 mod bundle;
+mod catalog;
 pub use audio::Playback;
 pub mod history;
 mod legacy;
@@ -709,6 +710,45 @@ pub fn serve(
                     let _ = sender.send(Action::JobDone(error));
                 });
                 json!({"version":1,"type":"import","busy":true})
+            }
+            Action::DownloadDictionary { id } if options.writable => {
+                let item = wordcel_web::inventory::recommendations(app.language(&app.active))
+                    .into_iter()
+                    .find(|d| d.identity() == id);
+                if job.is_some() {
+                    json!({"version":1,"type":"download","error":"Another transfer is running."})
+                } else if let Some(item) = item {
+                    let directory = options.library.clone();
+                    let cancel = Arc::new(AtomicBool::new(false));
+                    job = Some(cancel.clone());
+                    let sender = commands.clone();
+                    let events = proxy.clone();
+                    std::thread::spawn(move || {
+                        let result = catalog::download(&item, &directory, &cancel, |bytes| {
+                            let _ = events.send_event(Message::Result(
+                                json!({"version":1,"type":"download","busy":true,"bytes":bytes}),
+                            ));
+                        });
+                        let _ =
+                            sender.send(Action::DownloadDone(result.err().map(|e| e.to_string())));
+                    });
+                    json!({"version":1,"type":"download","busy":true})
+                } else {
+                    json!({"version":1,"type":"download","error":"Choose a dictionary for this profile."})
+                }
+            }
+            Action::DownloadDone(error) => {
+                job = None;
+                if closing {
+                    let _ = commands.send(Action::Close);
+                    continue;
+                }
+                let error = error.or_else(|| {
+                    app.reload(&options.library, None)
+                        .err()
+                        .map(|e| e.to_string())
+                });
+                json!({"version":1,"type":"download","error":error,"packs":app.dictionaries(),"language":app.active,"profiles":app.descriptions(),"languages":app.profiles.iter().collect::<Vec<_>>()})
             }
             Action::BundleFile { path, export } if options.writable => {
                 if job.is_some() {

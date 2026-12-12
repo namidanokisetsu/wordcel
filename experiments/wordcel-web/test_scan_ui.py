@@ -26,7 +26,7 @@ window.onload = () => {
     const check = (condition, name) => {if (!condition) throw Error(name)};
     try {
         receive({version:1,type:"init",scan:true,login:false,shortcutPreset:{anki:"Shift+KeyA",back:"Alt+ArrowLeft",next:"Control+PageDown"},scrollKeys:true,language:"ja",languages:["ja","en"],
-            profiles:{ja:{language:"ja",target:"en"},en:{language:"en",target:"ja"}}});
+            profiles:{ja:{language:"ja",target:"en",recommendations:[{id:"jmdict",title:"JMdict"}]},en:{language:"en",target:"ja"}}});
         translations.configure({enabled:true,profile:"compact",provider:"server"});
         translations.models({},true);
         element("translation-options").click();
@@ -111,6 +111,14 @@ window.onload = () => {
         check(!popup.classList.contains("filtered") && element("profile").classList.contains("filtered"), "search settings");
         popup.click();
         check(tools.dataset.page === "popup" && element("display-options").open, "popup settings");
+        tools.querySelector('[data-page="dictionaries"]').click();
+        check(element("recommended-pack").value === "jmdict","profile catalog");
+        element("download-pack").click();
+        check(sent.at(-1).action === "downloaddictionary" && sent.at(-1).id === "jmdict","catalog download");
+        receive({version:1,type:"download",busy:true,bytes:2500000});
+        check(element("import").disabled && element("pack-error").textContent.includes("2 MB"),"dictionary transfer");
+        receive({version:1,type:"download",packs:[{id:"jmdict",title:"JMdict",language:"ja",enabled:true}],languages:["ja","en"]});
+        check(element("recommended").hidden && !element("import").disabled,"installed recommendation");
         tools.querySelector('[data-page="storage"]').click();
         receive({version:1,type:"bundle",busy:true,export:true});
         check(element("bundle-import").disabled && !element("bundle-stop").hidden,"bundle progress");

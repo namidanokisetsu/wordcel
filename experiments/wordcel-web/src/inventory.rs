@@ -30,40 +30,74 @@ pub struct Library {
     pub(crate) databases: Vec<Connection>,
 }
 
-pub(crate) fn legacy_identity(language: &str, title: &str, index: &str) -> String {
-    let lang = if language == "cmn" { "zh" } else { language };
-    let wiktionary = format!("https://huggingface.co/datasets/daxida/wty-release/resolve/main/latest/dict/{lang}/en/wty-{lang}-en.zip?download=true");
-    let wiktionary_title = format!("wty-{lang}-en");
-    let mut candidates = vec![];
-    if language == "ja" {
-        candidates.extend([
-            ("JMdict [", "https://github.com/yomidevs/jmdict-yomitan/releases/latest/download/JMdict_english.zip", "", false),
-            ("KANJIDIC", "https://github.com/yomidevs/jmdict-yomitan/releases/latest/download/KANJIDIC_english.zip", "", false),
-            ("Jiten", "https://api.jiten.moe/api/frequency-list/download", "https://api.jiten.moe/api/frequency-list/index", true),
-            ("Wadoku Pitch Accent", "https://github.com/classicsc/wadoku-pitch-dictionary-for-yomitan/releases/latest/download/wadoku-pitch.zip", "https://github.com/classicsc/wadoku-pitch-dictionary-for-yomitan/releases/latest/download/index.json", false),
-        ]);
+pub struct Recommendation {
+    pub title: &'static str,
+    pub language: String,
+    pub url: String,
+    pub website: &'static str,
+    prefix: String,
+    index: &'static str,
+    exact: bool,
+}
+
+impl Recommendation {
+    pub fn identity(&self) -> String {
+        identity(&self.language, &self.url)
     }
-    if include_str!("dictionary_languages.txt")
+    pub fn matches(&self, title: &str) -> bool {
+        if self.exact {
+            title == self.prefix
+        } else {
+            title.starts_with(&self.prefix)
+        }
+    }
+}
+
+fn identity(language: &str, origin: &str) -> String {
+    format!("{:x}", Sha256::digest(format!("{language}:{origin}")))
+}
+
+pub fn recommendations(language: &str) -> Vec<Recommendation> {
+    if !include_str!("dictionary_languages.txt")
         .split_whitespace()
         .any(|code| code == language)
     {
-        candidates.push((&wiktionary_title, &wiktionary, "", false));
+        return vec![];
     }
-    let mut origin = if index.is_empty() { title } else { index };
-    for (name, url, expected, exact) in candidates {
-        if (if exact {
-            title == name
-        } else {
-            title.starts_with(name)
-        }) && (index.is_empty()
-            || index == expected
-            || expected.is_empty() && index == format!("{}.json", url.trim_end_matches(".zip")))
+    let lang = if language == "cmn" { "zh" } else { language };
+    let mut list=vec![Recommendation{
+        title:"Wiktionary · English definitions",language:language.into(),
+        url:format!("https://huggingface.co/datasets/daxida/wty-release/resolve/main/latest/dict/{lang}/en/wty-{lang}-en.zip?download=true"),
+        website:"https://yomidevs.github.io/wiktionary-to-yomitan/download/",prefix:format!("wty-{lang}-en"),index:"",exact:false,
+    }];
+    if language == "ja" {
+        let yomidevs = "https://github.com/yomidevs/jmdict-yomitan";
+        let wadoku = "https://github.com/classicsc/wadoku-pitch-dictionary-for-yomitan";
+        for (title,prefix,url,website,index,exact) in [
+            ("JMdict","JMdict [",format!("{yomidevs}/releases/latest/download/JMdict_english.zip"),yomidevs,"",false),
+            ("Kanji · KANJIDIC","KANJIDIC",format!("{yomidevs}/releases/latest/download/KANJIDIC_english.zip"),yomidevs,"",false),
+            ("Frequency · Jiten Global","Jiten","https://api.jiten.moe/api/frequency-list/download".into(),"https://jiten.moe/frequency-dictionaries","https://api.jiten.moe/api/frequency-list/index",true),
+            ("Pitch · WaDoku","Wadoku Pitch Accent",format!("{wadoku}/releases/latest/download/wadoku-pitch.zip"),wadoku,"https://github.com/classicsc/wadoku-pitch-dictionary-for-yomitan/releases/latest/download/index.json",false)
+        ] {
+            list.push(Recommendation{title,language:language.into(),url,website,prefix:prefix.into(),index,exact});
+        }
+        list.swap(0, 1);
+    }
+    list
+}
+
+pub(crate) fn legacy_identity(language: &str, title: &str, index: &str) -> String {
+    for item in recommendations(language) {
+        if item.matches(title)
+            && (index.is_empty()
+                || index == item.index
+                || item.index.is_empty()
+                    && index == format!("{}.json", item.url.trim_end_matches(".zip")))
         {
-            origin = url;
-            break;
+            return item.identity();
         }
     }
-    format!("{:x}", Sha256::digest(format!("{language}:{origin}")))
+    identity(language, if index.is_empty() { title } else { index })
 }
 
 fn open(path: &Path) -> Result<(Pack, Connection, i128)> {
@@ -396,4 +430,25 @@ fn restore_markers(root: &Path) -> Result<()> {
         let _ = fs::remove_dir(stage);
     }
     Ok(())
+}
+
+#[test]
+fn recommended_resource_ids_match_qt() {
+    let ids: Vec<_> = ["ja", "cmn", "tr"]
+        .into_iter()
+        .flat_map(recommendations)
+        .map(|d| d.identity())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "35c3a853ba26dad269e71b65015faca4f57d7c057b4beb5dae826881f7be47cb",
+            "30641f70354903608d24b1aa3a618008420d891c241acc3461f75e909a402614",
+            "c3c9108546f5f3df6b893ebf678ac55b1e2751a83f3623c1bfafa78286324ca0",
+            "13c5dddf90b58638ebe210851642cd2d3e052e5406da19396ceb021bdd0d06fa",
+            "eb611d139b666d4115b3cc5942343bb1d048a0e216e3da7c4109f01d9ff71d0c",
+            "9d8f34f7f7106471bd56bccd56501fd203c253778fc920cdd78f5c1c071db853",
+            "62f0807c581acb24210edff350facdfc3d9d0906512c9f505660dab92aa55235"
+        ]
+    );
 }

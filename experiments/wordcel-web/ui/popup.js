@@ -372,21 +372,34 @@ function refreshPacks(data) {
     }
     if (!pinned && !composing && query.value.trim()) lookup(query.value);
 }
+const recommended = element("recommended-pack"), downloadPack = element("download-pack");
+let downloading = false;
+downloadPack.onclick = () => send("downloaddictionary",{id:recommended.value});
+element("stop-download").onclick = () => send("canceljob");
 function packControls() {
     const rows = [...packList.children];
-    element("import").disabled = rows.some((row, i) => {
+    element("import").disabled = downloading || rows.some((row, i) => {
         const check = row.querySelector("input");
         return check.value !== packs[i].id || check.checked !== packs[i].enabled;
     });
+    downloadPack.disabled = element("import").disabled;
+    recommended.disabled = downloading;
+    element("stop-download").hidden = !downloading;
+    element("save-packs").disabled = downloading || !packs.length;
     rows.forEach((row, i) => {
+        row.querySelector("input").disabled = downloading;
         row.children[3].disabled = row.children[4].disabled = element("import").disabled;
-        row.children[1].disabled = i === 0;
-        row.children[2].disabled = i === rows.length - 1;
+        row.children[1].disabled = downloading || i === 0;
+        row.children[2].disabled = downloading || i === rows.length - 1;
     });
 }
 dictionaries.onclick = () => {
     if (dictionaries.dataset.busy) return send("canceljob");
     element("pack-error").textContent = "";
+    const available = (profiles?.[language.value]?.recommendations || []).filter(d => !packs.some(p => p.id === d.id));
+    recommended.replaceChildren(...available.map(d => new Option(d.title,d.id)));
+    element("recommended").hidden = !available.length && !downloading;
+    if (downloading) element("pack-error").textContent = "Downloading…";
     packList.replaceChildren();
     for (const pack of packs) {
         const row = document.createElement("div"), label = document.createElement("label");
@@ -428,7 +441,6 @@ dictionaries.onclick = () => {
         packList.append(row);
     }
     packControls();
-    element("save-packs").disabled = !packs.length;
     navigation.present(packDialog);
 };
 element("save-packs").onclick = () => {
@@ -796,6 +808,17 @@ window.receive = data => {
         if (data.startScan) element("scan").click();
         else if (data.importing) query.value = data.initial;
         else if (data.initial) lookup(data.initial, {preview:data.hover, offset:data.offset, vertical:data.vertical});
+    } else if (data.type === "download") {
+        if (downloading !== !!data.busy) {
+            downloading = !!data.busy;
+            if (packDialog.open) packControls();
+        }
+        if (!data.busy && !data.error) {
+            refreshPacks(data);
+            if (packDialog.open) dictionaries.onclick();
+        }
+        element("pack-error").textContent = data.error || (!data.busy ? "" : data.bytes === 0 ?
+            "Importing…" : data.bytes ? "Downloading… " + Math.floor(data.bytes / 1e6) + " MB" : "Downloading…");
     } else if (data.type === "bundle") {
         element("bundle-export").disabled = element("bundle-import").disabled = !!data.busy;
         element("bundle-stop").hidden = !data.busy;

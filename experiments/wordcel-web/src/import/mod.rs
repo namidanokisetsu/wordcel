@@ -349,6 +349,33 @@ pub fn install(
     selected: Option<&crate::inventory::Pack>,
     cancelled: impl Fn() -> bool,
 ) -> Result<PathBuf> {
+    install_archive(path, directory, language, selected, None, cancelled)
+}
+
+pub fn recommended(
+    path: &Path,
+    directory: &Path,
+    item: &crate::inventory::Recommendation,
+    cancelled: impl Fn() -> bool,
+) -> Result<PathBuf> {
+    install_archive(
+        path,
+        directory,
+        Some(&item.language),
+        None,
+        Some(item),
+        cancelled,
+    )
+}
+
+fn install_archive(
+    path: &Path,
+    directory: &Path,
+    language: Option<&str>,
+    selected: Option<&crate::inventory::Pack>,
+    recommended: Option<&crate::inventory::Recommendation>,
+    cancelled: impl Fn() -> bool,
+) -> Result<PathBuf> {
     let started = std::time::Instant::now();
     let check = || -> Result<()> {
         if cancelled() {
@@ -390,7 +417,13 @@ pub fn install(
     ) {
         return Err("Unsupported Yomitan dictionary version.".into());
     }
-    let replacement = selected.map(|pack| pack.value("resource_id"));
+    if recommended.is_some_and(|item| !item.matches(title)) {
+        return Err("Downloaded dictionary title does not match the catalog.".into());
+    }
+    let catalog_id = recommended.map(|item| item.identity());
+    let replacement = selected
+        .map(|pack| pack.value("resource_id"))
+        .or(catalog_id.as_deref());
     let language = selected
         .map(|pack| pack.value("language"))
         .or(language)
@@ -402,7 +435,7 @@ pub fn install(
     if !Regex::new(r"^[a-z]{2,3}(-[a-z0-9]{2,8})*$")?.is_match(lang) {
         return Err("Invalid dictionary language.".into());
     }
-    if replacement.is_some() && index.get("sourceLanguage").is_some_and(|v| v != lang) {
+    if selected.is_some() && index.get("sourceLanguage").is_some_and(|v| v != lang) {
         return Err("Replacement dictionary must use the same language.".into());
     }
     archive.stem = format!("{lang}-{digest}");
@@ -482,9 +515,14 @@ pub fn install(
         ("media_version", "1"),
         (
             "origin",
-            selected.map_or("imported", |p| {
-                p.metadata.get("origin").map_or("unknown", String::as_str)
-            }),
+            selected.map_or(
+                if recommended.is_some() {
+                    "recommended"
+                } else {
+                    "imported"
+                },
+                |p| p.metadata.get("origin").map_or("unknown", String::as_str),
+            ),
         ),
         ("index_url", field("indexUrl")),
         ("download_url", field("downloadUrl")),
@@ -492,6 +530,7 @@ pub fn install(
             "source",
             selected
                 .map(|p| p.value("source"))
+                .or_else(|| recommended.map(|item| item.website))
                 .filter(|v| !v.is_empty())
                 .unwrap_or_else(|| field("url")),
         ),
