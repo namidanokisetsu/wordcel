@@ -7,7 +7,7 @@ import sqlite3
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from PIL import Image
 
@@ -82,9 +82,20 @@ class ImportTests(unittest.TestCase):
                 z.writestr("term_meta_bank_1.json", json.dumps([["猫", "freq", 12]]))
                 z.writestr("kanji_bank_1.json", json.dumps([["猫", "ビョウ", "ねこ", "", ["cat"], {}]]))
             compare(archive, root / "reference")
+            for version in (1, 2):
+                with ZipFile(archive, "w", compression=ZIP_DEFLATED) as z:
+                    z.writestr("index.json", json.dumps(dict(title="Legacy", version=version)))
+                    z.writestr("kanji_bank_1.json", json.dumps([["水", "スイ", "みず", "", "water"]]))
+                    z.writestr("term_bank_10.json", json.dumps([term("川", ["river"])]))
+                    z.writestr("term_bank_2.json", json.dumps([term("水", ["water"])]))
+                data = bytearray(archive.read_bytes())
+                # Change the central directory CRC, leaving the deflated stream intact.
+                data[data.rindex(b"PK\x01\x02") + 16] ^= 1
+                archive.write_bytes(data)
+                compare(archive, root / "reference")
             before = {p.name: p.read_bytes() for p in dest.glob("*.sqlite3")}
             with ZipFile(archive, "a") as z:
-                z.writestr("term_bank_2.json", "[")
+                z.writestr("term_bank_11.json", "[")
             result = subprocess.run([READER, "--import", dest, archive], capture_output=True)
             self.assertNotEqual(0, result.returncode)
             self.assertEqual(before, {p.name: p.read_bytes() for p in dest.glob("*.sqlite3")})
