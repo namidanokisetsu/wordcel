@@ -1,1 +1,0 @@
-"""Build scripts for wordcel dictionary"""

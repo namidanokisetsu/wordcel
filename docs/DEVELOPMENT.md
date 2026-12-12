@@ -4,45 +4,34 @@ Repository rules: [AGENTS.md](../AGENTS.md). Usage: [user guide](USER_GUIDE.md).
 
 ## Run from source
 
-Use Python 3.12. Quit Wordcel first: source and installed builds share
-settings/data, and only one instance runs at a time.
-
-Windows:
-
-```powershell
-py -3.12 -m venv .venv-desktop
-.\.venv-desktop\Scripts\python -m pip install -e .
-.\start-wordcel.cmd
-```
-
-macOS:
+The product lives in [experiments/wordcel-web](../experiments/wordcel-web).
+Use stable Rust on Windows or macOS. Python 3.12 prepares Turkish data and runs
+comparisons. The executable runs independently. Use the build dependencies in
+[developer CI](../.github/workflows/web-popup-trial.yml) in a virtual environment.
 
 ```sh
-python3.12 -m venv .venv
-.venv/bin/python -m pip install -e .
-./start-wordcel.command
+git worktree add --detach build/parity-reference d3a356e57b88cfae3e7de9c0c7cbac5bbcf4cb43
+python experiments/wordcel-web/compile_turkish.py build/wordcel-rust/tr-graph.json.gz
 ```
 
-Grant macOS permissions to the launching terminal or app. Install dictionaries
-and models in Settings. Pass `--no-ocr` to the launcher for manual lookup only.
-For the Python commands below, use `.\.venv-desktop\Scripts\python` on Windows
-or `.venv/bin/python` on macOS.
+Set `WORDCEL_TURKISH_GRAPH` to the absolute path of that file before building.
+Set `WORDCEL_TURKISH_COUNTS` to the adjacent `tr-graph.json.counts.json` for tests.
+
+```sh
+cargo build --locked --release --manifest-path experiments/wordcel-web/Cargo.toml
+experiments/wordcel-web/target/release/wordcel-web --data-dir build/dev-profile
+```
+
+The developer app has its own data directory. Use `--library DIRECTORY` for
+read-only dictionary access. Run comparisons against the clean worktree.
 
 ## Code map
 
-Paths are under `src/wordcel/`. Languages share input and rendering.
-
-| Area | Modules |
-| --- | --- |
-| Dictionary import and search | `dictionary/` |
-| Language analysis and coverage | `language/` |
-| Popup and result state | `gui/quick_lookup.py`, `gui/lookup_session.py`, `gui/dictionary_browser.py` |
-| Capture and OCR | `gui/desktop_input.py`, `gui/unified_ocr.py`, `ocr/` |
-| Shortcuts | `gui/lookup_shortcuts.py`, `gui/text_shortcuts.py` |
-| Profiles and resources | `config/profiles.py`, `gui/dictionary_manager.py`, `gui/data_manager.py`, `data_assets.py` |
-| History | `history.py`, `gui/lookup_history.py` |
-| Translation | `dictionary/translation.py`, `translation_catalog.py` |
-| Audio and Anki | `audio/`, `gui/lookup_audio.py`, `anki.py`, `gui/anki.py`, `gui/lookup_anki.py` |
+- `src/main.rs`, `desktop.rs`, `instance.rs`, `tray.rs` and `ui/` own desktop actions, settings and presentation.
+- `src/import/`, `inventory.rs`, `lookup.rs`, `search.rs` and language modules own packs and ranking.
+- `src/scan/`, `ocr/`, `shortcuts.rs` and `selection.rs` own capture and native input.
+- `src/render/`, `history.rs`, `audio.rs`, `translation.rs` and `desktop/anki.rs` consume lookup results.
+- `parity/` and `src/bin/wordcel-lookup/` exercise replacements against the reference.
 
 ## Core contracts
 
@@ -50,12 +39,10 @@ Paths are under `src/wordcel/`. Languages share input and rendering.
   spans, dictionary order and original records for audio and Anki. Unspaced lookup
   starts at the pointed character. Definitions come only from dictionaries;
   LLM output is restricted to translation, never lookup ranking.
-- **Language analysis:** preserve Japanese deconjugation. Turkish uses shared
-  Zeyrek analysis and precomputed rankings, never Stanza. Other languages may use
-  Stanza; Windows Arabic optionally uses an isolated CAMeL worker with Stanza
-  fallback. Keep NLP imports lazy and runtime analysis offline. Arabic matching
-  preserves spelling distinctions and supplied vowels; roots never replace lemmas.
-  Keep expensive resource preparation out of runtime lookup.
+- **Language analysis:** preserve Japanese deconjugation. Turkish uses
+  a compiled Zeyrek graph and precomputed rankings. Keep optional resources
+  explicit and analysis offline. Arabic matching preserves spelling distinctions
+  and supplied vowels. Roots never replace lemmas.
 - **Workers:** capture, OCR, lookup, downloads, history and Anki preparation stay
   off the UI thread. Reuse analyzers/providers and reject stale results by request,
   profile and resource revision. Preloading uses installed resources and yields
@@ -64,9 +51,8 @@ Paths are under `src/wordcel/`. Languages share input and rendering.
   from capture; when exclusion fails, retain the clean hover frame until dismissal
   or source input. Other captures mask popup bounds. Window-capture fallback keeps
   screen coordinates and masks pixels outside the source window. Release capture
-  resources on their worker. `LookupShortcuts` owns global listener lifecycle;
-  text shortcuts remain independently disableable. Unhandled `nativeEvent` returns
-  `(False, 0)` directly: the PyQt base call can crash. Passage capture uses frozen
+  resources on their worker. One owner manages global shortcuts. Text shortcuts
+  remain independently disableable. Passage capture uses frozen
   per-display images and a separate OCR mailbox; provider/profile changes discard
   pending clipboard results. Navigation never requests permissions.
 - **Rendering:** pinning freezes results. Preserve selection, scroll, visible text
@@ -85,7 +71,7 @@ Paths are under `src/wordcel/`. Languages share input and rendering.
   content, rules and analyses match; retain original word/reading choices.
   Arabic headings use compatible vowelled readings, with direction per block.
   Anki Word uses the displayed Arabic heading; audio/history retain original IDs.
-- **Shared UI:** configure Qt Fusion before widgets; use bundled fonts, shared
+- **Shared UI:** use bundled fonts, shared
   drawn icons, layout metrics and palettes. Preserve explicit profile fonts and
   popup themes. Register fonts once at startup without downloads. Keep native
   tray, permissions, focus and shortcut integration.
@@ -96,8 +82,8 @@ Paths are under `src/wordcel/`. Languages share input and rendering.
   Custom servers stay loopback-only. The catalog owns model revisions, hashes and memory budgets;
   probe devices during setup, never inference. Runtime identity includes backend.
   Custom GGUFs use verified hashes, sizes and safe managed paths.
-- **Profiles and resources:** choosing a profile in Settings activates it. Preferences use
-  Qt's `wordcel/wordcel` namespace; data uses platformdirs' `wordcel` storage.
+- **Profiles and resources:** choosing a profile in Settings activates it. Keep
+  `settings.json` and managed resources separate from the installed Qt app.
   Profiles share downloaded resources. Resets use explicit key sets and preserve
   identity, enabled features, connections, credentials, resources, history and
   Anki notes. Setup is explicit, cancellable and keyed by resource across profile
@@ -108,7 +94,7 @@ Paths are under `src/wordcel/`. Languages share input and rendering.
   restoration never record visits. A serial worker owns `history.sqlite3` and its
   search engine; use ordinary SQLite indexes, without FTS extensions.
 - **Audio and Anki:** preserve configured source order and attribution; no hidden
-  fallback providers. `LookupAnki` owns save queues and duplicate state. Snapshot
+  fallback providers. The Anki integration owns save queues and duplicate state. Snapshot
   each save's word group, context and settings; prepare mapped fields only. Use
   exact deck IDs and native `dupe:` queries, checking before preparation and after
   uploads while retaining Anki's final guard. Failures must not block lookup or
@@ -116,61 +102,28 @@ Paths are under `src/wordcel/`. Languages share input and rendering.
 
 ## OCR providers
 
-Register providers in `gui/unified_ocr.py` (`ScanWorker.provider`), coverage in
-`language/support.py`, and setup in Settings. Initialization stays on a worker;
-preserve saved engine choices and Japanese text offsets, boxes and Latin spaces.
-
-The [OCR interface](../src/wordcel/ocr/interface.py) returns
-`Paragraph(full_text, words, box, is_vertical)` containing
-`Word(text, separator, box, source_start=None)` records. Boxes use normalized
-center x/y, width and height: pixel `(x, y, w, h)` in image `(W, H)` becomes
-`((x+w/2)/W, (y+h/2)/H, w/W, h/H)`. Preserve actual writing orientation;
-a tall box alone does not establish vertical text.
+Initialize providers on the scan worker. Preserve language offsets, boxes and
+Latin spaces. [Paragraph and Word](../experiments/wordcel-web/src/ocr.rs) carry
+text and normalized bounds. Convert pixel rectangles `(x, y, w, h)` in an image
+of size `(W, H)` to `((x+w/2)/W, (y+h/2)/H, w/W, h/H)`. Preserve actual writing
+orientation. A tall box alone does not establish vertical text.
 
 ## Validation
 
-Run once after implementation changes, in the project environment:
-
 ```sh
-python -m unittest discover -s tests
+cargo test --locked --release --manifest-path experiments/wordcel-web/Cargo.toml
+python -m unittest discover -s experiments/wordcel-web -p "test_*.py"
 ```
 
-Use small fixtures; OCR fixtures need NumPy, not models. Real-model checks are
-for analysis changes or specific failures. Global input, OCR accuracy, fullscreen,
-scaling and installation need manual acceptance. `WORDCEL_TIMING=1` logs stage
-timings without text, screenshots or paths.
-
-Targeted diagnostics:
-
-- `python -m wordcel.scripts.diagnose_capture` checks Windows capture with controlled
-  windows and writes a text report without screenshots or OCR. It does not test
-  the full hover workflow.
-- Set `WORDCEL_NATIVE_CAPTURE_TEST=1`, then run
-  `python -m unittest discover -s tests -p test_native_capture_workflow.py` for
-  the native Windows workflow. Requires installed Japanese OCR and briefly covers
-  the primary screen. `WORDCEL_TEST_OCR=windows` selects Windows OCR.
-- `python -m wordcel.scripts.check_arabic --library <path> --mode <dictionary|stanza|morphology>`
-  runs curated MSA smoke checks. Setup is separate; these are not corpus accuracy
-  measurements.
+Run the original suite from `build/parity-reference` with its dependencies
+and `python -m unittest discover -s tests`. See the [parity plan](RUST_HTML_PARITY_PLAN.md)
+for visual comparisons, timing and physical acceptance.
 
 ## Packaging
 
-Builds: [.github/workflows](../.github/workflows). Bundle and installer helpers:
-[packaging](../packaging). Release policy: [AGENTS.md](../AGENTS.md).
-
-- Ship a Windows EXE and Apple silicon/Intel DMGs. Bundle Python and core libraries;
-  optional engines/models require explicit setup. `packaging/optional_runtimes.py`
-  owns pinned wheel URLs/hashes. Validate core and optional engines separately.
-- Keep Paddle in its isolated runtime site and Arabic morphology/context in their
-  own worker. Arabic morphology excludes Torch. Prevent implicit model
-  downloads. MeikiOCR/PaddleX OpenCV coexistence still requires frozen Windows
-  validation in both installation orders before claiming support.
-- Upgrades preserve settings/data. Uninstall may remove them with
-  `/REMOVEUSERDATA=1`. Storage archives contain resources, not settings or caches;
-  verify platform/manifests, paths and hashes, preserving resources on failure.
-- macOS releases reuse one self-signed identity; PR builds use ad-hoc signing.
-  See `packaging/create-macos-signing.sh` and `.github/workflows/sign-macos.yml`; keep signing secrets
-  outside Git. Notarization and Windows publisher signing require credentials;
-  macOS permission retention needs manual verification.
-- Bundle font licences and data attribution from `src/wordcel/resources/licenses/`,
-  including WaDoku's data licence, not only the converter's CC0 notice.
+Run `python experiments/wordcel-web/package.py` on each target after the release
+build. It launches the portable EXE or mounted macOS app and writes developer
+packages to `dist/rust-dev`. Keep signing credentials outside Git. Bundle font
+licenses and data attribution from `experiments/wordcel-web/resources/licenses/`.
+Preserve settings and data across upgrades. Verify storage archives against
+platform, manifest, paths and hashes before replacing any resources.
