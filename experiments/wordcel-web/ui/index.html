@@ -8,12 +8,21 @@
 <button id="open" type="button" hidden>Search</button>
 <button id="pin" type="button" aria-pressed="false" disabled>Pin</button>
 <button id="scan" type="button" title="Hold Shift to scan · Click to pin · Esc to return" hidden>Scan</button>
+<button id="keys" type="button" title="Scan keys" hidden>Keys</button>
 <button id="dictionaries" type="button" hidden>Dictionaries</button>
 <button id="layouts" type="button" title="Popup layouts">Layout</button>
 <button id="dismiss" type="button" aria-label="Close" title="Close">×</button></form>
 <main id="pages" aria-label="Definitions"></main>
 <output id="import-status" hidden></output>
 <p id="status" role="status"></p>
+<dialog id="key-editor" aria-label="Scan keys">
+<label>Hold to scan <button id="hold-key"></button></label>
+<label>Pin <button id="pin-key"></button></label>
+<label>Dismiss <button id="dismiss-key"></button></label>
+<p id="key-error" role="status"></p>
+<div class="buttons"><button id="default-keys">Defaults</button><button id="game-keys">F8–F10</button>
+<button id="cancel-keys">Cancel</button><button id="save-keys">Save</button></div>
+</dialog>
 <dialog id="confirm-remove" aria-label="Remove dictionary">
 <p id="remove-title"></p>
 <div class="buttons"><button id="keep-pack" autofocus>Cancel</button><button id="remove-pack">Remove</button></div>

@@ -250,6 +250,42 @@ element("save-packs").onclick = () => {
 };
 element("close-packs").onclick = () => packDialog.close();
 element("import").onclick = () => send("import");
+const keyEditor = element("key-editor");
+const standardKeys = {hold:"Shift", pin:"Click", dismiss:"Escape"};
+let scanKeys = {}, draftKeys, recording;
+const keyLabel = code => code.replace(/^Key/, "").replace(/(Left|Right)$/, " $1");
+function keyHint() {
+    const keys = scanKeys[language.value] || standardKeys;
+    element("scan").title = `Hold ${keyLabel(keys.hold)} to scan · ${keyLabel(keys.pin)} to pin · ${keyLabel(keys.dismiss)} to return`;
+}
+function showKeys(keys, active = null) {
+    draftKeys = {...keys};
+    recording = active;
+    element("key-error").textContent = "";
+    for (const name of Object.keys(standardKeys)) {
+        const button = element(name + "-key");
+        button.textContent = name === active ? "Press a key" : keyLabel(keys[name]);
+        button.onclick = () => showKeys(draftKeys, name === recording ? null : name);
+    }
+}
+element("keys").onclick = () => {
+    showKeys(scanKeys[language.value] || standardKeys);
+    keyEditor.showModal();
+};
+keyEditor.onkeydown = event => {
+    if (!recording) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    if (!/^(Key[A-Z]|F([1-9]|1[0-2])|Escape|Space|Tab|(Shift|Control|Alt)(Left|Right))$/.test(event.code)) {
+        element("key-error").textContent = "Unsupported key.";
+        return;
+    }
+    showKeys({...draftKeys, [recording]:event.code});
+};
+element("default-keys").onclick = () => showKeys(standardKeys);
+element("game-keys").onclick = () => showKeys({hold:"F8", pin:"F9", dismiss:"F10"});
+element("cancel-keys").onclick = () => keyEditor.close();
+element("save-keys").onclick = () => send("scankeys", {language:language.value, keys:draftKeys});
 let beforeScan = null;
 element("scan").onclick = () => {
     if (pinned || composing || beforeScan) return;
@@ -280,7 +316,8 @@ window.pinScan = () => { if (!pinned && current?.fromHover) pin.click(); };
 window.receive = data => {
     if (data.version !== 1) return;
     if (data.type === "init") {
-        element("scan").hidden = !data.scan;
+        element("scan").hidden = element("keys").hidden = !data.scan;
+        scanKeys = data.scanKeys || {};
         dictionaries.hidden = !data.writable;
         packs = data.packs || [];
         editor.init(data.layouts);
@@ -291,6 +328,7 @@ window.receive = data => {
         }
         for (const code of data.languages) language.add(new Option(data.profileNames?.[code] || code.toUpperCase(), code));
         language.value = data.language;
+        keyHint();
         timing = data.timing;
         probe = data.probe;
         query.disabled = false;
@@ -298,6 +336,13 @@ window.receive = data => {
         painted(0, performance.now());
         if (data.importing) query.value = data.initial;
         else if (data.initial) lookup(data.initial, data.hover, data.offset, language.value, false, data.vertical);
+    } else if (data.type === "keys") {
+        if (data.error) element("key-error").textContent = data.error;
+        else {
+            scanKeys[data.profile] = data.keys;
+            keyHint();
+            keyEditor.close();
+        }
     } else if (data.type === "scan") {
         if (pinned || composing || (data.profile && data.profile !== language.value)) return;
         if (data.error) {
@@ -352,6 +397,7 @@ query.addEventListener("compositionstart", () => { composing = true; ++revision;
 query.addEventListener("compositionend", () => { composing = false; edited(); });
 query.oninput = event => { if (!event.isComposing) edited(); };
 language.onchange = () => {
+    keyHint();
     ++revision; pending = null;
     if (query.value.trim()) lookup(query.value);
 };
@@ -409,7 +455,7 @@ pages.onkeydown = event => {
 };
 element("dismiss").onclick = () => beforeScan && pinned ? pin.click() : send("close");
 document.onkeydown = event => {
-    if (event.isComposing || packDialog.open || element("editor").open) return;
+    if (event.isComposing || keyEditor.open || packDialog.open || element("editor").open) return;
     if (event.key === "Escape") send("close");
     const binding = current?.data.backShortcut;
     if (!history.length || !binding) return;

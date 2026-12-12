@@ -1,6 +1,6 @@
 pub use super::platform::visible;
 use super::{
-    platform::{escape_pressed, left_button, shift, Display},
+    platform::{left_button, pressed, Display},
     Recognizer, Scan,
 };
 use crate::{Action, Message};
@@ -14,8 +14,91 @@ use tao::event_loop::EventLoopProxy;
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
+pub struct Keys {
+    hold: String,
+    pin: String,
+    dismiss: String,
+}
+impl Default for Keys {
+    fn default() -> Self {
+        Self {
+            hold: "Shift".into(),
+            pin: "Click".into(),
+            dismiss: "Escape".into(),
+        }
+    }
+}
+fn codes(name: &str) -> Option<(u16, u16)> {
+    Some(match name {
+        "ShiftLeft" => (160, 56),
+        "ShiftRight" => (161, 60),
+        "ControlLeft" => (162, 59),
+        "ControlRight" => (163, 62),
+        "AltLeft" => (164, 58),
+        "AltRight" => (165, 61),
+        "Escape" => (27, 53),
+        "Space" => (32, 49),
+        "Tab" => (9, 48),
+        _ if name.starts_with('F') => {
+            let n = name[1..].parse::<usize>().ok()?.checked_sub(1)?;
+            let mac = *[122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111].get(n)?;
+            if name != format!("F{}", n + 1) {
+                return None;
+            }
+            (112 + n as u16, mac)
+        }
+        _ => {
+            let key = name.strip_prefix("Key")?;
+            if key.len() != 1 || !key.as_bytes()[0].is_ascii_uppercase() {
+                return None;
+            }
+            let win = key.as_bytes()[0];
+            (
+                win.into(),
+                [
+                    0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46, 45, 31, 35, 12, 15, 1, 17, 32, 9,
+                    13, 7, 16, 6,
+                ][(win - b'A') as usize],
+            )
+        }
+    })
+}
+fn is_pressed(name: &str) -> bool {
+    match name {
+        "Shift" => pressed(160, 56) || pressed(161, 60),
+        "Click" => left_button(),
+        _ => codes(name).is_some_and(|(win, mac)| pressed(win, mac)),
+    }
+}
+impl Keys {
+    pub fn valid(&self) -> bool {
+        let keys = [&self.hold, &self.pin, &self.dismiss];
+        keys.iter().enumerate().all(|(i, k)| {
+            (codes(k).is_some() || (i == 0 && *k == "Shift") || (i == 1 && *k == "Click"))
+                && !keys[..i].contains(k)
+                && !(self.hold == "Shift" && i > 0 && k.starts_with("Shift"))
+        })
+    }
+}
+#[test]
+fn scan_bindings() {
+    let mut keys = Keys::default();
+    assert!(keys.valid());
+    keys.pin = "ShiftLeft".into();
+    assert!(!keys.valid());
+    keys.hold = "F8".into();
+    assert!(keys.valid());
+    keys.dismiss = "F8".into();
+    assert!(!keys.valid());
+    for invalid in ["F0", "F13", "F08", "Keyz", "Click", ""] {
+        keys.dismiss = invalid.into();
+        assert!(!keys.valid());
+    }
+}
+
 pub enum Event {
-    Start(String),
+    Start(String, Keys),
     Hide,
     Pin,
     Unpin,
@@ -38,6 +121,7 @@ impl Drop for Session {
 impl Session {
     pub fn start(
         language: String,
+        keys: Keys,
         commands: Sender<Action>,
         proxy: EventLoopProxy<Message>,
     ) -> Self {
@@ -85,13 +169,13 @@ impl Session {
             let mut display = None;
             let mut frame = None;
             let mut last = None;
-            let mut mouse = left_button();
+            let mut mouse = is_pressed(&keys.pin);
             let mut ticket = 0;
             let mut cursor = None;
-            let mut escape = false;
+            let mut escape = is_pressed(&keys.dismiss);
             while !stopped.load(SeqCst) {
                 std::thread::sleep(Duration::from_millis(16));
-                let esc = escape_pressed();
+                let esc = is_pressed(&keys.dismiss);
                 let dismiss = esc && !escape;
                 escape = esc;
                 if dismiss {
@@ -105,10 +189,10 @@ impl Session {
                     break;
                 }
                 if pinned.load(SeqCst) {
-                    mouse = left_button();
+                    mouse = is_pressed(&keys.pin);
                     continue;
                 }
-                let down = left_button();
+                let down = is_pressed(&keys.pin);
                 let clicked = down && !mouse;
                 mouse = down;
                 while let Ok((key, value)) = frames.try_recv() {
@@ -122,7 +206,7 @@ impl Session {
                         }
                     }
                 }
-                if !shift() {
+                if !is_pressed(&keys.hold) {
                     if display.take().is_some() {
                         generation.store(0, SeqCst);
                         ticket = 0;
@@ -156,7 +240,7 @@ impl Session {
                     }
                 }
                 let Some(scan) = &frame else { continue };
-                if clicked && last.is_some() {
+                if clicked && cursor == Some(point) && last.is_some() {
                     pinned.store(true, SeqCst);
                     if !send(Event::Pin) {
                         break;

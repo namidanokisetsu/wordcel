@@ -257,14 +257,9 @@ mod tests {
     }
 }
 
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VK_ESCAPE, VK_LBUTTON, VK_SHIFT,
-};
-pub fn shift() -> bool {
-    unsafe { GetAsyncKeyState(VK_SHIFT.0 as i32) < 0 }
-}
-pub fn escape_pressed() -> bool {
-    unsafe { GetAsyncKeyState(VK_ESCAPE.0 as i32) < 0 }
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+pub fn pressed(win: u16, _mac: u16) -> bool {
+    unsafe { GetAsyncKeyState(win.into()) < 0 }
 }
 pub fn left_button() -> bool {
     unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) < 0 }

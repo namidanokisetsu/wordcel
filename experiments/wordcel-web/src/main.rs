@@ -84,6 +84,11 @@ struct DictionaryStyle {
 #[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
 enum Action {
     #[cfg(any(windows, target_os = "macos"))]
+    ScanKeys {
+        language: String,
+        keys: scan::live::Keys,
+    },
+    #[cfg(any(windows, target_os = "macos"))]
     Scan {
         language: String,
     },
@@ -213,11 +218,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Action::Pin { pinned } => {
                     let _ = actions.send_event(Message::Pin(pinned));
                 }
-                #[cfg(any(windows, target_os = "macos"))]
-                Action::Scan { language } if !bridge => {
-                    let _ =
-                        actions.send_event(Message::Live(0, scan::live::Event::Start(language)));
-                }
                 Action::Import if writable => {
                     let _ = actions.send_event(Message::PickArchives);
                 }
@@ -281,7 +281,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     return;
                 }
                 match action {
-                    Control::Start(language) if live.is_none() => {
+                    Control::Start(language, keys) if live.is_none() => {
                         #[cfg(target_os = "macos")]
                         if let Err(e) = scan::macos::permissions() {
                             let _ = view.evaluate_script(&format!(
@@ -301,20 +301,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         window.set_always_on_top(true);
                         live = Some(scan::live::Session::start(
                             language,
+                            keys,
                             commands.clone(),
                             live_proxy.clone(),
                         ));
                     }
-                    Control::Start(_) => {}
+                    Control::Start(..) => {}
                     Control::Hide => {
                         shown = 0;
                         scan::live::visible(&window, false);
                     }
                     Control::Pin => {
-                        if shown != 0 {
-                            let _ = view.evaluate_script("window.pinScan()");
-                        } else {
-                            let _ = live_proxy.send_event(Message::Live(id, Control::End(None)));
+                        if let Some(session) = &live {
+                            use std::sync::atomic::Ordering::SeqCst;
+                            if shown != 0 && shown == session.generation.load(SeqCst) {
+                                let _ = view.evaluate_script("window.pinScan()");
+                            } else {
+                                session.pinned.store(false, SeqCst);
+                            }
                         }
                     }
                     Control::Unpin => {

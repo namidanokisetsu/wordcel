@@ -21,7 +21,7 @@ main { flex: 1; min-height: 0; margin-top: 4px }
 article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-width: thin }
 .from-hover form { order: 2; justify-content: flex-end }
 .from-hover main { margin: 0 }
-.from-hover form input, .from-hover form select, .from-hover #scan, .from-hover #dictionaries, .from-hover #layouts { display: none }
+.from-hover form input, .from-hover form select, .from-hover #scan, .from-hover #keys, .from-hover #dictionaries, .from-hover #layouts { display: none }
 .compact form { position: absolute; inset-block-start: 4px; inset-inline-end: 6px; z-index: 1 }
 .compact #dismiss, .compact #open { display: none }
 .compact .headword { margin-inline-end: var(--compact-actions) }

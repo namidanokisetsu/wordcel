@@ -455,6 +455,33 @@ pub fn serve(
                 data["type"] = "scan".into();
                 data
             }
+            #[cfg(any(windows, target_os = "macos"))]
+            Action::ScanKeys { language, keys } => {
+                let mut next = app.settings.clone();
+                next["scanKeys"][&language] = json!(keys);
+                if !app.profiles.contains(&language) || !keys.valid() {
+                    json!({"version":1,"type":"keys","error":"Choose different keys."})
+                } else if save(&app.settings_path, &next).is_err() {
+                    json!({"version":1,"type":"keys","error":"Could not save keys."})
+                } else {
+                    app.settings = next;
+                    json!({"version":1,"type":"keys","profile":language,"keys":keys})
+                }
+            }
+            #[cfg(any(windows, target_os = "macos"))]
+            Action::Scan { language } => {
+                let keys = serde_json::from_value::<crate::scan::live::Keys>(
+                    app.settings["scanKeys"][&language].clone(),
+                )
+                .ok()
+                .filter(|k| k.valid())
+                .unwrap_or_default();
+                let _ = proxy.send_event(Message::Live(
+                    0,
+                    crate::scan::live::Event::Start(language, keys),
+                ));
+                continue;
+            }
             Action::Ready => {
                 #[cfg(any(windows, target_os = "macos"))]
                 if let Some((path, point)) = options.replay.take() {
@@ -467,7 +494,7 @@ pub fn serve(
                         .map_err(|_| "Import queue closed")?;
                 }
                 json!({"version":1,"type":"init","scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
-                "layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
+                "scanKeys":app.settings["scanKeys"],"layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "vertical":options.vertical,"probe":options.report.is_some(),
                 "timing":options.report.is_some() || std::env::var("WORDCEL_TIMING").as_deref()==Ok("1")})
             }

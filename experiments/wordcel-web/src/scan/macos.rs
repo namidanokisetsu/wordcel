@@ -13,11 +13,8 @@ use tao::{platform::macos::WindowExtMacOS, window::Window};
 use wordcel_web::Result;
 
 const STATE: CGEventSourceStateID = CGEventSourceStateID::CombinedSessionState;
-pub fn shift() -> bool {
-    CGEventSource::key_state(STATE, 56) || CGEventSource::key_state(STATE, 60)
-}
-pub fn escape_pressed() -> bool {
-    CGEventSource::key_state(STATE, 53)
+pub fn pressed(_win: u16, mac: u16) -> bool {
+    CGEventSource::key_state(STATE, mac)
 }
 pub fn left_button() -> bool {
     CGEventSource::button_state(STATE, CGMouseButton::Left)
