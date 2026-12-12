@@ -34,6 +34,14 @@ def compare(directory, requests):
 
 
 class StandaloneLibraryTests(unittest.TestCase):
+    def test_romaji_table_and_long_vowels(self):
+        from romkan2 import ROMKAN_H
+        words = ["Tōkyō", "ŌSAKA", "gakkō", "shin'you", "konnichiha", "んna", "新 kan sen", "run!", "１２"]
+        with TemporaryDirectory() as temp:
+            for request, expected, actual in compare(Path(temp), [dict(kind="romaji", text=t) for t in [*ROMKAN_H, *words]]):
+                with self.subTest(request=request):
+                    self.assertEqual(expected, actual)
+
     def test_japanese_ranking_and_prefixes(self):
         words = [term(t, ["fixture"], reading, rules) for t, reading, rules in [
             ("読む", "よむ", "v5"), ("行く", "いく", "v5"), ("書く", "かく", "v5"),

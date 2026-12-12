@@ -7,6 +7,9 @@ use wordcel_web::{inventory::Library, Result};
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Request {
+    Romaji {
+        text: String,
+    },
     Reverse {
         text: String,
         language: String,
@@ -47,6 +50,11 @@ pub fn serve(path: &Path) -> Result<()> {
     let mut output = io::BufWriter::new(io::stdout().lock());
     for line in io::stdin().lock().lines() {
         let response = match serde_json::from_str(&line?)? {
+            Request::Romaji { text } => serde_json::to_value(
+                wordcel_web::romaji::candidates(&text)
+                    .into_iter()
+                    .collect::<Vec<_>>(),
+            )?,
             Request::Reverse {
                 text,
                 language,

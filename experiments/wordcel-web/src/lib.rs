@@ -4,6 +4,7 @@ pub mod inventory;
 pub mod japanese;
 pub mod language;
 pub mod lookup;
+pub mod romaji;
 
 use rusqlite::{Connection, OpenFlags, ToSql};
 use serde::Serialize;
