@@ -149,6 +149,36 @@ fn convert(ini: &Ini) -> Result<Value> {
             }
         }
         profile["display"] = display;
+        if ["enabled", "model", "deck", "connection", "fields"]
+            .iter()
+            .any(|key| get(&format!("anki/{key}")).is_some())
+        {
+            let shared = get("anki/connection").filter(|s| !s.is_empty());
+            let connection = |key: &str| match &shared {
+                Some(name) => ini.get(&format!("connections/anki/{name}/{key}")),
+                None => get(&format!("anki/{key}")),
+            };
+            let endpoint = connection("endpoint").unwrap_or_default();
+            let fields: std::collections::BTreeMap<String, String> = get("anki/fields")
+                .and_then(|v| serde_json::from_str(&v).ok())
+                .unwrap_or_default();
+            let decks: Vec<String> = get("anki/duplicate_decks")
+                .and_then(|v| serde_json::from_str(&v).ok())
+                .unwrap_or_default();
+            let tags = get("anki/tags").unwrap_or_else(|| "wordcel".into());
+            let mut options: anki::Settings = serde_json::from_value(json!({
+                "enabled": enabled("anki/enabled") && wordcel_web::anki::endpoint(&endpoint).is_ok()
+                    && (shared.is_none() || !endpoint.is_empty()),
+                "endpoint": endpoint, "key": connection("api_key"),
+                "deck": get("anki/deck").unwrap_or_default(), "model":get("anki/model").unwrap_or_default(),
+                "fields":fields,"tags":tags.split_whitespace().collect::<Vec<_>>(),
+                "allow":get("anki/duplicate_action").as_deref()==Some("allow"),
+                "duplicates":{"scope":get("anki/duplicate_scope").as_deref().unwrap_or("deck"),"decks":decks,
+                    "all_models":enabled("anki/check_all_models")}
+            }))?;
+            options.enabled &= options.valid();
+            profile["anki"] = json!(options);
+        }
         if get("dictionaries/order").is_some() {
             out["dictionaries"][&id] = json!({"order":list("dictionaries/order")?,"disabled":list("dictionaries/disabled")?});
         }

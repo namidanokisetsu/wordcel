@@ -56,6 +56,7 @@ def recording(root):
 def check_settings(command, root, library, env):
     from PyQt6.QtCore import QSettings
     from wordcel.config.profiles import profile_ids, dictionary_preferences
+    from wordcel.anki import load_settings
     source = root / "backup.ini"
     settings = QSettings(str(source), QSettings.Format.IniFormat)
     name = '日本語 "Game", A'
@@ -64,6 +65,13 @@ def check_settings(command, root, library, env):
                 "profiles/game/language":"ja","profiles/game/name":name, "profiles/game/target":"en",
                 "profiles/game/selected_text":True, "profiles/game/headword_furigana":True,
                 "profiles/game/font_family":"Noto Sans JP","profiles/game/font_size_header":24,
+                "connections/anki/test/endpoint":"http://127.0.0.1:8765","connections/anki/test/api_key":"fixture",
+                "profiles/game/anki/connection":"test","profiles/game/anki/enabled":True,
+                "profiles/game/anki/deck":"Test::Cards","profiles/game/anki/model":"Basic",
+                "profiles/game/anki/fields":json.dumps({"Front":"expression","Back":"glossary"}),
+                "profiles/game/anki/tags":"one two","profiles/game/anki/duplicate_scope":"decks",
+                "profiles/game/anki/duplicate_decks":json.dumps(["Test A","Test B"]),
+                "profiles/game/anki/check_all_models":True,
                 "profiles/game/scale":120, "profiles/game/theme_name":"Tokyo Night",
                 "profiles/game/popup/back_shortcut":"Ctrl+Alt+J",
                 "profiles/game/dictionaries/order":["A","B"], "profiles/game/dictionaries/disabled":["B"]}.items():
@@ -82,6 +90,10 @@ def check_settings(command, root, library, env):
     assert data["shortcuts"]["game"]["back"] == "Control+Alt+KeyJ" and not data["shortcuts"]["tr"]["back"]
     game = data["profiles"]["game"]
     assert game["selection"] and game["name"] == name
+    a = load_settings(settings,"game")
+    assert game["anki"] == dict(enabled=a.enabled, endpoint=a.endpoint, key=a.api_key, deck=a.deck,
+        model=a.model, fields=a.fields, tags=list(a.tags), allow=a.duplicate_action=="allow",
+        duplicates=dict(scope=a.duplicate_scope, decks=list(a.duplicate_decks), all_models=a.check_all_models))
     style = game["display"]["appearance"]
     assert (style["theme"], style["font"], style["headingSize"],style["scale"]) == ("Tokyo Night","Noto Sans JP",24,120)
     page = json.loads(report.read_bytes())
