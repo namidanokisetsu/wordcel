@@ -150,7 +150,8 @@ function controls() {
     copy.title = current ? "Copy sentence\n\n" + (current.data.context || current.data.text) : "Copy sentence";
     back.hidden = !history.length && !current?.kanjiPanel;
     document.body.classList.toggle("from-hover", Boolean(current?.fromHover));
-    document.body.classList.toggle("compact", Boolean(current?.preview));
+    document.body.classList.toggle("preview", Boolean(current?.preview));
+    document.body.classList.toggle("compact", Boolean(current?.preview && current.data.display?.compactPreview !== false));
     if (current?.data.display) {
         const mode = current.preview ? "preview" : "pinned";
         for (const key of ["Pitch", "Frequency", "PartsOfSpeech"])
@@ -221,12 +222,23 @@ pages.addEventListener("click", event => {
     if (button && current?.article.contains(button)) showKanji(button.closest("h2"), button.textContent);
 });
 
+function previewMeanings(block, maximum) {
+    if (!maximum) return;
+    let count = 0;
+    for (const item of block.querySelectorAll("li,.sense")) {
+        if (item.closest(".related,.example,.grammar,details:not(.dictionary > details)")) continue;
+        if (item.parentElement.closest("li,.sense") || item.matches(":has(> details:only-child)")) continue;
+        if (++count > maximum) item.classList.add("extra-meaning");
+    }
+}
 function display(article, html) {
     const body = document.createElement("section");
     body.append(content(html, current.data.images));
     const prefs = current.data.display || {};
     article.classList.toggle("snap", prefs.snapScrolling !== false);
+    article.classList.toggle("hideSources", prefs.dictionaryLabels === false);
     for (const block of body.querySelectorAll("[data-dictionary]")) {
+        if (current.preview) previewMeanings(block, prefs.previewDefinitions ?? 3);
         const name = block.dataset.dictionary;
         if (!wiktionary(name)) continue;
         const pack = packs.find(p => p.title === name && p.language === current.data.source);
@@ -424,6 +436,8 @@ element("import").onclick = () => send("import");
 const profileEditor = element("profile-editor"), target = element("profile-target"), profileName = element("profile-name");
 const sourceSelect = element("profile-source");
 let profiles, activeProfile;
+const previewLimit = element("previewDefinitions");
+for (let n = 1; n <= 50; n++) previewLimit.add(new Option(String(n), String(n)));
 const displayOptions = [...element("display-options").querySelectorAll("input")];
 const sections = [["shownGrammar",".grammar-section"],["shownEtymology",".etymology-section"],["hiddenExamples",".examples-section"]];
 const wiktionary = title => /wiktionary|^wty-[a-z-]+$/i.test(title);
@@ -463,7 +477,7 @@ function changeProfile(operation) {
     if (operation !== "lookup") { ++revision; pending = null; }
     send("profile", {id:language.value, operation, name:profileName.value, source:sourceSelect.value, target:target.value,
         lookup:{refresh:!element("lookup-freeze").checked, selection:element("selection-lookup").checked, automatic:element("automaticSelection").checked, all:element("search-all").checked, paddle:element("ocr-model").value==="paddle"},
-        display:{...sectionPrefs(),appearance:appearance.read(), ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
+        display:{...sectionPrefs(),previewDefinitions:Number(previewLimit.value),appearance:appearance.read(), ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
 }
 for (const field of profileEditor.querySelectorAll(".lookup input, .lookup select")) {
     field.onchange = () => {
@@ -505,6 +519,7 @@ element("profile").onclick = () => {
     const partner = profiles[id]?.target || (source === "en" ? "ja" : "en");
     appearance.load(profiles[id]?.display?.appearance);
     editSections(profiles[id]?.display || {});
+    previewLimit.value = String(profiles[id]?.display?.previewDefinitions ?? 3);
     profileName.value = language.selectedOptions[0].text;
     for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? !["headwordFurigana","pinnedSentence","copyButton","previewGrammar","pinnedGrammar"].includes(field.id);
     const showJapanese = () => {

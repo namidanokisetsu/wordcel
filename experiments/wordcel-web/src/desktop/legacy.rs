@@ -91,7 +91,9 @@ fn activation(value: &str) -> Option<String> {
     (!groups.is_empty()).then(|| groups.into_iter().collect::<Vec<_>>().join(","))
 }
 
-const LABELS: [(&str, &str); 4] = [
+const LABELS: [(&str, &str); 6] = [
+    ("compact_preview", "compactPreview"),
+    ("dictionary_labels", "dictionaryLabels"),
     ("preview_grammar", "previewGrammar"),
     ("pinned_grammar", "pinnedGrammar"),
     ("preview_parts_of_speech", "previewPartsOfSpeech"),
@@ -111,7 +113,8 @@ pub(super) fn restore_labels(settings: &mut Value) {
         if !id
             .bytes()
             .all(|v| v.is_ascii_alphanumeric() || matches!(v, b'-' | b'_'))
-            || LABELS.iter().all(|(_, name)| display.contains_key(*name))
+            || display.contains_key("previewDefinitions")
+                && LABELS.iter().all(|(_, name)| display.contains_key(*name))
         {
             continue;
         }
@@ -120,6 +123,11 @@ pub(super) fn restore_labels(settings: &mut Value) {
         else {
             continue;
         };
+        if let Ok(limit) = key.get_u32("preview_definitions") {
+            display
+                .entry("previewDefinitions")
+                .or_insert(json!(limit.min(50)));
+        }
         for (old, new) in LABELS {
             if let Ok(value) = key.get_string(old) {
                 display
@@ -214,6 +222,9 @@ fn convert(ini: &Ini) -> Result<Value> {
             }
         }
         let mut display = json!(DisplayPrefs::default());
+        if let Some(limit) = get("preview_definitions").and_then(|v| v.parse::<u32>().ok()) {
+            display["previewDefinitions"] = json!(limit.min(50));
+        }
         for (old, new) in [
             ("snap_scrolling", "snapScrolling"),
             ("headword_furigana", "headwordFurigana"),

@@ -28,6 +28,9 @@ pub struct DisplayPrefs {
     pub pinned_parts_of_speech: bool,
     pub pinned_sentence: bool,
     pub copy_button: bool,
+    pub compact_preview: bool,
+    pub preview_definitions: u8,
+    pub dictionary_labels: bool,
     pub preview_frequency: bool,
     pub pinned_frequency: bool,
 }
@@ -49,6 +52,9 @@ impl Default for DisplayPrefs {
             pinned_parts_of_speech: true,
             pinned_sentence: false,
             copy_button: false,
+            compact_preview: true,
+            preview_definitions: 3,
+            dictionary_labels: true,
             preview_frequency: true,
             pinned_frequency: true,
         }

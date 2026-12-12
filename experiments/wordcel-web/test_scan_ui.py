@@ -79,6 +79,11 @@ window.onload = () => {
         check(sent.at(-1).action === "startup" && !sent.at(-1).preload, "preload preference");
         element("manage-profile").click();
         check(tools.dataset.page === "switching", "profile manager");
+        const meanings = document.createElement("section");
+        meanings.className = "dictionary";
+        meanings.innerHTML = "<details open><summary>Test</summary><ol><li><details><summary>Usage</summary>More</details></li><li>one<ul><li>nested</li></ul></li><li>two</li></ol><div class='related'><ul><li>other</li></ul></div></details>";
+        previewMeanings(meanings, 1);
+        check(meanings.querySelectorAll(".extra-meaning").length === 1 && meanings.querySelector(".extra-meaning").textContent === "two", "meaning limit");
         const filter = element("settings-filter");
         filter.value = "font";
         filter.oninput();

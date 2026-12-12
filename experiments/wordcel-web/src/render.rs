@@ -109,6 +109,7 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
             let style = &node["style"];
             let class = match kind {
                 "related-words" | "synonyms" | "antonyms" | "references" => "related",
+                "sense" => "sense",
                 "details-entry-Grammar" => "grammar-section",
                 "details-entry-Etymology" => "etymology-section",
                 "details-entry-examples" => "examples-section example",
@@ -240,7 +241,7 @@ pub fn render<'a>(
                 .collect();
             let list = definitions.len() > 1;
             if list {
-                html.push_str("<ol>")
+                html.push_str(r#"<ol class="definitions">"#)
             }
             for (owner, definition) in definitions {
                 let tag = if list { "li" } else { "div" };
