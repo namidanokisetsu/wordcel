@@ -111,6 +111,13 @@ window.onload = () => {
         check(!popup.classList.contains("filtered") && element("profile").classList.contains("filtered"), "search settings");
         popup.click();
         check(tools.dataset.page === "popup" && element("display-options").open, "popup settings");
+        tools.querySelector('[data-page="storage"]').click();
+        receive({version:1,type:"bundle",busy:true,export:true});
+        check(element("bundle-import").disabled && !element("bundle-stop").hidden,"bundle progress");
+        element("bundle-stop").click();
+        check(sent.at(-1).action === "canceljob","stop bundle");
+        receive({version:1,type:"bundle",packs:[{id:"fixture",title:"Words",language:"en",bytes:1250000}],languages:["ja","en"]});
+        check(element("storage-list").textContent.includes("Words") && element("bundle-stop").hidden,"storage refresh");
         element("tools-close").click();
         check(!tools.open && !element("profile-editor").open && !sent.at(-1).open, "restore Search");
         element("profile").click();

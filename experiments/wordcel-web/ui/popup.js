@@ -359,6 +359,9 @@ function show(data) {
 const dictionaries = element("dictionaries"), packDialog = element("packs"), packList = element("pack-list");
 const importStatus = element("import-status");
 let packs = [];
+element("bundle-export").onclick = () => send("bundlepick",{export:true});
+element("bundle-import").onclick = () => send("bundlepick",{export:false});
+element("bundle-stop").onclick = () => send("canceljob");
 function refreshPacks(data) {
     packs = data.packs;
     for (const code of data.languages) {
@@ -774,7 +777,7 @@ window.receive = data => {
         element("reserve-option").hidden = element("scroll-option").hidden = !data.scrollKeys;
         element("scan").hidden = element("keys").hidden = !data.scan;
         scanKeys = data.scanKeys || {};
-        dictionaries.hidden = !data.writable;
+        element("bundle-controls").hidden = dictionaries.hidden = !data.writable;
         translations.models(data.modelChoices, data.manageModels);
         packs = data.packs || [];
         editor.init(data.layouts);
@@ -793,6 +796,15 @@ window.receive = data => {
         if (data.startScan) element("scan").click();
         else if (data.importing) query.value = data.initial;
         else if (data.initial) lookup(data.initial, {preview:data.hover, offset:data.offset, vertical:data.vertical});
+    } else if (data.type === "bundle") {
+        element("bundle-export").disabled = element("bundle-import").disabled = !!data.busy;
+        element("bundle-stop").hidden = !data.busy;
+        element("bundle-status").textContent = data.error || (data.busy ?
+            (data.export ? "Exporting…" : "Importing…") : data.export ? "Exported" : "Imported");
+        if (!data.busy && !data.error && !data.export) {
+            refreshPacks(data);
+            if (element("storage").open) navigation.refresh();
+        }
     } else if (data.type === "audio" || data.type === "clip") recordings.receive(data);
     else if (data.type.startsWith("translation")) translations.receive(data);
     else if (data.type === "ankiBrowse") cards.discovered(data);

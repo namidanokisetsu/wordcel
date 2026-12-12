@@ -190,6 +190,19 @@ enum Action {
         profile: String,
     },
     CancelTranslation,
+    BundlePick {
+        export: bool,
+    },
+    #[serde(skip)]
+    BundleFile {
+        path: std::path::PathBuf,
+        export: bool,
+    },
+    #[serde(skip)]
+    BundleDone {
+        export: bool,
+        error: Option<String>,
+    },
     ModelPick,
     ModelRemove {
         profile: String,
@@ -311,6 +324,7 @@ enum Message {
     Tray(String),
     #[cfg(any(windows, target_os = "macos"))]
     Live(u64, scan::live::Event),
+    PickBundle(bool),
     PickModel,
     PickAudio,
     PickArchives(Option<String>),
@@ -434,6 +448,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Action::Pin { pinned } => {
                     let _ = actions.send_event(Message::Pin(pinned));
+                }
+                Action::BundlePick { export } if writable => {
+                    let _ = actions.send_event(Message::PickBundle(export));
                 }
                 Action::ModelPick if writable => {
                     let _ = actions.send_event(Message::PickModel);
@@ -925,6 +942,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "window.activateSearch({},{translate})",
                         serde_json::json!(request.text)
                     ));
+                }
+            }
+            Event::UserEvent(Message::PickBundle(export)) => {
+                #[cfg(any(windows, target_os = "macos"))]
+                {
+                    let picker = rfd::FileDialog::new().add_filter("Wordcel resources", &["zip"]);
+                    let file = if export {
+                        picker.set_file_name("wordcel-resources.zip").save_file()
+                    } else {
+                        picker.pick_file()
+                    };
+                    if let Some(path) = file {
+                        let _ = commands.send(Action::BundleFile { path, export });
+                    }
                 }
             }
             Event::UserEvent(Message::PickModel) => {

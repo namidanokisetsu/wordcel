@@ -46,7 +46,8 @@ function settingsNavigation(tools, element, send) {
             if (section === "storage") {
                 element("storage-list").replaceChildren(...packs.map(pack => {
                     const row = document.createElement("p");
-                    row.textContent = pack.title + " · " + pack.language.toUpperCase();
+                    const size = pack.bytes ? " · " + (pack.bytes / 1e6).toLocaleString(undefined,{maximumFractionDigits:1}) + " MB" : "";
+                    row.textContent = pack.title + " · " + pack.language.toUpperCase() + size;
                     return row;
                 }));
             }

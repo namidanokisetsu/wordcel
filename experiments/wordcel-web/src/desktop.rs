@@ -180,6 +180,7 @@ fn save(path: &Path, data: &Value) -> Result<()> {
 
 pub mod anki;
 mod audio;
+mod bundle;
 pub use audio::Playback;
 pub mod history;
 mod legacy;
@@ -302,7 +303,7 @@ impl Desktop {
             .map(|p| {
                 json!({
                     "id":p.value("resource_id"),"title":p.value("title"),
-                    "language":p.value("language"),"enabled":p.enabled
+                    "language":p.value("language"),"enabled":p.enabled,"bytes":fs::metadata(&p.path).ok().map(|m|m.len())
                 })
             })
             .collect()
@@ -708,6 +709,36 @@ pub fn serve(
                     let _ = sender.send(Action::JobDone(error));
                 });
                 json!({"version":1,"type":"import","busy":true})
+            }
+            Action::BundleFile { path, export } if options.writable => {
+                if job.is_some() {
+                    json!({"version":1,"type":"bundle","error":"Another transfer is running."})
+                } else {
+                    let directory = options.library.clone();
+                    let cancel = Arc::new(AtomicBool::new(false));
+                    job = Some(cancel.clone());
+                    let sender = commands.clone();
+                    std::thread::spawn(move || {
+                        let error = bundle::transfer(&directory, &path, export, &cancel)
+                            .err()
+                            .map(|e| e.to_string());
+                        let _ = sender.send(Action::BundleDone { export, error });
+                    });
+                    json!({"version":1,"type":"bundle","busy":true,"export":export})
+                }
+            }
+            Action::BundleDone { export, mut error } => {
+                job = None;
+                if closing {
+                    let _ = commands.send(Action::Close);
+                    continue;
+                }
+                if !export && error.is_none() {
+                    if let Err(e) = app.reload(&options.library, None) {
+                        error = Some(e.to_string())
+                    }
+                }
+                json!({"version":1,"type":"bundle","export":export,"error":error,"packs":app.dictionaries(),"language":app.active,"profiles":app.descriptions(),"languages":app.profiles.iter().collect::<Vec<_>>()})
             }
             Action::ModelRemove { profile } if manage_models => {
                 let result = if job.is_some() {
