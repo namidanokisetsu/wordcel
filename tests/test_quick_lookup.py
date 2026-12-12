@@ -3806,7 +3806,7 @@ class QuickLookupTests(unittest.TestCase):
             entry("araç", "Other", ("vehicle", "device", "tool", "Fourth sense"), "tr")))
         preview = render_result(result, preview=True, preview_definitions=2)
         self.window.browser.setHtml(preview)
-        self.assertIn("vehicle\nmeans", self.window.browser.toPlainText())
+        self.assertIn("1. vehicle\n2. means", self.window.browser.toPlainText())
         self.assertIsNone(self.window.browser.document().find("vehicle").block().textList())
         self.assertNotIn("Hidden example", preview)
         self.assertNotIn("Third sense", preview)

@@ -121,7 +121,7 @@ class DictionaryPresentationTests(unittest.TestCase):
         metrics = QFontMetricsF(block.charFormat().font().resolve(doc.defaultFont()))
         self.assertGreaterEqual(block.blockFormat().rightMargin(), metrics.horizontalAdvance("1. "))
 
-    def test_compact_meanings_are_unindented_and_keep_grammar_preferences(self):
+    def test_compact_sense_numbers_are_muted_and_only_used_for_multiple_visible_senses(self):
         groups = tuple({"type": "structured-content", "content": [
             {"tag": "span", "data": {"content": "tag"}, "content": label},
             {"tag": "ol", "content": [{"tag": "li", "content": text} for text in meanings]}]}
@@ -136,11 +136,22 @@ class DictionaryPresentationTests(unittest.TestCase):
                 self.assertIn("Noun", text)
                 doc = self.browser.document()
                 heading_x = self.browser.cursorRect(QTextCursor(doc.begin())).left()
-                for meaning in ("Ready to do something.", "Second sense.", "The execution of a will."):
+                for number, meaning in enumerate(("Ready to do something.", "Second sense."), 1):
                     block = doc.find(meaning).block()
-                    self.assertTrue(block.isValid())
                     self.assertIsNone(block.textList())
+                    self.assertEqual(block.text(), f"{number}. {meaning}")
                     self.assertEqual(self.browser.cursorRect(QTextCursor(block)).left(), heading_x)
+                    self.assertNotEqual(block.begin().fragment().charFormat().foreground(), doc.find(meaning).charFormat().foreground())
+                single = doc.find("The execution of a will.").block()
+                self.assertIsNone(single.textList())
+                self.assertEqual(self.browser.cursorRect(QTextCursor(single)).left(), heading_x)
+        self.browser.resize(105, 230)
+        self.render(value, preview=True, preview_definitions=2)
+        lines = self.browser.document().find("Ready to do something.").block().layout()
+        self.assertGreater(lines.lineCount(), 1)
+        self.assertEqual(lines.lineAt(0).x(), lines.lineAt(1).x())
+        self.render(value, preview=True, preview_definitions=1)
+        self.assertIsNone(self.browser.document().find("Ready to do something.").block().textList())
         for options in ({}, {"preview": True, "compact": False}):
             with self.subTest(options=options):
                 self.render(value, grammar=False, preview_definitions=0, **options)

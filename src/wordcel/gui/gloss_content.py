@@ -35,6 +35,7 @@ class _GlossConverter(StructuredContentConverter):
     }
 
     _is_tag = staticmethod(is_tag)
+    _sense_marker = "<!--sense-start-->"
     _verb_details = {"vt": "transitive", "vi": "intransitive", "transitive verb": "transitive",
                      "intransitive verb": "intransitive"}
 
@@ -56,7 +57,9 @@ class _GlossConverter(StructuredContentConverter):
                 parts.append(pos)
             if not self.grammar and not pos:
                 continue
+            mark_sense, self._mark_sense = self._mark_sense, False
             html = super()._node_to_html(node.get("content"))
+            self._mark_sense = mark_sense
             document = QTextDocument()
             document.setHtml(html)
             description = document.toPlainText().strip()
@@ -116,6 +119,7 @@ class _GlossConverter(StructuredContentConverter):
         self.sense_count = 0
         self._group_sense_start = 0
         self._sense_depth = 0
+        self._mark_sense = False
         self.details_expanded = details_expanded
         self._detail_keys = {}
         def index_details(node):
@@ -165,14 +169,16 @@ class _GlossConverter(StructuredContentConverter):
         return (kind == "sense" or self._sense_items(node) is not None
                 or self._has_senses(node.get("content")))
 
-    def _render_sense(self, node):
+    def _render_sense(self, node, *, mark=False):
         if self.preview_definitions and self.sense_count >= self.preview_definitions:
             self.clipped = True
             return ""
         self._sense_depth += 1
+        self._mark_sense = mark
         try:
             html = self._node_to_html(node)
         finally:
+            self._mark_sense = False
             self._sense_depth -= 1
         if not (re.sub(r"<[^>]*>", "", html).strip() or '<img ' in html):
             return ""
@@ -241,7 +247,13 @@ class _GlossConverter(StructuredContentConverter):
                     self.clipped = True
                     text += "…" if text else ""
                 node = text
-            return super()._node_to_html(node).replace('\n', '<br>') if node.strip() else node
+            if not node.strip():
+                return node
+            html = super()._node_to_html(node).replace('\n', '<br>')
+            if self._mark_sense:
+                self._mark_sense = False
+                return self._sense_marker + html
+            return html
         if isinstance(node, list):
             parts = []
             index = 0
@@ -271,6 +283,9 @@ class _GlossConverter(StructuredContentConverter):
                         else self._node_to_html(node.get("content")))
             if node.get("tag") == "details":
                 return self._details_to_html(node)
+            if self._mark_sense and node.get("tag") == "img":
+                self._mark_sense = False
+                return self._sense_marker + super()._node_to_html(node)
             node = dict(node)
             tag, content = node.get("tag", ""), node.get("content")
             data = node.get("data", {})
@@ -348,6 +363,7 @@ class _GlossConverter(StructuredContentConverter):
                 senses = self._sense_items(node)
                 if senses is not None:
                     parts = []
+                    number_senses = self.compact and self.language != "ja" and tag != "ul"
                     for child in senses:
                         if not child or isinstance(child, str) and not child.strip():
                             continue
@@ -357,7 +373,16 @@ class _GlossConverter(StructuredContentConverter):
                                 children = child["content"]
                                 if children and isinstance(children[0], str):
                                     child["content"] = [re.sub(r"^\d+\.\s+", "", children[0]), *children[1:]]
-                        parts.append(self._render_sense(child))
+                        rendered = self._render_sense(child, mark=number_senses)
+                        if rendered:
+                            parts.append(rendered)
+                    if number_senses:
+                        # Inline markers leave continuation lines at the preview's original margin.
+                        for index, part in enumerate(parts):
+                            marker = (f'<span style="color:{self.colors["muted"]};font-size:'
+                                      f'{round(config.font_size_definitions * .85)}px">{index + 1}.</span> '
+                                      if len(parts) > 1 else "")
+                            parts[index] = part.replace(self._sense_marker, marker, 1)
                     wrapper = tag if not self.compact and tag in ("ol", "ul") else "div"
                     return f'<{wrapper}>' + "".join(parts) + f'</{wrapper}>'
             if kind == "glossary":
