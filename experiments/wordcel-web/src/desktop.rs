@@ -509,7 +509,7 @@ pub fn serve(
                     eprintln!("Reload: {e}");
                     error = Some("Could not reload dictionaries.".into());
                 }
-                json!({"version":1,"type":"import","busy":false,"packs":app.dictionaries(),"error":error,"languages":app.profiles.iter().collect::<Vec<_>>()})
+                json!({"version":1,"type":"import","busy":false,"packs":app.dictionaries(),"error":error,"profiles":app.descriptions(),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>()})
             }
             Action::Preferences { order, disabled } if options.writable && job.is_none() => {
                 let error = app

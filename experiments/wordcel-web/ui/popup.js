@@ -486,7 +486,18 @@ element("middle-key").onclick = () => showKeys({...draftKeys, hold:"Middle"});
 element("game-keys").onclick = () => showKeys({hold:"F8", pin:"F9", dismiss:"F10"});
 element("cancel-keys").onclick = () => keyEditor.close();
 element("save-keys").onclick = () => send("scankeys", {language:language.value, keys:draftKeys});
-let beforeScan = null;
+let beforeScan = null, resumeScan = false;
+window.switchProfile = id => {
+    resumeScan = Boolean(beforeScan);
+    if (resumeScan) window.endScan();
+    profileEditor.close();
+    keyEditor.close();
+    packDialog.close();
+    element("editor").close();
+    if (pinned) pin.click();
+    language.value = id;
+    changeProfile("select");
+};
 element("scan").onclick = () => {
     if (pinned || composing || beforeScan) return;
     ++revision; pending = null;
@@ -507,7 +518,9 @@ window.endScan = error => {
         applyAppearance(current.data.appearance);
     }
     query.value = beforeScan.text;
+    const refresh = beforeScan.refresh;
     beforeScan = null;
+    if (refresh && !error) edited();
     statusText.textContent = error || "";
     controls();
     query.focus();
@@ -558,6 +571,10 @@ window.receive = data => {
             (profileEditor.open ? element("profile-error") : statusText).textContent = data.error;
             restoredVisit = null;
             language.value = activeProfile;
+            if (resumeScan) {
+                resumeScan = false;
+                element("scan").click();
+            }
             return;
         }
         profileEditor.close();
@@ -565,7 +582,15 @@ window.receive = data => {
         editor.init(data.layouts);
         packs = data.packs;
         populate(data);
-        if (restoredVisit) {
+        if (resumeScan) {
+            resumeScan = false;
+            current = null;
+            history.length = 0;
+            pages.replaceChildren();
+            controls();
+            element("scan").click();
+            beforeScan.refresh = true;
+        } else if (restoredVisit) {
             const item = restoredVisit;
             restoredVisit = null;
             lookup(item.form, false, 0, language.value, false, false, null, item);

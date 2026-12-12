@@ -1,12 +1,51 @@
 use crate::Message;
 use tao::event_loop::EventLoopProxy;
 use tray_icon::{
-    menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem},
+    menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu},
     Icon, TrayIcon, TrayIconBuilder,
 };
 use wordcel_web::Result;
 
-pub fn build(proxy: EventLoopProxy<Message>) -> Result<TrayIcon> {
+pub struct Tray {
+    icon: TrayIcon,
+    profiles: Submenu,
+}
+impl Tray {
+    pub fn update(&self, data: &serde_json::Value) -> Result<()> {
+        let Some(active) = data["language"].as_str() else {
+            return Ok(());
+        };
+        let Some(ids) = data["languages"].as_array() else {
+            return Ok(());
+        };
+        let label = |id: &str| {
+            data["profiles"][id]["name"]
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| id.to_uppercase())
+        };
+        let title = label(active);
+        self.icon
+            .set_tooltip(Some(format!("Wordcel Rust Dev · {title}")))?;
+        self.profiles.set_text(title.replace('&', "&&"));
+        for item in self.profiles.items() {
+            if let tray_icon::menu::MenuItemKind::Check(check) = item {
+                self.profiles.remove(&check)?;
+            }
+        }
+        for id in ids.iter().filter_map(|v| v.as_str()) {
+            self.profiles.append(&CheckMenuItem::with_id(
+                format!("select:{id}"),
+                label(id).replace('&', "&&"),
+                true,
+                id == active,
+                None,
+            ))?;
+        }
+        Ok(())
+    }
+}
+pub fn build(proxy: EventLoopProxy<Message>) -> Result<Tray> {
     let image = image::load_from_memory_with_format(
         include_bytes!("../../../src/wordcel/resources/icon.ico"),
         image::ImageFormat::Ico,
@@ -15,6 +54,7 @@ pub fn build(proxy: EventLoopProxy<Message>) -> Result<TrayIcon> {
     .into_rgba8();
     let icon = Icon::from_rgba(image.into_raw(), 32, 32)?;
     let menu = Menu::new();
+    let profiles = Submenu::new("Profile", true);
     for (id, title) in [
         ("search", "Search"),
         ("scan", "Scan"),
@@ -22,6 +62,9 @@ pub fn build(proxy: EventLoopProxy<Message>) -> Result<TrayIcon> {
         ("profile", "Profiles"),
         ("quit", "Quit"),
     ] {
+        if id == "profile" {
+            menu.append(&profiles)?;
+        }
         if id == "quit" {
             menu.append(&PredefinedMenuItem::separator())?;
         }
@@ -53,5 +96,8 @@ pub fn build(proxy: EventLoopProxy<Message>) -> Result<TrayIcon> {
     MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
         let _ = proxy.send_event(Message::Tray(event.id.0));
     }));
-    Ok(tray)
+    Ok(Tray {
+        icon: tray,
+        profiles,
+    })
 }

@@ -92,6 +92,11 @@ window.onload = () => {
         scrollScan(36);
         check(current.article.scrollTop === 0, "home");
         unpinScan();
+        window.switchProfile("ja");
+        check(sent.at(-1).operation === "select" && sent.at(-1).id === "ja", "tray profile");
+        receive({version:1,type:"profile",language:"ja",languages:["game","ja"],packs:[],
+            profiles:{game:{language:"ja",name:"Game",target:"en"},ja:{language:"ja"}}});
+        check(sent.at(-1).action === "scan" && sent.at(-1).language === "ja", "restart scan");
         endScan();
         check(sent.filter(s => s.action === "record").length === 1, "no backfill");
         element("visits").click();

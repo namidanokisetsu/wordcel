@@ -46,11 +46,40 @@ impl HoverAnchor {
 
 #[derive(Default)]
 pub struct PopupWindow {
+    #[cfg(target_os = "macos")]
+    saved_behavior: Option<(
+        objc2_app_kit::NSWindowCollectionBehavior,
+        objc2_app_kit::NSWindowStyleMask,
+    )>,
     search: Option<(LogicalSize<f64>, Option<Position>)>,
     peek: Option<(HoverAnchor, [i64; 4])>,
 }
 
 impl PopupWindow {
+    #[cfg(any(windows, target_os = "macos"))]
+    pub fn begin_scan(&mut self, window: &Window) {
+        window.set_visible(false);
+        window.set_focusable(false);
+        window.set_decorations(false);
+        #[cfg(target_os = "macos")]
+        {
+            self.saved_behavior = Some(crate::scan::macos::configure(window));
+        }
+        window.set_always_on_top(true);
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    pub fn end_scan(&mut self, window: &Window) {
+        crate::scan::live::visible(window, false);
+        window.set_always_on_top(false);
+        #[cfg(target_os = "macos")]
+        if let Some(behavior) = self.saved_behavior.take() {
+            crate::scan::macos::restore(window, behavior);
+        }
+        window.set_decorations(true);
+        window.set_focusable(true);
+        self.fit(window, None, None);
+    }
+
     pub fn fit(&mut self, window: &Window, height: Option<u32>, anchor: Option<HoverAnchor>) {
         let Some(target) = height else {
             self.peek = None;

@@ -334,10 +334,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut owner = owner;
     let activation = event_loop.create_proxy();
     #[cfg(any(windows, target_os = "macos"))]
-    let mut tray: Option<tray_icon::TrayIcon> = None;
+    let mut tray: Option<tray::Tray> = None;
     let mut popup = PopupWindow::default();
-    #[cfg(target_os = "macos")]
-    let mut saved_behavior = None;
     #[cfg(any(windows, target_os = "macos"))]
     let live_proxy = event_loop.create_proxy();
     #[cfg(any(windows, target_os = "macos"))]
@@ -365,14 +363,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             return;
                         }
                         shown = 0;
-                        window.set_visible(false);
-                        window.set_focusable(false);
-                        window.set_decorations(false);
-                        #[cfg(target_os = "macos")]
-                        {
-                            saved_behavior = Some(scan::macos::configure(&window));
-                        }
-                        window.set_always_on_top(true);
+                        popup.begin_scan(&window);
                         live = Some(scan::live::Session::start(
                             language,
                             keys,
@@ -427,15 +418,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Control::End(error) => {
                         live = None;
                         shown = 0;
-                        scan::live::visible(&window, false);
-                        window.set_always_on_top(false);
-                        #[cfg(target_os = "macos")]
-                        if let Some(behavior) = saved_behavior.take() {
-                            scan::macos::restore(&window, behavior);
-                        }
-                        window.set_decorations(true);
-                        window.set_focusable(true);
-                        popup.fit(&window, None, None);
+                        popup.end_scan(&window);
                         let _ = view.evaluate_script(&format!(
                             "window.endScan({})",
                             serde_json::json!(error)
@@ -450,6 +433,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(Message::Tray(action)) => match action.as_str() {
+                id if id.starts_with("select:") => {
+                    let id = serde_json::json!(&id[7..]);
+                    if live.take().is_some() {
+                        shown = 0;
+                        popup.end_scan(&window);
+                    }
+                    let _ = view.evaluate_script(&format!("window.switchProfile({id})"));
+                }
                 "quit" => {
                     let _ = commands.send(Action::Close);
                 }
@@ -563,15 +554,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if height.is_none() {
                         live = None;
                         shown = 0;
-                        scan::live::visible(&window, false);
-                        window.set_always_on_top(false);
-                        #[cfg(target_os = "macos")]
-                        if let Some(behavior) = saved_behavior.take() {
-                            scan::macos::restore(&window, behavior);
-                        }
-                        window.set_decorations(true);
-                        window.set_focusable(true);
-                        popup.fit(&window, None, None);
+                        popup.end_scan(&window);
                         window.set_visible(true);
                         window.set_focus();
                         return;
@@ -621,9 +604,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 #[cfg(any(windows, target_os = "macos"))]
-                if let (Some(icon), Some(id)) = (&tray, data["language"].as_str()) {
-                    let label = data["profiles"][id]["name"].as_str().unwrap_or(id);
-                    let _ = icon.set_tooltip(Some(format!("Wordcel Rust Dev · {label}")));
+                if let Some(icon) = &tray {
+                    if let Err(e) = icon.update(&data) {
+                        eprintln!("Tray profiles: {e}");
+                    }
                 }
                 if data["type"] == "init" {
                     if let Some(server) = owner.take() {
