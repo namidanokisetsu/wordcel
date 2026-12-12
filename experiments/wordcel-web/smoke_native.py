@@ -79,6 +79,7 @@ def main():
             worker = PopupLookup(engine, settings)
             for language, text, terms in (("tr", "run", ["run"]), ("tr", "kitap", ["kitap", "kitap"]),
                                           ("tr", "ran", ["run"]), ("tr", "kitaplar", ["kitap", "kitap"]),
+                                          ("tr", "kosmak", ["koşmak"]),
                                           ("tr", "race", ["koşmak", "yarışmak"]),
                                           ("ja", "前日本へ", ["日本"]), ("ar", "كِتَاب", ["كتاب"])):
                 smoke(worker, root / "web", language, text, terms, language == "ja")

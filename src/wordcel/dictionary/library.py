@@ -48,10 +48,7 @@ def folded(text):
                    if not unicodedata.combining(c))
 
 
-def _form_rows(db, candidate, language, fold=False):
-    column = "folded" if fold else "key"
-    query = folded(candidate) if fold else candidate
-    rows = db.execute(f"SELECT target,labels FROM forms WHERE {column}=? LIMIT 64", (query,))
+def _compatible_forms(rows, candidate, language, folded_key=None):
     single_turkish_word = language == "tr" and len(candidate.split()) == 1
     for target, labels in rows:
         # Turkish form packs can index only the last word of a compound.
@@ -60,7 +57,8 @@ def _form_rows(db, candidate, language, fold=False):
             words = target.split()
             if len(words) > 1:
                 joined = "".join(words)
-                if (folded(joined) if fold else joined) != query:
+                matches = joined == candidate if folded_key is None else folded(joined) == folded_key
+                if not matches:
                     continue
         yield target, labels
 
@@ -525,14 +523,14 @@ class Library:
             katakana = "".join(chr(ord(c) + 0x60) if "ぁ" <= c <= "ゖ" else c for c in term)
             keys.update({hiragana: "exact", katakana: "exact"})
         forms = _FormPaths(keys)
-        result = self._exact_forms(packs, keys, language, limit, forms)
-        if language == "tr" and tolerant:
+        folded_key = folded(term) if language == "tr" and tolerant else None
+        result, spelling_forms = self._form_matches(packs, keys, language, limit, forms, folded_key)
+        if folded_key is not None:
             # A single indexed query fixes any number of missing Turkish accents.
             folded_keys = {term: "spelling"}
-            for _, _, db in packs:
-                for row in _form_rows(db, term, language, fold=True):
-                    forms.remember(term, row[0], row[1])
-                    folded_keys[row[0]] = "form spelling"
+            for target, labels in _compatible_forms(spelling_forms, term, language, folded_key):
+                forms.remember(term, target, labels)
+                folded_keys[target] = "form spelling"
             result += self._lookup_keys(packs, folded_keys, limit, fold=True, inflections=forms.inflections())
         unique = {}
         for entry in result:
@@ -556,13 +554,14 @@ class Library:
             return tuple(list(unique.values())[:limit])
         return self._with_frequencies(tuple(list(unique.values())[:limit]), language)
 
-    def _exact_forms(self, packs, keys, language, limit, forms):
+    def _form_matches(self, packs, keys, language, limit, forms, folded_key):
         frontier = set(keys)
         for _ in range(3):
             following = set()
             for _, _, db in packs:
                 for candidate in sorted(frontier):
-                    for row in _form_rows(db, candidate, language):
+                    rows = db.execute("SELECT target,labels FROM forms WHERE key=? LIMIT 64", (candidate,))
+                    for row in _compatible_forms(rows, candidate, language):
                         forms.remember(candidate, row[0], row[1])
                         if row[0] not in keys and len(keys) < 128:
                             keys[row[0]] = "form"
@@ -570,7 +569,12 @@ class Library:
             if not following:
                 break
             frontier = following
-        return self._lookup_keys(packs, keys, limit, inflections=forms.inflections())
+        entries = self._lookup_keys(packs, keys, limit, inflections=forms.inflections())
+        spelling_forms = []
+        if folded_key is not None:
+            for _, _, db in packs:
+                spelling_forms.extend(db.execute("SELECT target,labels FROM forms WHERE folded=? LIMIT 64", (folded_key,)))
+        return entries, spelling_forms
 
     def _with_frequencies(self, entries, language):
         cache = {}

@@ -54,6 +54,8 @@ class RustLookupTests(unittest.TestCase):
                 term("bugün", [["bu gün", ["joined spelling"]], ["geçen gün", ["unrelated"]]]),
                 term("bu gün", ["today"]), term("geçen gün", ["the other day"]),
                 term("yönler", [["yön", ["plural"]]]), term("yön", ["direction"]),
+                term("ışık", ["light"]), term("ışığı", [["ışık", ["accusative"]]]),
+                term("sık", ["frequent"]), term("sik", ["literal homograph"]),
                 term("çıkış", [["ara", ["first"]]]), term("ara", [["cag", ["second"]]]),
                 term("cikis", [["cag", ["direct folded"]]]), term("çağ", ["era"])])]
         with patch("fixtures.PACKS", packs):
@@ -141,7 +143,7 @@ class RustLookupTests(unittest.TestCase):
             ("tr", "unwitnessed"), ("tr", "missingform"), ("tr", "kitaplar"),
             ("ordered", "kitaplar"), ("disabled", "kitaplar"), ("tr", "izler"),
             ("tr", "bugün"), ("tr", "yonler"), ("tr", "çıkış")]
-        with patch.object(Library, "_exact_forms", side_effect=AssertionError("Python traversed exact forms")):
+        with patch.object(Library, "_form_matches", side_effect=AssertionError("Python traversed exact forms")):
             sources = self.compare_search(cases)
         self.assertEqual(sources, [
             ["English Wiktionary"], ["Verb forms"] * 2, ["Verb forms"] * 2,
@@ -158,9 +160,20 @@ class RustLookupTests(unittest.TestCase):
             create_library(self.directory)
         self.engine.refresh()
         self.before = self.pack_bytes()
-        with patch.object(Library, "_exact_forms", side_effect=AssertionError("Python traversed exact forms")):
+        with patch.object(Library, "_form_matches", side_effect=AssertionError("Python traversed exact forms")):
             self.assertEqual(self.compare_search([("tr", "fanout"), ("tr", "analyses")]),
                              [["Bounds", "Bounds"], ["Bounds"]])
+
+    def test_turkish_accent_recovery_through_search(self):
+        cases = [("tr", word) for word in (
+            "isik", "IŞIK", "İŞİĞİ", "isigi", "yonler", "bugun", "sik", "sık", "çıkış", "qzz")]
+        with patch.object(Library, "_form_matches", side_effect=AssertionError("Python traversed forms")), \
+                patch.object(Library, "_lookup_keys", side_effect=AssertionError("Python read term rows")), \
+                patch.object(self.library, "_native_query", wraps=self.library._native_query) as reader:
+            sources = self.compare_search(cases)
+        self.assertEqual(sources, [["Noun forms"]] * 6 + [["Noun forms"] * 2] * 2 + [["Noun forms"], []])
+        keys = [key for _, query in reader.call_args_list if query["kind"] == "folded" for key in query["keys"]]
+        self.assertTrue({"isik", "isigi", "yon", "bu gun", "sik", "cag"} <= set(keys))
 
     def test_reader_exit_replays_query_in_python_until_inventory_refresh(self):
         self.library.reader.kill()
@@ -173,3 +186,17 @@ class RustLookupTests(unittest.TestCase):
         self.assertIsNotNone(self.library.reader)
         with patch.object(self.library, "_fallback", side_effect=AssertionError("Reader failed")):
             self.assertEqual(self.engine.search("race", source="en", foreign="tr"), result)
+
+    def test_reader_exit_between_exact_and_folded_queries_preserves_labels(self):
+        request = self.library._request
+
+        def disconnect(data):
+            if data["kind"] == "folded":
+                self.library.reader.kill()
+                self.library.reader.wait()
+            return request(data)
+
+        with patch.object(self.library, "_request", side_effect=disconnect), self.assertLogs("rust_library"):
+            result = self.engine.search("çıkış", source="tr", foreign="tr")
+        self.assertEqual([(e.term, e.route, e.inflection) for e in result.entries],
+                         [("çağ", "form spelling", ("direct folded",))])

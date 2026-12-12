@@ -41,7 +41,8 @@ The trial requires the desktop Python environment and both Cargo binaries. Its P
 | --- | --- |
 | English and Turkish headwords, readings and imported form chains | Rust reads the exact indexes and resolves redirects across selected packs. |
 | English glosses in Turkish definitions | Rust handles exact-gloss queries. Python handles broader gloss searches. |
-| Turkish accent recovery, suggestions and offline morphology | Python uses the folded indexes, typo candidates and installed analyzer. |
+| Turkish accent recovery | Rust reads the folded form and term indexes. Python supplies the same normalized keys used at import and merges the spelling and form results. |
+| Suggestions and Turkish offline morphology | Python generates typo candidates and runs the installed analyzer. |
 | Japanese, Arabic and remaining languages | Python handles dictionary reads, spelling variants, prefix lookup, deconjugation and optional analysis as applicable. |
 | Shared Search and data | Python selects packs and direction, normalizes keys, merges results, attaches frequency, pitch and kanji data, and renders the entry. Imports, indexing and pack updates also use Python. |
 

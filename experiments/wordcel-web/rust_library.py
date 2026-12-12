@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 
-from wordcel.dictionary.library import Library
+from wordcel.dictionary.library import Library, folded
 
 
 READER = Path(__file__).resolve().parent / "target" / "release" / (
@@ -60,10 +60,15 @@ class RustLibrary(Library):
             self._fallback(error)
             return None
 
-    def _exact_forms(self, packs, keys, language, limit, forms):
+    def _entries(self, rows, route, labels=()):
+        for row in rows:
+            entry = self._entry(*self.native_packs[row["pack"]], row, route)
+            yield replace(entry, inflection=labels) if labels else entry
+
+    def _form_matches(self, packs, keys, language, limit, forms, folded_key):
         if self.reader is not None and packs and language in {"en", "tr"}:
             term, = keys
-            matches = self._native_query(packs, limit, kind="forms", key=term, language=language)
+            matches = self._native_query(packs, limit, kind="forms", key=term, language=language, folded_key=folded_key)
             if matches is not None:
                 # Folded Turkish redirects can add a shorter or equally short analysis.
                 forms.depths = matches["depths"]
@@ -72,15 +77,24 @@ class RustLibrary(Library):
                 entries = []
                 for key, rows in matches["groups"]:
                     route = "exact" if key == term else "form"
-                    for row in rows:
-                        entry = self._entry(*self.native_packs[row["pack"]], row, route)
-                        entries.append(replace(entry, inflection=inflections[key]) if route == "form" else entry)
+                    entries.extend(self._entries(rows, route, inflections.get(key, ())))
+                return entries, matches["spelling_forms"]
+        return super()._form_matches(packs, keys, language, limit, forms, folded_key)
+
+    def _lookup_keys(self, packs, keys, limit, fold=False, inflections=None):
+        if self.reader is not None and fold and packs and packs[0][1]["language"] == "tr":
+            groups = self._native_query(packs, limit, kind="folded", keys=[folded(key) for key in keys])
+            if groups is not None:
+                entries = []
+                for (key, route), rows in zip(keys.items(), groups, strict=True):
+                    labels = (inflections or {}).get(key, ()) if route == "form spelling" else ()
+                    entries.extend(self._entries(rows, route, labels))
                 return entries
-        return super()._exact_forms(packs, keys, language, limit, forms)
+        return super()._lookup_keys(packs, keys, limit, fold, inflections)
 
     def _reverse_rows(self, packs, query, plain, limit, exact_gloss):
         if self.reader is not None and exact_gloss and packs and packs[0][1]["language"] == "tr":
             rows = self._native_query(packs, limit, kind="exact_gloss", query=query, plain=plain)
             if rows is not None:
-                return [self._entry(*self.native_packs[row["pack"]], row, "English gloss") for row in rows]
+                return list(self._entries(rows, "English gloss"))
         return super()._reverse_rows(packs, query, plain, limit, exact_gloss)

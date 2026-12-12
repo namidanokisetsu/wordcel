@@ -6,6 +6,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 #[derive(Default, Serialize)]
 pub struct FormMatches {
     groups: Vec<(String, Vec<EntryRow>)>,
+    spelling_forms: Vec<(String, String)>,
     depths: HashMap<String, usize>,
     paths: HashMap<String, Vec<Vec<String>>>,
 }
@@ -56,6 +57,7 @@ pub fn lookup(
     key: String,
     turkish: bool,
     limit: i64,
+    folded_key: Option<&str>,
 ) -> Result<FormMatches> {
     let mut keys = vec![key.clone()];
     let mut selected_keys = HashSet::from([key.clone()]);
@@ -94,6 +96,16 @@ pub fn lookup(
         let rows = read_entries(packs, selected, EXACT, &[&key, &limit])?;
         if !rows.is_empty() {
             result.groups.push((key, rows));
+        }
+    }
+    if let Some(folded) = folded_key {
+        for &pack in selected {
+            let mut stmt = packs[pack]
+                .prepare_cached("SELECT target,labels FROM forms WHERE folded=? LIMIT 64")?;
+            let mut rows = stmt.query([folded])?;
+            while let Some(row) = rows.next()? {
+                result.spelling_forms.push((row.get(0)?, row.get(1)?));
+            }
         }
     }
     Ok(result)

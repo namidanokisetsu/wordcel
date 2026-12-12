@@ -11,8 +11,18 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Lookup {
-    Forms { key: String, language: String },
-    ExactGloss { query: String, plain: String },
+    Forms {
+        key: String,
+        language: String,
+        folded_key: Option<String>,
+    },
+    Folded {
+        keys: Vec<String>,
+    },
+    ExactGloss {
+        query: String,
+        plain: String,
+    },
 }
 
 #[derive(Deserialize)]
@@ -47,6 +57,8 @@ fn open_packs(paths: Vec<PathBuf>) -> Result<Vec<Connection>> {
 
 const EXACT: &str = "SELECT id,term,reading,rules,definitions FROM terms
              WHERE key=?1 OR reading_key=?1 ORDER BY score DESC,id LIMIT ?2";
+const FOLDED: &str = "SELECT id,term,reading,rules,definitions FROM terms
+             WHERE folded=?1 ORDER BY score DESC,id LIMIT ?2";
 const EXACT_GLOSS: &str = "SELECT t.id,t.term,t.reading,t.rules,t.definitions
              FROM gloss_search g JOIN terms t ON t.id=g.rowid
              WHERE gloss_search MATCH ?1 AND EXISTS (
@@ -97,10 +109,28 @@ fn main() -> Result<()> {
             limit,
         } = serde_json::from_str(&line?)?;
         match lookup {
-            Lookup::Forms { key, language } => serde_json::to_writer(
+            Lookup::Forms {
+                key,
+                language,
+                folded_key,
+            } => serde_json::to_writer(
                 &mut out,
-                &forms::lookup(&packs, &selected, key, language == "tr", limit)?,
+                &forms::lookup(
+                    &packs,
+                    &selected,
+                    key,
+                    language == "tr",
+                    limit,
+                    folded_key.as_deref(),
+                )?,
             )?,
+            Lookup::Folded { keys } => {
+                let mut groups = Vec::with_capacity(keys.len());
+                for key in keys {
+                    groups.push(read_entries(&packs, &selected, FOLDED, &[&key, &limit])?);
+                }
+                serde_json::to_writer(&mut out, &groups)?;
+            }
             Lookup::ExactGloss { query, plain } => serde_json::to_writer(
                 &mut out,
                 &read_entries(&packs, &selected, EXACT_GLOSS, &[&query, &plain, &limit])?,
