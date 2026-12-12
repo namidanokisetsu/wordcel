@@ -4,7 +4,7 @@ use crate::{
     Result,
 };
 use indexmap::IndexSet;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, Statement};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -112,32 +112,47 @@ fn tagged(defs: &mut [Value], raw: &str, tags: &Tags) {
     }
 }
 
-pub fn insert(db: &Connection, row: &[Value], lang: &str, tags: &Tags) -> Result<()> {
-    let [Value::String(term), Value::String(reading), labels, rules, score, Value::Array(defs), ..] =
-        row
-    else {
-        return Err("Invalid dictionary entry".into());
-    };
-    let canonical = key(term, lang);
-    if canonical.is_empty() {
-        return Ok(());
+pub struct Writer<'a> {
+    db: &'a Connection,
+    forms: Statement<'a>,
+    terms: Statement<'a>,
+    glosses: Statement<'a>,
+}
+
+impl<'a> Writer<'a> {
+    pub fn new(db: &'a Connection) -> Result<Self> {
+        Ok(Self {
+            db,
+            forms: db.prepare("INSERT INTO forms VALUES(?,?,?,?,?,?)")?,
+            terms: db.prepare("INSERT INTO terms VALUES(NULL,?,?,?,?,?,?,?,?)")?,
+            glosses: db.prepare("INSERT INTO gloss_search(rowid,gloss) VALUES(?,?)")?,
+        })
     }
-    let fold = folded(term);
-    let reading_key = key(reading, lang);
-    let rules = rules.as_str().unwrap_or("");
-    let mut regular = vec![];
-    for d in defs {
-        if let Some(redirect) = d.as_array() {
-            if let Some(base) = redirect.first().and_then(Value::as_str) {
-                let labels = redirect
-                    .get(1)
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str)
-                    .collect::<Vec<_>>();
-                db.prepare_cached("INSERT INTO forms VALUES(?,?,?,?,?,?)")?
-                    .execute(params![
+
+    pub fn insert(&mut self, row: &mut [Value], lang: &str, tags: &Tags) -> Result<()> {
+        let [Value::String(term), Value::String(reading), labels, rules, score, Value::Array(defs), ..] =
+            row
+        else {
+            return Err("Invalid dictionary entry".into());
+        };
+        let canonical = key(term, lang);
+        if canonical.is_empty() {
+            return Ok(());
+        }
+        let fold = folded(term);
+        let reading_key = key(reading, lang);
+        let rules = rules.as_str().unwrap_or("");
+        for d in defs.iter() {
+            if let Some(redirect) = d.as_array() {
+                if let Some(base) = redirect.first().and_then(Value::as_str) {
+                    let labels = redirect
+                        .get(1)
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>();
+                    self.forms.execute(params![
                         canonical,
                         fold,
                         key(base, lang),
@@ -145,39 +160,38 @@ pub fn insert(db: &Connection, row: &[Value], lang: &str, tags: &Tags) -> Result
                         reading_key,
                         rules
                     ])?;
+                }
             }
-        } else {
-            regular.push(d.clone())
         }
-    }
-    if regular.is_empty() {
-        return Ok(());
-    }
-    let glosses = regular
-        .iter()
-        .map(gloss)
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
-    tagged(&mut regular, labels.as_str().unwrap_or(""), tags);
-    let score = match score {
-        Value::Null => 0.,
-        Value::String(s) if s.is_empty() => 0.,
-        Value::String(s) => s.parse()?,
-        _ => score.as_f64().ok_or("Invalid term score")?,
-    };
-    db.prepare_cached("INSERT INTO terms VALUES(NULL,?,?,?,?,?,?,?,?)")?
-        .execute(params![
-            term,
-            reading,
+        defs.retain(|d| !d.is_array());
+        if defs.is_empty() {
+            return Ok(());
+        }
+        let glosses = defs
+            .iter()
+            .map(gloss)
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        tagged(defs, labels.as_str().unwrap_or(""), tags);
+        let score = match score {
+            Value::Null => 0.,
+            Value::String(s) if s.is_empty() => 0.,
+            Value::String(s) => s.parse()?,
+            _ => score.as_f64().ok_or("Invalid term score")?,
+        };
+        self.terms.execute(params![
+            term.as_str(),
+            reading.as_str(),
             canonical,
             reading_key,
             fold,
             score,
             rules,
-            serde_json::to_string(&regular)?
+            serde_json::to_string(defs)?
         ])?;
-    db.prepare_cached("INSERT INTO gloss_search(rowid,gloss) VALUES(?,?)")?
-        .execute(params![db.last_insert_rowid(), glosses])?;
-    Ok(())
+        self.glosses
+            .execute(params![self.db.last_insert_rowid(), glosses])?;
+        Ok(())
+    }
 }

@@ -154,6 +154,7 @@ impl Archive {
         check: &impl Fn() -> Result<()>,
     ) -> Result<()> {
         let mut tags = terms::Tags::new();
+        let mut writer = terms::Writer::new(db)?;
         for prefix in ["tag_bank_", "term_bank_", "term_meta_bank_", "kanji_bank_"] {
             let mut banks: Vec<_> = self
                 .zip
@@ -198,7 +199,7 @@ impl Archive {
                                 if let Some(defs) = row.get_mut(5) {
                                     self.prepare(defs)?;
                                 }
-                                terms::insert(db, &row, lang, &tags)?;
+                                writer.insert(&mut row, lang, &tags)?;
                             }
                             "term_meta_bank_" => metadata::term_meta(db, &row, lang)?,
                             _ => metadata::kanji(db, &row)?,
