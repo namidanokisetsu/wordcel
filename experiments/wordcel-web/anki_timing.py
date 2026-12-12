@@ -36,9 +36,34 @@ def reference_saves(library, settings, submitted):
     return samples
 
 
+def check_queue(page, proc, gate, started, notes):
+    notes.clear()
+    gate.clear()
+    try:
+        for i, word in enumerate(("kitap","run","kitap")):
+            page.search(word, submit_only=True)
+            until(lambda: page.js(f"current?.data.text === '{word}' && !!current.article.querySelector('.save-note')"), proc)
+            page.js("current.article.querySelector('.save-note').click()")
+            if not i:
+                assert started.wait(2)
+        page.js("language.value='ja'; language.dispatchEvent(new Event('change'))")
+        until(lambda: page.js("activeProfile === 'ja'"), proc)
+        page.search("日本", "ja", submit_only=True)
+        until(lambda: page.js("current?.data.text === '日本'"), proc)
+        assert not notes and not page.js("!!current.article.querySelector('.save-note')")
+    finally:
+        gate.set()
+    until(lambda: len(notes) == 3, proc)
+    assert [(n["deckName"],n["fields"]["Front"]) for n in notes] == [("Test","kitap"),("Test","run"),("Test","kitap")]
+    assert page.js("activeProfile === 'ja' && current.data.text === '日本' && !statusText.textContent")
+    print("Three queued saves retained the original profile during a blocked request and a Japanese lookup")
+
+
 def exercise(executable, delay, media=False, screenshot=False):
     blocked, release, finished = Event(), Event(), Event()
     notes, calls, uploads, opened, existing = [], [], [], [], []
+    gate, started = Event(), Event()
+    gate.set()
 
     class Service(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -58,6 +83,9 @@ def exercise(executable, delay, media=False, screenshot=False):
             if action == "guiBrowse":
                 opened.append(request["params"]["query"])
             if action == "addNote":
+                if not gate.is_set():
+                    started.set()
+                    assert gate.wait(4)
                 notes.append(request["params"]["note"])
             values = dict(version=6, deckNames=["Test"], modelNames=["Basic"], modelFieldNames=["Front","Back","Sound","Image"], storeMediaFile='a&b.png' if screenshot else "stored.wav",
                           deckNamesAndIds={"Test":1}, modelNamesAndIds={"Basic":2}, findNotes=existing, guiBrowse=[], addNote=len(notes))
@@ -165,6 +193,8 @@ def exercise(executable, delay, media=False, screenshot=False):
                     for left, right in zip(notes, sent, strict=True):
                         assert left == right, (left,right)
                     print(f"Reference export only, first {baseline[0]:.1f} ms, median {statistics.median(baseline[1:]):.1f} ms")
+                    if not delay:
+                        check_queue(page, proc, gate, started, notes)
                 page.call("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape", windowsVirtualKeyCode=27)
             finally:
                 release.set()
