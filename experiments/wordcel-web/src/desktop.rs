@@ -33,6 +33,7 @@ pub struct Options {
     pub profile: Option<String>,
     pub query: String,
     pub report: Option<PathBuf>,
+    pub import_settings: Option<PathBuf>,
     pub hover: bool,
     pub offset: usize,
     pub vertical: bool,
@@ -49,6 +50,7 @@ impl Options {
         let mut archives = vec![];
         let mut profile = None;
         let mut report = None;
+        let mut import_settings = None;
         let mut query = String::new();
         let mut hover = false;
         let mut scan = false;
@@ -61,6 +63,7 @@ impl Options {
             let mut value = || args.next().ok_or("Missing option value");
             match flag.to_str() {
                 Some("--data-dir") => root = value()?.into(),
+                Some("--import-settings") => import_settings = Some(PathBuf::from(value()?)),
                 Some("--import") => archives.push(PathBuf::from(value()?)),
                 Some("--library") => library = Some(PathBuf::from(value()?)),
                 Some("--profile") => {
@@ -125,6 +128,7 @@ impl Options {
             profile,
             query,
             report,
+            import_settings,
             hover,
             offset,
             vertical,
@@ -132,7 +136,17 @@ impl Options {
     }
 
     pub fn forwardable(&self) -> bool {
-        self.writable && self.archives.is_empty() && self.report.is_none() && !self.hover
+        self.import_settings.is_none()
+            && self.writable
+            && self.archives.is_empty()
+            && self.report.is_none()
+            && !self.hover
+    }
+    pub fn migrate(&self) -> Result<()> {
+        if let Some(source) = &self.import_settings {
+            legacy::import(source, &self.root)?;
+        }
+        Ok(())
     }
     pub fn web_data(&self) -> PathBuf {
         self.root.join("webview")
@@ -151,6 +165,7 @@ fn save(path: &Path, data: &Value) -> Result<()> {
 pub mod anki;
 mod audio;
 pub mod history;
+mod legacy;
 mod profiles;
 pub use profiles::DisplayPrefs;
 struct Desktop {
@@ -1035,6 +1050,7 @@ mod tests {
             profile: None,
             query: String::new(),
             report: None,
+            import_settings: None,
             hover: false,
             offset: 0,
             vertical: false,

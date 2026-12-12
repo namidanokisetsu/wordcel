@@ -308,6 +308,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     else {
         return Ok(());
     };
+    options.migrate()?;
     let mut owner = Some(owner);
     let event_loop = EventLoopBuilder::<Message>::with_user_event().build();
     let background = options.background;

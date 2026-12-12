@@ -1,0 +1,182 @@
+use super::*;
+mod ini;
+use ini::Ini;
+
+fn chord(binding: &str) -> Option<String> {
+    if binding.is_empty() {
+        return Some(String::new());
+    }
+    let mut modifiers = [false; 4];
+    let mut key = None;
+    for part in binding.split('+') {
+        let value = part.trim().trim_matches(['<', '>']).to_ascii_lowercase();
+        let name = match value.as_str() {
+            "ctrl" | "control" => {
+                modifiers[0] = true;
+                continue;
+            }
+            "shift" => {
+                modifiers[1] = true;
+                continue;
+            }
+            "alt" | "option" => {
+                modifiers[2] = true;
+                continue;
+            }
+            "cmd" | "command" | "meta" => {
+                modifiers[3] = true;
+                continue;
+            }
+            "left" | "right" | "up" | "down" => {
+                format!("Arrow{}{}", value[..1].to_uppercase(), &value[1..])
+            }
+            "pgup" | "page_up" => "PageUp".into(),
+            "pgdown" | "pgdn" | "page_down" => "PageDown".into(),
+            "space" => "Space".into(),
+            _ if value.len() == 1 && value.as_bytes()[0].is_ascii_alphabetic() => {
+                format!("Key{}", value.to_ascii_uppercase())
+            }
+            _ if value.len() == 1 && value.as_bytes()[0].is_ascii_digit() => {
+                format!("Digit{value}")
+            }
+            _ if value
+                .strip_prefix('f')
+                .and_then(|v| v.parse::<u8>().ok())
+                .is_some_and(|n| (1..=12).contains(&n)) =>
+            {
+                value.to_ascii_uppercase()
+            }
+            _ => return None,
+        };
+        if key.replace(name).is_some() {
+            return None;
+        }
+    }
+    let mut parts: Vec<_> = ["Control", "Shift", "Alt", "Meta"]
+        .into_iter()
+        .zip(modifiers)
+        .filter_map(|(name, on)| on.then_some(name))
+        .collect();
+    parts.push(key.as_deref()?);
+    Some(parts.join("+"))
+}
+
+fn convert(ini: &Ini) -> Result<Value> {
+    let mut order: IndexSet<String> = ini.list("profile_order")?.into_iter().collect();
+    let ids: IndexSet<_> = ini.profiles().collect();
+    order.retain(|id| ids.contains(id.as_str()));
+    order.extend(ids.iter().map(|id| id.to_string()));
+    let mut out = json!({});
+    let removed = ini.list("removed_profiles")?;
+    for id in &removed {
+        if !order.contains(id) {
+            out["deleted"][id] = true.into();
+        }
+    }
+    let active = ini
+        .get("profile")
+        .filter(|id| !id.is_empty() && !removed.contains(id));
+    if let Some(id) = &active {
+        order.insert(id.clone());
+    }
+    if order.is_empty() {
+        return Err("No Wordcel profiles in this settings backup.".into());
+    }
+    out["active"] = json!(active.as_ref().unwrap_or(&order[0]));
+    out["profileOrder"] = json!(order.iter().collect::<Vec<_>>());
+    for id in order {
+        let prefix = format!("profiles/{id}/");
+        let get = |key: &str| ini.get(&format!("{prefix}{key}"));
+        let enabled = |key: &str| matches!(get(key).as_deref(), Some("true" | "1"));
+        let list = |key: &str| ini.list(&format!("{prefix}{key}"));
+        let language = get("language").unwrap_or_else(|| id.clone());
+        if ![&id, &language].iter().all(|s| {
+            !s.is_empty()
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        }) {
+            return Err("Invalid profile identifier.".into());
+        }
+        let mut profile = json!({"language":language,"selection":enabled("selected_text")});
+        for key in ["name", "target"] {
+            if let Some(value) = get(key).filter(|v| !v.is_empty()) {
+                profile[key] = value.into();
+            }
+        }
+        let mut display = json!(DisplayPrefs::default());
+        for (old, new) in [
+            ("headword_furigana", "headwordFurigana"),
+            ("definition_furigana", "definitionFurigana"),
+            ("preview_pitch", "previewPitch"),
+            ("pinned_pitch", "pinnedPitch"),
+            ("preview_frequency", "previewFrequency"),
+            ("pinned_frequency", "pinnedFrequency"),
+            ("pinned_sentence", "pinnedSentence"),
+        ] {
+            if get(old).is_some() {
+                display[new] = enabled(old).into();
+            }
+        }
+        let appearance = &mut display["appearance"];
+        for (old, new) in [("theme_name", "theme"), ("font_family", "font")] {
+            if let Some(value) = get(old) {
+                appearance[new] = value.into();
+            }
+        }
+        for (i, key) in [
+            "background",
+            "foreground",
+            "highlight_word",
+            "highlight_reading",
+        ]
+        .iter()
+        .enumerate()
+        {
+            if let Some(value) = get(&format!("custom/color_{key}")) {
+                appearance["custom"][i] = value.into();
+            }
+        }
+        for (old, new) in [
+            ("font_size_header", "headingSize"),
+            ("font_size_reading", "readingSize"),
+            ("font_size_sentence", "sentenceSize"),
+            ("font_size_definitions", "bodySize"),
+            ("scale", "scale"),
+            ("furigana_scale", "ruby"),
+        ] {
+            if let Some(n) = get(old).and_then(|v| v.parse::<u16>().ok()) {
+                appearance[new] = n.into();
+            }
+        }
+        profile["display"] = display;
+        if get("dictionaries/order").is_some() {
+            out["dictionaries"][&id] = json!({"order":list("dictionaries/order")?,"disabled":list("dictionaries/disabled")?});
+        }
+        for (old, new) in [
+            ("popup/back_shortcut", "back"),
+            ("popup/replay_shortcut", "replay"),
+            ("popup/history_shortcut", "history"),
+            ("anki/shortcut", "anki"),
+        ] {
+            if let Some(binding) = get(old) {
+                out["shortcuts"][&id][new] = chord(&binding).unwrap_or_default().into();
+            }
+        }
+        out["profiles"][&id] = profile;
+    }
+    Ok(out)
+}
+
+pub(super) fn import(path: &Path, root: &Path) -> Result<()> {
+    let target = root.join("settings.json");
+    if target.try_exists()? {
+        return Err("Choose a new developer data directory to import settings.".into());
+    }
+    let settings = convert(&Ini::parse(&fs::read_to_string(path)?))?;
+    fs::create_dir_all(root)?;
+    let mut temp = tempfile::NamedTempFile::new_in(root)?;
+    serde_json::to_writer(&mut temp, &settings)?;
+    temp.as_file().sync_all()?;
+    temp.persist_noclobber(target)?;
+    Ok(())
+}

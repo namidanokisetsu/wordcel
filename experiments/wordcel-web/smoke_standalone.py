@@ -53,6 +53,44 @@ def recording(root):
     return data.getvalue()
 
 
+def check_settings(command, root, library, env):
+    from PyQt6.QtCore import QSettings
+    from wordcel.config.profiles import profile_ids, dictionary_preferences
+    source = root / "backup.ini"
+    settings = QSettings(str(source), QSettings.Format.IniFormat)
+    name = '日本語 "Game", A'
+    for k,v in {"profile":"game", "profile_order":["tr","game"], "removed_profiles":["ar"],
+                "profiles/tr/language":"tr", "profiles/tr/popup/back_shortcut":"",
+                "profiles/game/language":"ja","profiles/game/name":name, "profiles/game/target":"en",
+                "profiles/game/selected_text":True, "profiles/game/headword_furigana":True,
+                "profiles/game/font_family":"Noto Sans JP","profiles/game/font_size_header":24,
+                "profiles/game/scale":120, "profiles/game/theme_name":"Tokyo Night",
+                "profiles/game/popup/back_shortcut":"Ctrl+Alt+J",
+                "profiles/game/dictionaries/order":["A","B"], "profiles/game/dictionaries/disabled":["B"]}.items():
+        settings.setValue(k,v)
+    settings.sync()
+    original = source.read_bytes()
+    target, report = root / "migrated", root / "migrated.json"
+    args = [*command, "--library",library,"--data-dir",target,"--import-settings",source,
+            "--paint-report",report,"--query","nihon"]
+    subprocess.run(args,cwd=root,env=env,check=True,timeout=45,stdin=subprocess.DEVNULL)
+    path = target / "settings.json"
+    saved = path.read_bytes()
+    data = json.loads(saved)
+    assert data["profileOrder"] == list(profile_ids(settings)) and data["deleted"] == {"ar":True}
+    assert data["dictionaries"]["game"] == dictionary_preferences(settings,"game")
+    assert data["shortcuts"]["game"]["back"] == "Control+Alt+KeyJ" and not data["shortcuts"]["tr"]["back"]
+    game = data["profiles"]["game"]
+    assert game["selection"] and game["name"] == name
+    style = game["display"]["appearance"]
+    assert (style["theme"], style["font"], style["headingSize"],style["scale"]) == ("Tokyo Night","Noto Sans JP",24,120)
+    page = json.loads(report.read_bytes())
+    assert page["language"] == "game" and page["ruby"] == ["にほん"], page
+    assert subprocess.run(args,cwd=root,env=env,timeout=15,stdin=subprocess.DEVNULL,stderr=subprocess.PIPE).returncode
+    assert original == source.read_bytes() and saved == path.read_bytes()
+    print("Qt profile import, Japanese lookup and overwrite protection passed",flush=True)
+
+
 def smoke(app):
     with TemporaryDirectory(ignore_cleanup_errors=True) as temp:
         root = Path(temp)
@@ -150,6 +188,7 @@ def smoke(app):
             assert page["span"] == span, page
             assert all(value in page["text"] for value in visible), page
             print(f"{language} {text!a}: ordered IDs, source span and painted definition passed", flush=True)
+        check_settings(command, root, packs, env)
 
 
 if __name__ == "__main__":
