@@ -5,6 +5,7 @@ use crate::{lookup::Entry, search::SearchResult};
 use indexmap::IndexMap;
 use serde_json::Value;
 use std::{collections::HashSet, fmt::Write};
+use unicode_normalization::UnicodeNormalization;
 
 fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -30,13 +31,50 @@ fn tag_is_example(node: &Value) -> bool {
         && node["style"]["marginTop"] == "0.1em"
 }
 
+fn display_heading<'a>(language: &str, word: &'a str, reading: &'a str) -> (&'a str, &'a str) {
+    if language == "ru"
+        && !reading.is_empty()
+        && reading
+            .chars()
+            .filter(|c| *c != '\u{301}')
+            .nfc()
+            .eq(word.nfc())
+    {
+        (reading, "")
+    } else {
+        (word, reading)
+    }
+}
+
+fn flush_labels(labels: &mut indexmap::IndexSet<&str>, out: &mut String) {
+    if !labels.is_empty() {
+        let text = labels.drain(..).collect::<Vec<_>>().join(" · ");
+        write!(
+            out,
+            r#"<span class="grammar-label">[{}]</span>"#,
+            escape(&text)
+        )
+        .unwrap();
+    }
+}
+
 fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<String>) {
     match node {
         Value::String(s) => out.push_str(&escape(s)),
         Value::Array(children) => {
+            let mut labels = indexmap::IndexSet::new();
             for child in children {
+                if child["data"]["content"] == "tag" && child["data"]["category"] != "partOfSpeech"
+                {
+                    if let Some(label) = child["content"].as_str() {
+                        labels.insert(label);
+                        continue;
+                    }
+                }
+                flush_labels(&mut labels, out);
                 content(child, out, owner, images);
             }
+            flush_labels(&mut labels, out);
         }
         Value::Object(_) => {
             if node["type"] == "image" || node["tag"] == "img" {
@@ -70,6 +108,7 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
             }
             let style = &node["style"];
             let class = match kind {
+                "related-words" | "synonyms" | "antonyms" | "references" => "related",
                 "details-entry-Grammar" => "grammar-section",
                 "details-entry-Etymology" => "etymology-section",
                 "details-entry-examples" => "examples-section example",
@@ -105,6 +144,14 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
                 }
                 out.push('>');
             }
+            if matches!(kind, "synonyms" | "antonyms") {
+                let label = if kind == "synonyms" {
+                    "Synonyms"
+                } else {
+                    "Antonyms"
+                };
+                write!(out, r#"<p class="source"><small>{label}</small></p>"#).unwrap();
+            }
             if class == "grammar-label" {
                 out.push('[');
             }
@@ -131,6 +178,7 @@ pub fn render<'a>(
     for ((word, reading), sources) in groups {
         let first = sources[0][0];
         recordings.push((first.term.as_str(), first.reading.as_str()));
+        let (word, reading) = display_heading(&result.source, word, reading);
         write!(html, "<section class=\"word-group\" data-group><header class=\"headword\" data-slot=\"headword\"><h2 dir=\"{}\">", direction(word)).unwrap();
         let ruby =
             result.source == "ja" && headword_furigana && !reading.is_empty() && reading != word;
@@ -238,4 +286,26 @@ fn groups(entries: &[Entry]) -> Groups<'_> {
             .push(e);
     }
     groups
+}
+
+#[test]
+fn stressed_reading_and_related_words() {
+    use serde_json::json;
+    assert_eq!(
+        display_heading("ru", "результат", "результа́т"),
+        ("результа́т", "")
+    );
+    assert_eq!(
+        display_heading("ru", "замок", "другой"),
+        ("замок", "другой")
+    );
+    let nodes = json!([
+        {"tag":"span","data":{"content":"tag","category":"animacy"},"content":"inanimate"},
+        {"tag":"span","data":{"content":"tag","category":"gender-masculine"},"content":"masculine"},
+        {"tag":"div","data":{"content":"synonyms"},"content":"ито́г"}
+    ]);
+    let mut html = String::new();
+    content(&nodes, &mut html, "", &mut HashSet::new());
+    assert!(html.contains("[inanimate · masculine]"));
+    assert!(html.contains("Synonyms</small></p>ито́г"));
 }
