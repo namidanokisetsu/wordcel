@@ -2,7 +2,7 @@ use super::*;
 use indexmap::IndexSet;
 use serde_json::json;
 
-fn field(s: &str) -> String {
+pub(super) fn field(s: &str) -> String {
     escape(s).replace('\'', "&#x27;")
 }
 fn lines(s: &str) -> String {
@@ -186,6 +186,20 @@ impl<'a> Note<'a> {
                 .map(|r| r.round_ties_even().max(1.).to_string())
                 .unwrap_or_default()
                 .into();
+        }
+        if want("pitch") {
+            let rows: IndexSet<_> = entries
+                .iter()
+                .flat_map(|e| &e.pitches)
+                .filter_map(pitch::card)
+                .collect();
+            let text = rows.into_iter().collect::<Vec<_>>().join(" · ");
+            data["pitch"] = if text.is_empty() {
+                text
+            } else {
+                format!(r#"<p style="margin:0"><small>{text}</small></p>"#)
+            }
+            .into();
         }
         if want("pitch_positions") || want("pitch_categories") {
             let positions: IndexSet<_> = entries

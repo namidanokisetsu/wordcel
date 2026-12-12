@@ -4,7 +4,7 @@ function ankiCards(element, send, status) {
     const sources = {"":"Skip", expression:"Word", reading:"Reading", glossary:"Definitions", "glossary-first":"First definition group",
         encountered_form:"Encountered form", dictionary_term:"Dictionary form", sentence:"Sentence", sentence_furigana:"Sentence furigana", sentence_translation:"Translation",
         "popup-selection-text":"Selection", source:"Dictionary", language:"Language", frequency:"Frequency",
-        pitch_positions:"Pitch positions", pitch_categories:"Pitch categories"};
+        pitch:"Pitch accent", pitch_positions:"Pitch positions", pitch_categories:"Pitch categories"};
     let settings, request = 0;
     const pending = new Map();
     const address = element("anki-endpoint"), key = element("anki-key"), clear = element("anki-clear-key");

@@ -28,18 +28,23 @@ def compare(directory, requests):
 
 class StandaloneLibraryTests(unittest.TestCase):
     def test_anki_fields(self):
-        packs = [("A & B", "ja", "en", [term("猫", ["cat <pet>", "kitten & cat"], "ねこ")]),
+        packs = [("A & B", "ja", "en", [term("猫", ["cat <pet>", "kitten & cat"], "ねこ"), term("日本", ["Japan"], "にほん")]),
                  ("Other", "ja", "en", [term("猫", ["feline"], "ねこ"), term("猫舌", ["sensitive"], "ねこじた"), term("本", ["book"], "ほん")]),
                  ("Arabic", "ar", "en", [term("كتب", ["write"], "كَتَبَ", "v")])]
         with TemporaryDirectory() as temp:
             directory = Path(temp)
             with patch("fixtures.PACKS", packs):
-                create_library(directory)
+                create_library(directory, extra_meta=[
+                    ["猫", "pitch", {"reading":"ねこ", "pitches":[{"position":1}, {"position":0},
+                        {"position":"HL", "nasal":[1], "devoice":[2], "tags":["<rare>", "A & B"]}]}]])
             requests = [dict(kind="anki", text=text, language=language, sentence="猫と猫舌の本 & b\n<test>未知",
                              encountered=form, selection="it's\nhere", translation='"<x>"')
-                        for text, language, form in [("猫", "ja", "猫たち"), ("كتب", "ar", "")]]
+                        for text, language, form in [("猫", "ja", "猫たち"), ("日本","ja","日本"), ("كتب", "ar", "")]]
             for request, expected, actual in compare(directory, requests):
                 self.assertEqual(expected, actual, request)
+                if request["text"] == "猫":
+                    for mark in ("○", "dotted", "ꜜ", "&lt;rare&gt;"):
+                        self.assertIn(mark, actual["pitch"])
 
     def test_translation_stream(self):
         def event(content, finish=None):

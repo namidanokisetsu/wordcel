@@ -20,6 +20,14 @@ pub(super) fn morae(reading: &str) -> Vec<String> {
 }
 
 pub(super) fn notation(pitch: &Value) -> Option<String> {
+    render(pitch, false)
+}
+
+pub(super) fn card(pitch: &Value) -> Option<String> {
+    render(pitch, true)
+}
+
+fn render(pitch: &Value, card: bool) -> Option<String> {
     let reading = pitch["reading"].as_str()?;
     if !(1..=256).contains(&reading.chars().count()) {
         return None;
@@ -47,23 +55,23 @@ pub(super) fn notation(pitch: &Value) -> Option<String> {
         position = pattern.into();
         levels = pattern.bytes().map(|c| c == b'H').collect();
     }
-    let mut out = String::from("<span class=\"pitch\">");
+    let mut out = if card {
+        String::new()
+    } else {
+        String::from("<span class=\"pitch\">")
+    };
     for (i, mora) in parts.iter().enumerate() {
         let marked = |key: &str| {
             pitch[key]
                 .as_array()
                 .is_some_and(|a| a.iter().any(|v| v.as_u64() == Some(i as u64 + 1)))
         };
-        let mut class = "mora".to_owned();
-        if levels.get(i) == Some(&true) {
-            class.push_str(" high");
-            if levels.get(i + 1) == Some(&false) {
-                class.push_str(" drop")
-            }
-        }
+        let high = levels.get(i) == Some(&true);
+        let drop = high && levels.get(i + 1) == Some(&false);
+        let nasal = marked("nasal");
+        let devoice = marked("devoice");
         let mut text = mora.clone();
-        if marked("nasal") {
-            class.push_str(" nasal");
+        if nasal {
             let mut chars = mora.chars();
             text = chars
                 .next()?
@@ -73,19 +81,53 @@ pub(super) fn notation(pitch: &Value) -> Option<String> {
                 .chain(chars)
                 .collect();
         }
-        if marked("devoice") {
-            class.push_str(" devoiced")
+        if card {
+            let mut html = super::anki::field(&text);
+            if nasal {
+                html.push_str(r##"<sup style="color:#c83c28">○</sup>"##);
+            }
+            if devoice {
+                html = format!(
+                    r#"<span style="border:1px dotted #c83c28;border-radius:50%">{html}</span>"#
+                );
+            }
+            if high {
+                html = format!(r#"<span style="text-decoration:overline">{html}</span>"#);
+            }
+            out.push_str(&html);
+            if drop {
+                out.push('ꜜ');
+            }
+        } else {
+            let mut class = "mora".to_owned();
+            for (enabled, name) in [
+                (high, " high"),
+                (drop, " drop"),
+                (nasal, " nasal"),
+                (devoice, " devoiced"),
+            ] {
+                if enabled {
+                    class.push_str(name);
+                }
+            }
+            write!(out, r#"<span class="{class}">{}</span>"#, escape(&text)).unwrap();
         }
-        write!(out, "<span class=\"{class}\">{}</span>", escape(&text)).unwrap();
     }
-    write!(out, " [{position}]</span>").unwrap();
+    write!(out, " [{position}]").unwrap();
+    if !card {
+        out.push_str("</span>");
+    }
     for tag in pitch["tags"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
     {
-        write!(out, " {}", escape(tag)).unwrap();
+        if card {
+            write!(out, " · {}", super::anki::field(tag)).unwrap();
+        } else {
+            write!(out, " {}", escape(tag)).unwrap();
+        }
     }
     Some(out)
 }

@@ -53,7 +53,7 @@ PACKS = [
 ]
 
 
-def create_library(directory, importer=import_yomitan):
+def create_library(directory, importer=import_yomitan, *, extra_meta=()):
     with TemporaryDirectory() as tmp:
         for title, source, target, entries in PACKS:
             path = Path(tmp) / "pack.zip"
@@ -66,7 +66,7 @@ def create_library(directory, importer=import_yomitan):
                     ["本", "ホン", "もと", "", ["book"], {"strokes": "5"}]]
                 files["term_meta_bank_1.json"] = [
                     ["日本", "freq", 1234],
-                    ["日本", "pitch", {"reading": "にほん", "pitches": [{"position": 2}]}]]
+                    ["日本", "pitch", {"reading": "にほん", "pitches": [{"position": 2}]}], *extra_meta]
             with ZipFile(path, "w") as archive:
                 for name, value in files.items():
                     archive.writestr(ZipInfo(name), json.dumps(value, ensure_ascii=False).encode())

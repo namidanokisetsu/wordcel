@@ -49,7 +49,6 @@ with closing(SearchEngine(sys.argv[1])) as engine:
             entries = db.lookup(request.pop("text"), request.pop("language"))
             readings = sentence_readings(request["sentence"], entries, db if entries[0].language == "ja" else None)
             result = note_values(entries, **request, furigana=readings)
-            result.pop("pitch")
         elif kind == "translation":
             from io import BytesIO
             from threading import Event
