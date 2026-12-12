@@ -368,6 +368,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "\n",
                 include_str!("../resources/licenses/zeyrek.txt"),
                 "\n",
+                include_str!("../resources/licenses/yomitan-audio.txt"),
+                "\n",
                 include_str!("../resources/licenses/av1oxide.txt")
             )
         );

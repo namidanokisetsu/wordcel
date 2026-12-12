@@ -4,7 +4,78 @@ use std::time::{Duration, Instant};
 use unicode_normalization::UnicodeNormalization;
 use wordcel_web::audio::Clip;
 
-pub(super) const SOURCES: [&str; 2] = ["Wiktionary (online)", "Lingua Libre (online)"];
+pub(super) const JPOD: &str = "JapanesePod101 (online)";
+pub(super) const SOURCES: [&str; 3] = ["Wiktionary (online)", "Lingua Libre (online)", JPOD];
+
+fn jpod_query<'a>(term: &'a str, reading: &'a str) -> Vec<(&'static str, &'a str)> {
+    let kana = term == reading
+        && term
+            .chars()
+            .all(|c| matches!(c,'ぁ'..='ゖ'|'\u{3099}'..='ゞ'|'ァ'..='ヺ'|'ー'..='ヾ'));
+    [("kanji", if kana { "" } else { term }), ("kana", reading)]
+        .into_iter()
+        .filter(|(_, s)| !s.is_empty())
+        .collect()
+}
+
+fn jpod(
+    agent: &ureq::Agent,
+    term: &str,
+    reading: &str,
+    cancel: &impl Fn() -> bool,
+) -> Result<Option<Clip>> {
+    use sha2::{Digest, Sha256};
+    let mut request =
+        agent.get("https://assets.languagepod101.com/dictionary/japanese/audiomp3.php");
+    for (key, value) in jpod_query(term, reading) {
+        request = request.query(key, value);
+    }
+    let deadline = Instant::now() + Duration::from_secs(12);
+    let mut response = request
+        .config()
+        .timeout_global(Some(Duration::from_secs(12)))
+        .build()
+        .call()?;
+    if response.status().is_redirection() {
+        let url = response
+            .headers()
+            .get("location")
+            .and_then(|v| v.to_str().ok())
+            .filter(|s| s.starts_with("https://cdn.innovativelanguage.com/"))
+            .ok_or("Unexpected recording location.")?;
+        if cancel() || Instant::now() >= deadline {
+            return Ok(None);
+        }
+        response = agent
+            .get(url)
+            .config()
+            .timeout_global(Some(deadline.saturating_duration_since(Instant::now())))
+            .build()
+            .call()?;
+    }
+    if !response.status().is_success() {
+        return Err("Recording download failed.".into());
+    }
+    let data = response
+        .body_mut()
+        .with_config()
+        .limit(6 * 1024 * 1024)
+        .read_to_vec()?;
+    if !audio(&data) {
+        return Err("Invalid recording.".into());
+    }
+    // JapanesePod101 returns the same spoken error clip for every missing entry.
+    if format!("{:x}", Sha256::digest(&data))
+        == "ae6398b5a27bc8c0a771df6c907ade794be15518174773c58c7c7ddd17098906"
+    {
+        return Ok(None);
+    }
+    Ok(Some(Clip {
+        source: "JapanesePod101".into(),
+        filename: "audio.mp3".into(),
+        data,
+    }))
+}
 
 fn language(code: &str) -> (&str, &str) {
     let base = code.split('-').next().unwrap_or("");
@@ -343,12 +414,16 @@ impl Online {
         provider: &str,
         cancel: impl Fn() -> bool,
     ) -> Option<Clip> {
-        if cancel() {
+        if cancel()
+            || term.is_empty()
+            || term.chars().count() > 200
+            || reading.chars().count() > 200
+            || (provider == JPOD && language(lang).0 != "ja")
+        {
             return None;
         }
-        let search = Search::new(term, reading, lang, provider).ok()?;
         let key = (
-            search.terms[0].clone(),
+            term.to_owned(),
             reading.into(),
             lang.into(),
             provider.into(),
@@ -370,7 +445,12 @@ impl Online {
                 .build()
                 .new_agent()
         });
-        let result = fetch(agent, &search, provider, &cancel);
+        let result = if provider == JPOD {
+            jpod(agent, term, reading, &cancel)
+        } else {
+            let search = Search::new(term, reading, lang, provider).ok()?;
+            fetch(agent, &search, provider, &cancel)
+        };
         if cancel() {
             return None;
         }
@@ -558,4 +638,26 @@ fn public_recording() {
             .data,
         clip.data
     );
+}
+
+#[test]
+fn jpod_selects_japanese_readings() {
+    assert_eq!(jpod_query("かな", "かな"), [("kana", "かな")]);
+    assert_eq!(
+        jpod_query("猫", "ねこ"),
+        [("kanji", "猫"), ("kana", "ねこ")]
+    );
+    assert_eq!(jpod_query("生", ""), [("kanji", "生")]);
+    let mut online = Online::default();
+    assert!(online.lookup("house", "", "en", JPOD, || false).is_none());
+    assert!(online.agent.is_none());
+}
+
+#[test]
+#[ignore = "uses the public JapanesePod101 recording service"]
+fn jpod_recording() {
+    let mut online = Online::default();
+    let clip = online.lookup("猫", "ねこ", "ja", JPOD, || false).unwrap();
+    assert!(audio(&clip.data));
+    assert_eq!(clip.source, "JapanesePod101");
 }

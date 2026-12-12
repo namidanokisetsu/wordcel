@@ -43,6 +43,13 @@ impl Desktop {
     pub(super) fn recordings_for(&self, profile: &str) -> Value {
         let mut settings = self.audio(profile);
         for source in SOURCES {
+            if source == online::JPOD
+                && self.language(profile) != "ja"
+                && self.partner(profile) != "ja"
+                && !settings.enabled.iter().any(|name| name == source)
+            {
+                continue;
+            }
             if !settings.names.iter().any(|s| s == source) {
                 settings.names.push(source.into())
             }
