@@ -168,6 +168,55 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
     }
 }
 
+fn definition_section(
+    definitions: &[(&str, &Value)],
+    html: &mut String,
+    images: &mut HashSet<String>,
+) {
+    if definitions.is_empty() {
+        return;
+    }
+    let mut body = String::new();
+    let mut ends = Vec::with_capacity(definitions.len());
+    let mut listed = true;
+    for (owner, definition) in definitions {
+        let start = body.len();
+        content(definition, &mut body, owner, images);
+        let fragment = &body[start..];
+        listed &= fragment.contains("<ol>")
+            || fragment.contains("<ul>")
+            || fragment.contains("<ol ")
+            || fragment.contains("<ul ");
+        ends.push(body.len());
+    }
+    let list = definitions.len() > 1 && !listed;
+    html.push_str(r#"<div class="entry-senses">"#);
+    if list {
+        html.push_str(r#"<ol class="definitions">"#)
+    }
+    let mut start = 0;
+    for ((_, definition), end) in definitions.iter().zip(ends) {
+        let tag = if list { "li" } else { "div" };
+        let class = if !list && !listed {
+            r#" class="sense""#
+        } else {
+            ""
+        };
+        let dir = definition.as_str().map(direction).unwrap_or("auto");
+        write!(
+            html,
+            "<{tag}{class} dir=\"{dir}\">{}</{tag}>",
+            &body[start..end]
+        )
+        .unwrap();
+        start = end;
+    }
+    if list {
+        html.push_str("</ol>")
+    }
+    html.push_str("</div>");
+}
+
 pub fn render<'a>(
     result: &'a SearchResult,
     images: &mut HashSet<String>,
@@ -232,30 +281,20 @@ pub fn render<'a>(
         for (source, entries) in sources {
             let name = escape(source);
             write!(html,"<section class=\"dictionary\" data-dictionary=\"{name}\"><details open><summary class=\"source\"><small>{name}</small></summary>").unwrap();
-            let definitions: Vec<_> = entries
-                .iter()
-                .flat_map(|e| {
-                    let owner = e.id.split(':').next().unwrap_or("");
-                    e.definitions.iter().map(move |d| (owner, d))
-                })
-                .collect();
-            let list = definitions.len() > 1;
-            if list {
-                html.push_str(r#"<ol class="definitions">"#)
-            }
-            for (owner, definition) in definitions {
-                let tag = if list { "li" } else { "div" };
-                write!(
-                    html,
-                    "<{tag} dir=\"{}\">",
-                    definition.as_str().map(direction).unwrap_or("auto")
-                )
-                .unwrap();
-                content(definition, &mut html, owner, images);
-                write!(html, "</{tag}>").unwrap();
-            }
-            if list {
-                html.push_str("</ol>")
+            let chunk = if result.source == "ja" {
+                entries.len()
+            } else {
+                1
+            };
+            for section in entries.chunks(chunk) {
+                let definitions: Vec<_> = section
+                    .iter()
+                    .flat_map(|e| {
+                        let owner = e.id.split(':').next().unwrap_or("");
+                        e.definitions.iter().map(move |d| (owner, d))
+                    })
+                    .collect();
+                definition_section(&definitions, &mut html, images);
             }
             html.push_str("</details></section>");
         }
@@ -309,4 +348,22 @@ fn stressed_reading_and_related_words() {
     content(&nodes, &mut html, "", &mut HashSet::new());
     assert!(html.contains("[inanimate · masculine]"));
     assert!(html.contains("Synonyms</small></p>ито́г"));
+}
+
+#[test]
+fn separate_records_and_preserve_structured_numbering() {
+    use serde_json::json;
+    let group = json!({"type":"structured-content","content":{"tag":"ol","content":[{"tag":"li","content":"one"}]}});
+    let mut images = HashSet::new();
+    let mut html = String::new();
+    definition_section(&[("", &group), ("", &group)], &mut html, &mut images);
+    assert_eq!(html.matches("<ol").count(), 2);
+    assert!(!html.contains("class=\"definitions\""));
+    definition_section(
+        &[("", &json!("two")), ("", &json!("three"))],
+        &mut html,
+        &mut images,
+    );
+    assert_eq!(html.matches("entry-senses").count(), 2);
+    assert_eq!(html.matches("<ol").count(), 3);
 }
