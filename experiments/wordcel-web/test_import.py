@@ -77,24 +77,36 @@ class ImportTests(unittest.TestCase):
                     subprocess.check_output(command)
                     self.assertEqual(snapshot(expected), snapshot(actual))
 
+                    repairs = []
                     if check_repair:
-                        for key, rebuild in (("media_version", False), ("definition_tags_version", True)):
-                            for db_path in (expected, actual):
-                                with closing(sqlite3.connect(db_path)) as db:
-                                    db.execute("DELETE FROM metadata WHERE key=?", (key,))
-                                    db.commit()
-                            with closing(sqlite3.connect(expected.as_uri() + "?mode=ro", uri=True)) as qt, \
-                                    closing(sqlite3.connect(actual.as_uri() + "?mode=ro", uri=True)) as rust:
-                                def available(db):
-                                    return db.execute("SELECT value FROM metadata WHERE key=?", (key,)).fetchone()
-                                self.assertIsNone(available(qt))
-                                self.assertIsNone(available(rust))
-                                subprocess.check_output(oracle, env=env)
-                                subprocess.check_output(command)
-                                self.assertEqual(available(qt), available(rust))
-                            reference = snapshot(expected)
-                            self.assertEqual(key in reference["metadata"], rebuild)
-                            self.assertEqual(reference, snapshot(actual))
+                        repairs = [("media_version", False), ("definition_tags_version", True)]
+                    if initial["metadata"]["language"] == "ar":
+                        repairs = [("form_metadata_version", True), ("arabic_alias_version", True)]
+                    for key, rebuild in repairs:
+                        for db_path in (expected, actual):
+                            with closing(sqlite3.connect(db_path)) as db:
+                                db.execute("DELETE FROM metadata WHERE key=?", (key,))
+                                if key == "form_metadata_version":
+                                    db.executescript("""
+                                        DROP INDEX form_reading_key;
+                                        ALTER TABLE forms DROP COLUMN reading_key;
+                                        ALTER TABLE forms DROP COLUMN rules;
+                                    """)
+                                elif key == "arabic_alias_version":
+                                    db.executescript("DROP TABLE arabic_terms; DROP TABLE arabic_forms;")
+                                db.commit()
+                        with closing(sqlite3.connect(expected.as_uri() + "?mode=ro", uri=True)) as qt, \
+                                closing(sqlite3.connect(actual.as_uri() + "?mode=ro", uri=True)) as rust:
+                            def available(db):
+                                return db.execute("SELECT value FROM metadata WHERE key=?", (key,)).fetchone()
+                            self.assertIsNone(available(qt))
+                            self.assertIsNone(available(rust))
+                            subprocess.check_output(oracle, env=env)
+                            subprocess.check_output(command)
+                            self.assertEqual(available(qt), available(rust))
+                        reference = snapshot(expected)
+                        self.assertEqual(key in reference["metadata"], rebuild)
+                        self.assertEqual(reference, snapshot(actual))
 
             create_library(root / "reference", compare)
             archive = root / "test.zip"
@@ -123,6 +135,13 @@ class ImportTests(unittest.TestCase):
                 images.extend([{"type": "image", "path": path}
                                for path in ("icons/broken.png", "icons/missing.jpg", "../outside.bmp")])
                 z.writestr("term_bank_1.json", json.dumps([term("画像", images)]))
+            compare(archive, root / "reference")
+            with ZipFile(archive, "w") as z:
+                z.writestr("index.json", json.dumps(dict(title="Arabic Forms", format=3, sourceLanguage="ar")))
+                z.writestr("term_bank_1.json", json.dumps([
+                    term("كتب", ["books"], "كُتُب", "n"),
+                    term("الكتب", [["كتب", ["definite"]]], "الْكُتُب", "n"),
+                ]))
             compare(archive, root / "reference")
             for version in (1, 2):
                 with ZipFile(archive, "w", compression=ZIP_DEFLATED) as z:
