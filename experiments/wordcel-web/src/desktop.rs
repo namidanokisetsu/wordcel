@@ -23,6 +23,7 @@ use wordcel_web::{
 pub struct Options {
     #[cfg(any(windows, target_os = "macos"))]
     replay: Option<(PathBuf, [i32; 2])>,
+    pub scan: bool,
     pub writable: bool,
     archives: Vec<PathBuf>,
     pub root: PathBuf,
@@ -50,6 +51,7 @@ impl Options {
         let mut query = String::new();
         let mut bridge = false;
         let mut hover = false;
+        let mut scan = false;
         let mut offset = 0;
         let mut vertical = false;
         let mut args = std::env::args_os().skip(1);
@@ -79,11 +81,18 @@ impl Options {
                     ));
                     hover = true;
                 }
+                #[cfg(any(windows, target_os = "macos"))]
+                Some("--scan") => scan = true,
                 Some("--hover") => hover = true,
                 Some("--offset") => offset = value()?.to_string_lossy().parse()?,
                 Some("--vertical") => vertical = true,
                 _ => return Err(format!("Unknown option {}", flag.to_string_lossy()).into()),
             }
+        }
+        if scan
+            && (bridge || hover || !archives.is_empty() || !query.is_empty() || report.is_some())
+        {
+            return Err("Use --scan with a profile or library.".into());
         }
         let writable = !bridge && library.is_none();
         if !writable && !archives.is_empty() {
@@ -97,6 +106,7 @@ impl Options {
         Ok(Self {
             #[cfg(any(windows, target_os = "macos"))]
             replay,
+            scan,
             writable,
             archives,
             root,
@@ -663,7 +673,7 @@ pub fn serve(
                         })
                         .map_err(|_| "Import queue closed")?;
                 }
-                json!({"version":1,"type":"init","history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
+                json!({"version":1,"type":"init","startScan":options.scan,"history":app.history.settings,"scrollKeys":cfg!(windows),"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"],"layouts":app.settings["layouts"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "vertical":options.vertical,"probe":options.report.is_some(),
                 "timing":options.report.is_some() || std::env::var("WORDCEL_TIMING").as_deref()==Ok("1")})
@@ -722,6 +732,7 @@ mod tests {
             library: root.path().join("dictionaries"),
             #[cfg(any(windows, target_os = "macos"))]
             replay: None,
+            scan: false,
             writable: true,
             archives: vec![],
             profile: None,

@@ -515,9 +515,10 @@ window.receive = data => {
         timing = data.timing;
         probe = data.probe;
         query.disabled = false;
-        if (!data.hover) query.focus();
+        if (!data.hover && !data.startScan) query.focus();
         painted(0, performance.now());
-        if (data.importing) query.value = data.initial;
+        if (data.startScan) element("scan").click();
+        else if (data.importing) query.value = data.initial;
         else if (data.initial) lookup(data.initial, data.hover, data.offset, language.value, false, data.vertical);
     } else if (data.type.startsWith("history")) {
         visits.receive(data);

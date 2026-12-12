@@ -216,8 +216,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let options = desktop::Options::parse()?;
     let event_loop = EventLoopBuilder::<Message>::with_user_event().build();
-    let hover = options.hover;
+    let hover = options.hover || options.scan;
     let window = WindowBuilder::new()
+        .with_visible(!options.scan)
         .with_title(if options.bridge {
             "Wordcel · Search"
         } else {
@@ -324,6 +325,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Control::Start(language, keys) if live.is_none() => {
                         #[cfg(target_os = "macos")]
                         if let Err(e) = scan::macos::permissions() {
+                            window.set_visible(true);
                             let _ = view.evaluate_script(&format!(
                                 "window.endScan({})",
                                 serde_json::json!(e.to_string())
