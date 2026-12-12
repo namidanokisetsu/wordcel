@@ -20,6 +20,11 @@ enum Request {
         points: Vec<[f64; 2]>,
         language: String,
     },
+    AnkiCatalog {
+        endpoint: String,
+        key: Option<String>,
+        model: Option<String>,
+    },
     Anki {
         text: String,
         language: String,
@@ -219,6 +224,12 @@ pub fn serve(path: &Path) -> Result<()> {
                 engine.library = Library::open(path, Some(&preferences))?;
                 Value::Null
             }
+            Request::AnkiCatalog {
+                endpoint,
+                key,
+                model,
+            } => wordcel_web::anki::Client::new(&endpoint, key, std::time::Duration::from_secs(5))?
+                .discover(model.as_deref())?,
             Request::Anki {
                 text,
                 language,

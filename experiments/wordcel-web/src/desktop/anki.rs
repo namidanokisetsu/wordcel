@@ -20,17 +20,7 @@ pub struct Settings {
     allow: bool,
 }
 
-fn endpoint(value: &str) -> Result<String> {
-    let value = if value.is_empty() {
-        "http://127.0.0.1:8765"
-    } else {
-        value
-    };
-    let (socket, _) = wordcel_web::loopback::address(value, 8765)
-        .filter(|(_, uri)| uri.path() == "/")
-        .ok_or("Use a local AnkiConnect address.")?;
-    Ok(format!("http://{socket}/"))
-}
+use wordcel_web::anki::{endpoint, Client};
 
 impl Settings {
     pub fn public(&self) -> Value {
@@ -77,54 +67,6 @@ struct Job {
     translation: String,
     settings: Settings,
     request: u64,
-}
-
-struct Client {
-    agent: ureq::Agent,
-    url: String,
-    key: Option<String>,
-}
-
-impl Client {
-    fn new(url: &str, key: Option<String>, timeout: Duration) -> Result<Self> {
-        let agent = ureq::Agent::config_builder()
-            .proxy(None)
-            .max_redirects(0)
-            .timeout_global(Some(timeout))
-            .build()
-            .into();
-        Ok(Self {
-            agent,
-            url: endpoint(url)?,
-            key,
-        })
-    }
-    fn call(&self, action: &str, params: Value) -> Result<Value> {
-        let mut body = json!({"action":action,"version":6,"params":params});
-        if let Some(key) = &self.key {
-            body["key"] = key.as_str().into();
-        }
-        let mut response = self
-            .agent
-            .post(&self.url)
-            .send_json(&body)
-            .map_err(|_| "Could not reach AnkiConnect.")?;
-        let mut data: Value = response
-            .body_mut()
-            .read_json()
-            .map_err(|_| "Invalid Anki response.")?;
-        if let Some(error) = data["error"].as_str() {
-            return Err(error.to_string().into());
-        }
-        if data.get("error") != Some(&Value::Null) {
-            return Err("Invalid Anki response.".into());
-        }
-        Ok(data["result"].take())
-    }
-
-    fn names(&self, action: &str, params: Value) -> Result<Vec<String>> {
-        serde_json::from_value(self.call(action, params)?).map_err(|_| "Invalid Anki list.".into())
-    }
 }
 
 fn send(job: Job, timeout: Duration) -> Result<()> {

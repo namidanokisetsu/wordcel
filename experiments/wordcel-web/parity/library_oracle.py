@@ -25,6 +25,14 @@ with closing(SearchEngine(sys.argv[1])) as engine:
                 for path, meta, _ in db.packs])
         elif kind == "preferences":
             result = db.set_preferences(request["preferences"])
+        elif kind == "anki_catalog":
+            from wordcel.anki import AnkiClient, AnkiSettings
+            client = AnkiClient(AnkiSettings(endpoint=request["endpoint"], api_key=request["key"]))
+            if model := request.get("model"):
+                result = dict(model=model, fields=client.names("modelFieldNames", modelName=model))
+            else:
+                decks, models = client.catalog()
+                result = dict(decks=decks, models=models)
         elif kind == "anki":
             from wordcel.anki import note_values
             entries = db.lookup(request.pop("text"), request.pop("language"))

@@ -1,3 +1,4 @@
+pub mod anki;
 mod arabic;
 pub mod audio;
 pub mod deconjugator;

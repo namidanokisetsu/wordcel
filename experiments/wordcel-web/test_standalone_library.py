@@ -66,6 +66,37 @@ class StandaloneLibraryTests(unittest.TestCase):
             for request, expected, actual in compare(Path(temp), [dict(kind="endpoint", text=x) for x in values]):
                 self.assertEqual(expected, actual, request)
 
+    def test_anki_catalog(self):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from threading import Thread
+        received = []
+        values = dict(version=6, deckNames=["Default", "日本語::単語"], modelNames=["Basic", "Vocabulary"],
+                      modelFieldNames=["Expression", "Reading", "Meaning"])
+        class Server(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                received.append((self.path, body))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps(dict(result=values[body["action"]], error=None)).encode())
+
+        with TemporaryDirectory() as temp, ThreadingHTTPServer(("127.0.0.1", 0), Server) as server:
+            Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                endpoint = f"http://localhost:{server.server_port}/"
+                requests = [dict(kind="anki_catalog", endpoint=endpoint, model=model, key=key)
+                            for key in ("fixture", None) for model in (None, "Vocabulary")]
+                for request, expected, actual in compare(Path(temp), requests):
+                    self.assertEqual(expected, actual, request)
+                self.assertEqual(len(received), 16)
+                self.assertEqual(received[:8], received[8:])
+            finally:
+                server.shutdown()
+
     def test_translation_requests(self):
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         from threading import Thread
