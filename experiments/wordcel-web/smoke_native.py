@@ -11,11 +11,12 @@ from PyQt6.QtCore import QSettings
 from PyQt6.QtWidgets import QApplication
 
 from fixtures import create_library
-from run import HOST, lookup
+from run import HOST
+from trial_engine import PopupLookup
 from wordcel.dictionary.search import SearchEngine
 
 
-def smoke(engine, settings, directory, language, text, expected, hover=False):
+def smoke(worker, directory, language, text, expected, hover=False):
     with subprocess.Popen([HOST, directory], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           text=True, encoding="utf-8") as host:
         messages = queue.Queue()
@@ -37,7 +38,7 @@ def smoke(engine, settings, directory, language, text, expected, hover=False):
                                  hover=hover, offset=1 if hover else 0, timing=True)
                 elif request["action"] == "lookup":
                     assert (request["text"], request["language"], request["preview"]) == (text, language, hover)
-                    reply = lookup(engine, settings, request)
+                    reply = worker.lookup(request)
                     assert [e["term"] for e in reply["entries"]] == expected, reply["entries"]
                     if hover:
                         assert reply["span"] == [1, 3]
@@ -69,9 +70,10 @@ def main():
         create_library(root / "packs")
         settings = QSettings(str(root / "settings.ini"), QSettings.Format.IniFormat)
         with closing(SearchEngine(root / "packs")) as engine:
+            worker = PopupLookup(engine, settings)
             for language, text, terms in (("tr", "run", ["run"]), ("tr", "kitap", ["kitap", "kitap"]),
                                           ("ja", "前日本へ", ["日本"]), ("ar", "كِتَاب", ["كتاب"])):
-                smoke(engine, settings, root / "web", language, text, terms, language == "ja")
+                smoke(worker, root / "web", language, text, terms, language == "ja")
 
 
 if __name__ == "__main__":

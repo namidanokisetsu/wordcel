@@ -1,5 +1,6 @@
 """Reproducible, synthetic Yomitan packs for the desktop comparison."""
 import json
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZipInfo
@@ -18,6 +19,13 @@ def node(tag, content, kind=""):
     return {"tag": tag, "content": content, "data": {"content": kind}}
 
 
+def book(gloss, example):
+    return {"type": "structured-content", "content": [
+        node("span", "noun", "part-of-speech-info"), node("span", "countable", "tag"), gloss,
+        node("div", example, "examples"),
+    ]}
+
+
 RUN = {"type": "structured-content", "content": node("ol", [
     node("li", ["Move quickly on foot.", node("div", "We run every morning.", "examples")]),
     node("li", ["Operate.", node("ol", [node("li", "Operate a machine.")])]),
@@ -25,9 +33,11 @@ RUN = {"type": "structured-content", "content": node("ol", [
 
 PACKS = [
     ("English Wiktionary", "en", "tr", [term("run", [RUN], rules="v")]),
-    ("TDK", "tr", "en", [term("kitap", ["Ciltli veya ciltsiz sayfalar."], rules="n"),
-                        term("koşmak", ["race"]), term("yarışmak", ["race"])]),
-    ("Turkish Wiktionary", "tr", "en", [term("kitap", ["book"]), term("yazmak", [
+    ("TDK", "tr", "en", [term("kitap", [book("Ciltli veya ciltsiz sayfalar.", "Masada bir kitap var.")], rules="n"),
+                        term("koşmak", ["race"]), term("yarışmak", ["race"]),
+                        term("resim", [{"type": "structured-content", "content": [
+                            "picture", {"tag": "img", "path": "images/picture.png", "alt": "Picture"}]}])]),
+    ("Turkish Wiktionary", "tr", "en", [term("kitap", [book("book", "Bu kitabı okudum.")]), term("yazmak", [
         "to write", {"type": "structured-content", "content": node("details", [
             node("summary", "Usage"), "Bir mektup yazmak."])}, *[f"Sense {n}." for n in range(3, 41)]
     ], rules="v")]),
@@ -49,4 +59,11 @@ def create_library(directory):
             with ZipFile(path, "w") as archive:
                 for name, value in files.items():
                     archive.writestr(ZipInfo(name), json.dumps(value, ensure_ascii=False).encode())
+                if title == "TDK":
+                    from PIL import Image, ImageDraw
+                    image = Image.new("RGB", (48, 32), "#d6ebfb")
+                    ImageDraw.Draw(image).polygon([(0, 32), (19, 7), (42, 32)], fill="#288057")
+                    with BytesIO() as data:
+                        image.save(data, format="PNG")
+                        archive.writestr(ZipInfo("images/picture.png"), data.getvalue())
             import_yomitan(path, directory)

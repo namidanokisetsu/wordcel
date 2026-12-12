@@ -7,65 +7,33 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from platformdirs import user_cache_path
+from platformdirs import user_cache_path, user_config_path
 from PyQt6.QtCore import QSettings
 from PyQt6.QtWidgets import QApplication
 
 from wordcel.dictionary.search import SearchEngine
-from wordcel.dictionary.wiktionary_sections import hidden_sections
-from wordcel.gui.lookup_render import render_result
-from wordcel.language.morphology import model_available
-from wordcel.language.profiles import default_partner, get_profile
+from wordcel.dictionary.library import default_library_path
 from wordcel.utils.timing import mark
+from layouts import Layouts
+from trial_engine import PopupLookup, profile_menu
 
 ROOT = Path(__file__).resolve().parent
 HOST = ROOT / "target" / "release" / ("wordcel-web.exe" if os.name == "nt" else "wordcel-web")
 
 
-def lookup(engine, settings, request):
-    profile, raw = request["language"], request["text"]
-    partner = default_partner(profile)
-    if len(raw) > 2000:
-        raise ValueError("Enter at most 2,000 characters.")
-    if request["preview"]:
-        from wordcel.ocr.lookup import lookup_hit
-        from wordcel.ocr.context import ContextHit
-        language = get_profile(profile)
-        offset = request["offset"]
-        span = next(((a, b) for a, b in language.word_spans(raw) if a <= offset < b), None)
-        if span is None:
-            raise ValueError("Point at a word.")
-        start, end = span
-        query = raw[start:] if language.word_mode == "unspaced" else raw[start:end]
-        result, hit = lookup_hit(engine, ContextHit(query, raw, start, end, profile), profile, model_available(profile))
-        start, end = hit.start, hit.end
-    else:
-        result = engine.search(raw, foreign=profile, pair=(profile, partner), romaji=True,
-                               morphology=model_available(profile))
-        start = len(raw) - len(raw.lstrip())
-        end = start + (result.matched_length or len(raw.strip()))
-    mark("lookup_done", request["id"])
-    options = dict(web=True, grammar=False, definition_furigana=True, headword_furigana=profile == "ja",
-                   hidden_sections=hidden_sections(settings, profile, {}, result.entries))
-    payload = dict(version=1, type="result", id=request["id"], text=raw[start:end] if request["preview"] else result.text,
-                   source=result.source, target=result.target, context=raw, span=[start, end],
-                   entries=[dict(id=e.id, source=e.source, term=e.term, reading=e.reading) for e in result.entries],
-                   full=render_result(result, **options))
-    if request["preview"]:
-        payload["preview"] = render_result(result, preview=True, **options)
-    mark("rendered", request["id"])
-    return payload
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--library", type=Path, help="directory containing existing Wordcel SQLite packs (read-only)")
-    parser.add_argument("--language", default="tr")
+    sources = parser.add_mutually_exclusive_group()
+    sources.add_argument("--installed", action="store_true", help="read installed Wordcel profiles and dictionaries")
+    sources.add_argument("--library", type=Path, help="directory containing existing Wordcel SQLite packs (read-only)")
+    parser.add_argument("--profile", "--language", help="profile ID or fixture language")
     parser.add_argument("--query", default="")
     parser.add_argument("--hover", action="store_true", help="replay recognized text at --offset")
+    parser.add_argument("--vertical", action="store_true", help="replay vertically oriented source text")
     parser.add_argument("--offset", type=int, default=0)
     parser.add_argument("--css", type=Path, help="preview a local popup stylesheet")
     parser.add_argument("--web-data", type=Path, default=user_cache_path("wordcel-web-trial", appauthor=False))
+    parser.add_argument("--layouts", type=Path, default=user_config_path("wordcel-web-trial", appauthor=False) / "layouts.ini")
     args = parser.parse_args()
     if not HOST.is_file():
         parser.error(f"Build the host with cargo build --release --locked --manifest-path \"{ROOT / 'Cargo.toml'}\"")
@@ -78,15 +46,26 @@ def main():
     except (OSError, UnicodeError) as error:
         parser.error(str(error))
     with TemporaryDirectory() as tmp:
-        directory = args.library
+        directory = default_library_path() if args.installed else args.library
         if directory is None:
             from fixtures import create_library
             directory = Path(tmp) / "dictionaries"
             create_library(directory)
         app = QApplication.instance() or QApplication([])
-        settings = QSettings(str(Path(tmp) / "profile.ini"), QSettings.Format.IniFormat)
+        if args.installed:
+            settings = QSettings("wordcel", "wordcel")
+        else:
+            settings = QSettings(str(Path(tmp) / "profile.ini"), QSettings.Format.IniFormat)
+            settings.setValue("profiles/ja/headword_furigana", True)
+            settings.setValue("profiles/tr/pinned_grammar", True)
+        layouts = Layouts(args.layouts)
         with closing(SearchEngine(directory)) as engine:
-            languages = sorted(set(engine.languages()) | {args.language})
+            try:
+                names, selected = profile_menu(engine, settings, args.profile, args.installed)
+            except ValueError as error:
+                parser.error(str(error))
+            worker = PopupLookup(engine, settings)
+            worker.select(selected)
             command = [HOST, args.web_data, *(["--hover"] if args.hover else [])]
             with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   text=True, encoding="utf-8") as host:
@@ -95,18 +74,27 @@ def main():
                         request = json.loads(line)
                         action = request["action"]
                         if action == "ready":
-                            data = dict(version=1, type="init", languages=languages, language=args.language,
-                                        initial=args.query, hover=args.hover, offset=args.offset,
+                            data = dict(version=1, type="init", languages=list(names), profileNames=names, language=selected,
+                                        initial=args.query, hover=args.hover, vertical=args.vertical, offset=args.offset,
+                                        layouts={code: layouts.profile(code) for code in names},
                                         css=css, timing=os.environ.get("WORDCEL_TIMING") == "1")
                         elif action == "painted":
                             mark("web_paint", request["id"], elapsed_ms=request["elapsed"])
                             continue
-                        else:
+                        elif action == "preset":
                             try:
-                                if request["language"] not in languages:
-                                    raise ValueError("Unknown language.")
+                                if request["language"] not in names:
+                                    raise ValueError("Unknown profile.")
+                                saved = layouts.select(request["language"], request["name"], request["layout"])
+                                data = dict(version=1, type="preset", profile=request["language"], saved=saved)
+                            except (OSError, ValueError) as error:
+                                data = dict(version=1, type="preset", error=str(error))
+                        elif action == "lookup":
+                            try:
+                                if request["language"] not in names:
+                                    raise ValueError("Unknown profile.")
                                 mark("dequeue", request["id"])
-                                data = lookup(engine, settings, request)
+                                data = worker.lookup(request)
                             except Exception as error:
                                 data = dict(version=1, type="result", id=request["id"], error=str(error))
                         host.stdin.write(json.dumps(data, ensure_ascii=True, separators=(",", ":")) + "\n")
