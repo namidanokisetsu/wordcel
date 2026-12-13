@@ -25,6 +25,7 @@ article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Word
 #matches button { font-size:.86em; white-space:nowrap; border-radius:4px; background:transparent }
 #matches button:hover { background:var(--hover) }
 #matches button[aria-current=true] { background:var(--border) }
+.suggestion { border-radius:.25em; margin-block:.15em; overflow-wrap:anywhere; max-width:100% }
 #query { font:inherit; font-family:var(--font,Wordcel), Wordcel, Japanese, Arabic, sans-serif;
   font-size:var(--body-size,15px); line-height:1.4; background:transparent; border:0; padding: .25em .33em }
 #actions, .entry-actions { display:flex; align-items:center; gap:2px }
@@ -190,6 +191,11 @@ article::-webkit-scrollbar-thumb:hover { background-color:var(--muted) }
 body:not(.preview) article.snap:has(.word-group + .word-group) { container-type:size }
 body:not(.preview) article.snap .word-group:has(+ .word-group),
 body:not(.preview) article.snap .word-group + .word-group { min-height:100cqh }
+/* Keep the base form's position independent of the window height when pinning. */
+body:not(.preview) article.snap.linked-form .word-group:has(+ .word-group) { min-height:0 }
+body:not(.preview) article.linked-form .word-group + .word-group {
+  margin-block-start:.5em; border-block-start:1px solid var(--border)
+}
 body:not(.preview) article.snap .word-group > .headword:first-child {
   position:sticky; top:0; z-index:1; background:var(--background,black)
 }

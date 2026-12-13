@@ -144,7 +144,7 @@ window.onload = () => {
             getComputedStyle(label).display === "inline", "sense labels share the definition line");
         check(sample.querySelector("ul li").offsetLeft > sample.querySelector("ol li").offsetLeft, "nested sense indentation");
         sample.innerHTML = '<section data-group><header class="headword"><h2>went</h2></header></section><section data-group>GO</section><section data-group>go</section>';
-        linkEnglishForm(sample,{data:{source:"en",entries:[{route:"exact"},...["GO","go"].map(term=>({term,reading:"",route:"form",inflection:["past"]}))],recordings:[["went",""],["GO",""],["go",""]]}});
+        linkEnglishForm(sample,{article:sample,data:{source:"en",entries:[{route:"exact"},...["GO","go","wend"].map(term=>({term,reading:"",route:"form",inflection:["past simple"]}))],recordings:[["went",""],["GO",""],["go",""]]}});
         check(sample.querySelector(".form-link").textContent === "→ go","link the lower-case verb");
         sample.remove();
         const homonyms = document.createElement("section");
@@ -491,6 +491,12 @@ window.onload = () => {
         window.activateSearch("猫だ", true);
         receive({version:1,type:"result",id:inFlight,source:"ja",target:"en",text:"猫だ",full:"cat"});
         check(sent.at(-1).action === "translate" && sent.at(-1).text === "猫だ", "translate shortcut");
+        lookup("older");
+        lookup("latest");
+        receive({version:1,type:"result",id:inFlight,source:"en",text:"older",full:"Stale"});
+        check(current.data.text !== "older" && sent.at(-1).text === "latest", "discard superseded search");
+        receive({version:1,type:"result",id:inFlight,error:"Lookup failed"});
+        check(!current && !pages.childElementCount && statusText.textContent === "Lookup failed", "clear stale definition on error");
         document.body.textContent = "passed";
     } catch (error) { document.body.textContent = error.stack; }
 };

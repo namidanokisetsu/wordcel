@@ -109,6 +109,7 @@ function content(html, images = {}) {
         for (const child of node.childNodes) result.append(copy(child));
         if (/^suggest:\d+$/.test(href)) {
             const button = document.createElement("button");
+            button.className = "suggestion";
             button.textContent = result.textContent;
             button.addEventListener("click", () => lookup(button.textContent, {nested:true}));
             return button;
@@ -385,13 +386,16 @@ function groupEntryLabels(block) {
 function linkEnglishForm(body, page) {
     const {entries, recordings} = page.data;
     if (page.data.source !== "en" || entries?.[0]?.route !== "exact" || !recordings?.length) return;
-    const forms = entries.filter(entry => entry.route === "form" && entry.inflection.some(step =>
-        /\b(past|present|participle|plural|comparative|superlative)\b/i.test(step)));
-    const base = forms.find(entry => entry.term === entry.term.toLowerCase()) || forms[0];
-    if (!base) return;
+    // Keep dictionary order, ignoring indirect spelling links and ambiguous participles.
+    const first = entries.find(entry => entry.route === "form" && entry.inflection?.length === 1 &&
+        !/\b(alternative|alt-of)\b/i.test(entry.inflection[0]) &&
+        /\b(past simple|simple past|present|plural|comparative|superlative)\b/i.test(entry.inflection[0]));
+    if (!first) return;
+    const base = entries.find(entry => entry.route === "form" && entry.term === first.term.toLowerCase()) || first;
     const index = recordings.findIndex(([term,reading]) => term === base.term && reading === base.reading);
     const groups = body.querySelectorAll("[data-group]");
     if (index <= 0 || !groups[index]) return;
+    page.article.classList.add("linked-form");
     const link = document.createElement("button");
     link.className = "form-link";
     link.textContent = "→ " + base.term;
@@ -449,9 +453,10 @@ function display(article, html) {
             groupEntryLabels(block);
             for (const tag of block.querySelectorAll("li .sense-tags > .part-of-speech")) {
                 const label = tag.textContent.trim().toLowerCase();
-                if (["vt","vi","transitive verb","intransitive verb"].includes(label)) {
+                if (["vt","vi","vdt","transitive verb","intransitive verb","ditransitive verb"].includes(label)) {
                     tag.className = "grammar-label";
-                    tag.textContent = ["vt","transitive verb"].includes(label) ? "[transitive]" : "[intransitive]";
+                    const kind = {vt:"transitive",vi:"intransitive",vdt:"ditransitive"}[label] || label.split(" ")[0];
+                    tag.textContent = "[" + kind + "]";
                 }
             }
         }
@@ -534,7 +539,16 @@ function show(data) {
     if (!pending || data.id !== revision || pinned && pending.preview) return;
     const {preview, profile, start, nested, restored, translate, selection} = pending;
     pending = null;
-    if (data.error) { statusText.textContent = data.error; return; }
+    if (data.error) {
+        if (!nested && !beforeScan && !pinned) {
+            current = null;
+            history.length = 0;
+            pages.replaceChildren();
+            controls();
+        }
+        statusText.textContent = data.error;
+        return;
+    }
     if (nested) {
         if (beforeScan && current?.fromHover) {
             if (!pinned) togglePin();
