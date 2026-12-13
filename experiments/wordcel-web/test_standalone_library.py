@@ -27,6 +27,19 @@ def compare(directory, requests):
 
 
 class StandaloneLibraryTests(unittest.TestCase):
+    def test_partial_english_search_suggests_dictionary_words_without_matching_them(self):
+        with TemporaryDirectory() as temp:
+            path = Path(temp)
+            rows = [term(word, ["definition"]) for word in ("build", "building", "build", "Buli")]
+            with patch("fixtures.PACKS", [("English", "en", "ja", rows)]):
+                create_library(path)
+            request = dict(kind="search", foreign="en", partner="ja", text="buil",
+                           exact_only=False, romaji=False, max_length=25)
+            result = json.loads(subprocess.check_output([READER, "--library", path],
+                                input=json.dumps(request) + "\n", encoding="utf-8"))
+            self.assertEqual(result["entries"], [])
+            self.assertEqual(result["suggestions"][:2], ["build", "building"])
+
     def test_anki_fields(self):
         from fixtures import node
         rich = {"type":"structured-content","content":[

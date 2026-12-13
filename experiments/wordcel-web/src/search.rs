@@ -308,11 +308,21 @@ impl Search {
                 }
             }
             if entries.is_empty() {
+                let limit = 8;
                 suggestions = self.library.suggest(
                     text,
                     if source == partner { foreign } else { source },
-                    8,
+                    limit,
                 )?;
+                if explicit.is_none() && source == "en" && foreign == "en" {
+                    let mut words: IndexSet<_> = self
+                        .library
+                        .english_completions(text, limit)?
+                        .into_iter()
+                        .collect();
+                    words.extend(suggestions);
+                    suggestions = words.into_iter().take(limit).collect();
+                }
             } else if matched_length == 0 {
                 matched_length = length
             }

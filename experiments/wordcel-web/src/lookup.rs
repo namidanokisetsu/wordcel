@@ -87,6 +87,30 @@ impl Entry {
 }
 
 impl Library {
+    pub(crate) fn english_completions(&self, prefix: &str, limit: usize) -> Result<Vec<String>> {
+        let prefix = key(prefix, "en");
+        if prefix.is_empty() || !prefix.bytes().all(|c| c.is_ascii_lowercase()) {
+            return Ok(vec![]);
+        }
+        let mut words = IndexSet::new();
+        for i in self.active("en", None) {
+            let mut query = self.databases[i].prepare_cached(
+                "SELECT DISTINCT term FROM terms WHERE key GLOB ?1 ORDER BY key LIMIT ?2",
+            )?;
+            let rows = query
+                .query_map(rusqlite::params![format!("{prefix}*"), limit as i64], |r| {
+                    r.get::<_, String>(0)
+                })?;
+            for row in rows {
+                words.insert(row?);
+            }
+        }
+        let mut words: Vec<_> = words.into_iter().collect();
+        words.sort_by_key(|s| (!s.starts_with(&prefix), s.len()));
+        words.truncate(limit);
+        Ok(words)
+    }
+
     pub fn reverse(
         &self,
         text: &str,
