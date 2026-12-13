@@ -373,6 +373,10 @@ function previewMeanings(block, maximum) {
     }
 }
 function groupEntryLabels(block) {
+    for (const list of block.querySelectorAll(".entry-senses > div > ol:not([start]):has(> li + li)")) {
+        if ([...list.children].every(item => item.firstChild?.localName === "div"))
+            list.classList.add("numbered-senses");
+    }
     for (const tags of block.querySelectorAll("li .sense-tags:first-child")) {
         const parent = tags.parentElement;
         const extra = parent.querySelector(":scope > :is(details,ul,ol,.example,.related)");

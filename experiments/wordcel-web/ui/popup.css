@@ -155,6 +155,13 @@ ol, ul { padding-inline-start: 0 }
 .entry-senses + .entry-senses { border-block-start:1px solid var(--border); margin-block-start:2px; padding-block-start:2px }
 .entry-labels { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:.3em }
 article:not(:lang(ja)) .entry-senses > div > ol > li:only-child { list-style:none }
+/* Share the number column so wrapped lines, examples and related words line up. */
+.numbered-senses {
+  display:grid; grid-template-columns:max-content minmax(0,1fr); column-gap:.3em; counter-reset:sense;
+  & > li { display:grid; grid-column:1/-1; grid-template-columns:subgrid; align-items:baseline; counter-increment:sense }
+  & > li::before { content:counter(sense) "."; color:var(--muted); text-align:end }
+  & > li > * { grid-column:2 }
+}
 article:not(:lang(ja)) li .sense-tags { display:contents }
 article:not(:lang(ja)) li .sense-tags > :is(.grammar-label,.part-of-speech) {
   display:inline; margin-inline-start:.35em; line-height:inherit
@@ -208,8 +215,9 @@ article :is(.part-of-speech, .grammar-label, .grammar, .source) { font-size:.8em
 .part-of-speech::first-letter { text-transform: uppercase }
 article .example, rt { color:var(--muted) }
 article.inline-examples .examples-section > summary { display:none }
-article:not(:lang(ja)) .examples-section[open] > div {
-  border-inline-start:1px solid var(--border); padding-inline-start:.6em; margin-block:.3em
+article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.related) {
+  border-inline-start:max(2px,.13em) solid color-mix(in srgb,currentColor 46%,transparent);
+  padding-inline-start:.6em; margin-block:.3em
 }
 article .pitch { color:var(--pitch, #f8b457) }
 article .frequency { font-size: .93em }

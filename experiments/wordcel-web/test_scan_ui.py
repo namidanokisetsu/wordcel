@@ -149,7 +149,7 @@ window.onload = () => {
             "hover shows only top-level meanings");
         document.body.classList.remove("preview");
         check(sample.querySelector("ul li").offsetHeight, "pin restores nested meanings");
-        sample.innerHTML = '<ol><li><div><div class="sense-tags"><span class="grammar-label">[intransitive]</span></div>To leave.<details><summary>3 examples</summary></details></div></li></ol>';
+        sample.innerHTML = '<div class="entry-senses"><div><ol><li><div><div class="sense-tags"><span class="grammar-label">[intransitive]</span></div>To leave.<details><summary>3 examples</summary></details></div></li><li><div>To go.</div></li></ol></div></div>';
         groupEntryLabels(sample);
         const tags = sample.querySelector(".sense-tags");
         check(tags.previousSibling.textContent === "To leave." && tags.nextElementSibling.matches("details"),
@@ -161,6 +161,9 @@ window.onload = () => {
         applyDisplay(sample, sample, {data:{display:limited}});
         check(examples.open && !examples.firstChild.offsetHeight && examples.children[1].offsetHeight &&
             !examples.lastChild.offsetHeight, "one inline example without heading or arrow");
+        const line = examples.children[1], definition = examples.parentElement;
+        check(line.offsetLeft === definition.offsetLeft && line.offsetLeft > definition.parentElement.offsetLeft &&
+            parseFloat(getComputedStyle(line).borderInlineStartWidth) >= 2, "example rule aligns with definition");
         applyDisplay(sample, sample, {data:{display:allExamples}}, limited);
         check(examples.lastChild.offsetHeight && !examples.firstChild.offsetHeight, "show all inline examples");
         applyDisplay(sample, sample, {data:{display:{}}}, allExamples);
