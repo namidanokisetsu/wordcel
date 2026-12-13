@@ -371,6 +371,17 @@ function previewMeanings(block, maximum) {
         else (section && !shown.has(section) ? section : item).classList.add("extra-meaning");
     }
 }
+function groupEntryLabels(block) {
+    for (const part of block.querySelectorAll(".entry-senses > .part-of-speech")) {
+        const body = part.nextElementSibling;
+        if (body?.localName !== "div" || !body.firstChild?.classList?.contains("grammar-label")) continue;
+        const line = document.createElement("div");
+        line.className = "entry-labels";
+        part.before(line);
+        line.append(part, body.firstChild);
+    }
+}
+
 function display(article, html) {
     const body = document.createElement("section");
     body.append(content(html, current.data.images));
@@ -381,6 +392,7 @@ function display(article, html) {
         const name = block.dataset.dictionary;
         if (name === "turkdict") groupHomonyms(block, block.closest("[data-group]")?.querySelector("h2")?.textContent.trim());
         if (current.data.source !== "ja") {
+            groupEntryLabels(block);
             for (const tag of block.querySelectorAll("li .sense-tags > .part-of-speech")) {
                 const label = tag.textContent.trim().toLowerCase();
                 if (["vt","vi","transitive verb","intransitive verb"].includes(label)) {

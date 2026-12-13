@@ -147,6 +147,8 @@ h2 { color: var(--headword, inherit); font-size: var(--heading-size, 20px); font
 p, ol, ul { margin: 2px 0 }
 ol, ul { padding-inline-start: 0 }
 .entry-senses + .entry-senses { border-block-start:1px solid var(--border); margin-block-start:2px; padding-block-start:2px }
+.entry-labels { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:.3em }
+article:not(:lang(ja)) .entry-senses > div > ol > li:only-child { list-style:none }
 article:not(:lang(ja)) li .sense-tags { display:contents }
 li::marker, summary, .source, .metadata, .part-of-speech { color: var(--muted) }
 /* Each sense can have a different writing direction from its list. */
