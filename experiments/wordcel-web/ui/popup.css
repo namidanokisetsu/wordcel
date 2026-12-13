@@ -73,7 +73,7 @@ article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Word
 #ocr-model { flex:1 }
 #settings-page h3 { font:inherit; margin:1.6em 0 .6em }
 #tools-close { grid-column:2; grid-row:2; justify-self:end; min-width:6em }
-#tools #cancel-profile { display:none }
+#tools :is(#cancel-profile,#cancel-keys,#audio-close,#translation-cancel,#anki-close) { display:none }
 #settings-content { display:flex; flex-direction:column; min-height:0 }
 #settings-title { display:flex; align-items:baseline; gap:.8em; padding:.45em .5em; font-size:1.25em; font-weight:600 }
 #settings-title span { font-size:.8em; font-weight:normal; color:#bbb }
@@ -225,8 +225,8 @@ dialog label:not([hidden]) { display: block; margin-block: .4em }
 #history-query { min-width: 4em }
 #settings-page #packs h3 { margin:.4em 0; font-weight:600 }
 #recommended-packs > div { display:flex; align-items:center; justify-content:space-between; gap:1em; margin:.45em 0 }
-#recommended-packs button, #save-packs { background:#326ca8; color:white }
-#recommended-packs button:hover:enabled, #save-packs:hover:enabled { background:#407fbd }
+#recommended-packs button { background:#326ca8; color:white }
+#recommended-packs button:hover:enabled { background:#407fbd }
 #recommended-packs button:disabled { opacity:.55 }
 #packs .buttons { margin-block:.8em }
 #pack-list > div { display: flex; align-items: center; gap: .3em }

@@ -358,8 +358,8 @@ impl Desktop {
     }
 
     fn preset(&mut self, language: &str, name: &str, layout: Option<Layout>) -> Result<Value> {
-        if !self.profiles.contains(language) {
-            return Err("Unknown profile.".into());
+        if language != self.active {
+            return Err("Profile changed.".into());
         }
         let mut settings = self.settings.clone();
         let profile = &mut settings["layouts"][language];
@@ -583,6 +583,12 @@ pub fn serve(
     };
     let mut closing = false;
     for action in inbox {
+        if matches!(&action, Action::TranslationSettings { owner, .. }
+            | Action::AudioSources { owner, .. } | Action::AnkiSettings { owner, .. }
+            if owner != &app.active)
+        {
+            continue;
+        }
         if matches!(
             action,
             Action::CancelTranslation
@@ -952,10 +958,12 @@ pub fn serve(
                 data
             }
             #[cfg(any(windows, target_os = "macos"))]
-            Action::Shortcuts { bindings } => {
+            Action::Shortcuts { owner, bindings } => {
                 let mut next = app.settings.clone();
                 next["shortcuts"][&app.active] = json!(bindings);
-                let error = if save(&app.settings_path, &next).is_err() {
+                let error = if owner != app.active {
+                    Some("Profile changed.")
+                } else if save(&app.settings_path, &next).is_err() {
                     Some("Could not save shortcuts.")
                 } else {
                     app.settings = next;
@@ -991,7 +999,7 @@ pub fn serve(
                 let mut next = app.settings.clone();
                 next["scanKeys"][&language] = json!(keys);
                 next["hoverStartup"] = json!(startup);
-                if !app.profiles.contains(&language) || !keys.valid() {
+                if language != app.active || !keys.valid() {
                     json!({"version":1,"type":"keys","error":"Choose different keys."})
                 } else if save(&app.settings_path, &next).is_err() {
                     json!({"version":1,"type":"keys","error":"Could not save keys."})
@@ -1023,7 +1031,7 @@ pub fn serve(
                 continue;
             }
             Action::CancelTranslation => continue,
-            Action::TranslationSettings { mut settings } => {
+            Action::TranslationSettings { mut settings, .. } => {
                 let error = if let Err(e) = settings.validate() {
                     Some(e.to_string())
                 } else {
@@ -1108,7 +1116,9 @@ pub fn serve(
                 }
                 json!({"version":1,"type":"audio","audio":app.recordings(),"error":error})
             }
-            Action::AudioSources { enabled, playback } => {
+            Action::AudioSources {
+                enabled, playback, ..
+            } => {
                 let error = app
                     .save_recordings(None, enabled, playback)
                     .err()
@@ -1132,7 +1142,7 @@ pub fn serve(
                 );
                 continue;
             }
-            Action::AnkiSettings { mut settings } => {
+            Action::AnkiSettings { mut settings, .. } => {
                 let Ok((url, key)) = app
                     .anki_settings()
                     .connection(&settings.endpoint, settings.key.take())

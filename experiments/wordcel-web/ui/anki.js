@@ -31,6 +31,7 @@ function ankiCards(element, send, status, recordings) {
                 missing.push(label);
         }
         element("anki-error").textContent = missing.length ? "Choose a " + missing.join(" and ") + " from Anki." : "";
+        return !missing.length;
     }
     deck.oninput = checkDestination;
     model.oninput = () => { names.replaceChildren(); checkDestination(); };
@@ -59,8 +60,10 @@ function ankiCards(element, send, status, recordings) {
         removeKey = true;
         key.value = "";
         keyHint();
+        save();
     };
-    address.oninput = key.oninput = () => { resetCatalog(); keyHint(); };
+    address.oninput = () => { key.value = ""; resetCatalog(); keyHint(); };
+    key.oninput = () => { resetCatalog(); keyHint(); };
     panel.onclose = () => { if (!panel.open) { key.value = ""; resetCatalog(); } };
     function row(name, source) {
         const line = document.createElement("div"), input = document.createElement("input");
@@ -72,7 +75,7 @@ function ankiCards(element, send, status, recordings) {
         select.value = Object.hasOwn(sources, source) ? source : "";
         remove.textContent = "×";
         remove.title = "Remove field";
-        remove.onclick = () => line.remove();
+        remove.onclick = () => { line.remove(); save(); };
         line.append(input, select, remove);
         rows.append(line);
     }
@@ -98,7 +101,11 @@ function ankiCards(element, send, status, recordings) {
     };
     element("anki-add").onclick = () => row("", "reading");
     element("anki-close").onclick = () => panel.close();
-    element("anki-apply").onclick = () => {
+    panel.onchange = event => {
+        if (event.target !== model || !loading) save();
+    };
+    function save() {
+        if (element("anki-enabled").checked && !checkDestination()) return;
         const fields = Object.create(null);
         for (const line of rows.children) {
             const name = line.firstChild.value.trim();
@@ -108,12 +115,12 @@ function ankiCards(element, send, status, recordings) {
             }
             fields[name] = line.children[1].value;
         }
-        send("ankisettings", {settings:{...connection(), fields, enabled:element("anki-enabled").checked, allow:allow.checked,
+        send("ankisettings", {owner:activeProfile,settings:{...connection(), fields, enabled:element("anki-enabled").checked, allow:allow.checked,
             duplicates:{scope:scope.value, all_models:allModels.checked,
                 decks:[...new Set(other.value.split("\n").map(d => d.trim()).filter(Boolean))]},
             deck:element("anki-deck").value.trim(), model:element("anki-model").value.trim(),
             tags:element("anki-tags").value.split(/\s+/).filter(Boolean)}});
-    };
+    }
     return {
         discovered({request, catalog, error}) {
             if (!panel.open || loading !== request) return;
@@ -126,7 +133,7 @@ function ankiCards(element, send, status, recordings) {
                 const previous = new Map(Array.from(rows.children, line => [line.firstChild.value, line.children[1].value]));
                 rows.replaceChildren();
                 catalog.fields.forEach((name, i) => row(name, previous.get(name) ?? catalog.suggestions[i]));
-                checkDestination();
+                if (checkDestination() && element("anki-enabled").checked) save();
             } else {
                 fill(decks, catalog.decks);
                 fill(models, catalog.models);

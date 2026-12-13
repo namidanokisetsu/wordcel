@@ -78,7 +78,9 @@ function localAudio(element, send, page, status) {
             up.textContent = "↑";
             up.title = "Move up";
             up.onclick = () => {
-                if (row.previousElementSibling) list.insertBefore(row,row.previousElementSibling);
+                if (!row.previousElementSibling) return;
+                list.insertBefore(row,row.previousElementSibling);
+                save();
             };
             enabled.type = "checkbox";
             enabled.value = name;
@@ -94,15 +96,17 @@ function localAudio(element, send, page, status) {
         navigation.present(panel);
     };
     element("audio-pick").onclick = () => send("audiopick");
-    element("audio-remove").onclick = () => send("audiosources",{enabled:null});
+    element("audio-remove").onclick = () => send("audiosources",{owner:activeProfile,enabled:null});
     element("audio-close").onclick = () => panel.close();
-    element("audio-apply").onclick = () => {
+    panel.onchange = save;
+    function save() {
         if (!volume.reportValidity() || !volume.value) return;
         send("audiosources", {
+            owner:activeProfile,
             playback:{autoplay:element("autoplay").value, volume:Number(volume.value), speech:mode.value, voice:voice.value},
             enabled:[...list.querySelectorAll("input:checked")].map(v => v.value)
         });
-    };
+    }
     function attach(body, item) {
         body.querySelectorAll(".play-clip,.audio-settings").forEach(button => button.remove());
         const sources = item.data.otherAudio || settings;
@@ -199,8 +203,9 @@ function localAudio(element, send, page, status) {
             if (data.type === "audio") {
                 element("audio-error").textContent = data.error || "";
                 if (!data.error) {
+                    const changed = settings?.file !== data.audio.file || JSON.stringify(settings?.names) !== JSON.stringify(data.audio.names);
                     this.configure(data.audio);
-                    render();
+                    if (changed && panel.open) render();
                     if (page()) attach(page().article,page());
                 }
                 return;

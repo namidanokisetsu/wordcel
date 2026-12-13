@@ -82,14 +82,16 @@
 <label>Volume <input id="audio-volume" type="number" min="0" max="100"> %</label>
 <label>Speech fallback <select id="speech"><option value="auto">Reading or word</option><option value="term">Word</option><option value="reading">Reading</option><option value="off">Off</option></select></label>
 <label>Voice <select id="voice"></select></label>
-<p id="audio-error" role="status"></p><div class="buttons"><button id="audio-close">Close</button><button id="audio-apply">Apply</button></div></dialog>
+<p id="audio-error" role="status"></p><button id="audio-close">Close</button></dialog>
 <dialog id="translation-panel" aria-label="Translation">
 <label><input id="translation-enabled" type="checkbox"> Local translation</label>
 <label>Provider <select id="translation-provider"><option value="server">Hy-MT3</option><option value="custom">Custom server</option></select></label>
 <div id="managed-model">
 <label>Model <select id="translation-profile"><option value="compact">Compact (1.35 GB)</option><option value="lightweight">Lightweight (1.91 GB)</option><option value="quality">Quality (8.73 GB)</option></select></label>
-<div class="buttons"><button id="model-download" hidden>Download</button><button id="model-pick" hidden>Import GGUF…</button><button id="model-remove" hidden>Remove</button>
+<div class="buttons"><button id="model-download" hidden>Download</button><button id="model-pick" hidden>Import GGUF…</button>
 <progress id="model-progress" hidden max="100"></progress><button id="model-stop" hidden>Stop</button></div>
+<details id="model-files" hidden><summary>Imported models</summary>
+<select id="model-file" aria-label="Imported model"></select><button id="model-remove">Remove</button></details>
 <label>Backend <select id="translation-backend"><option value="automatic">Automatic</option><option value="cpu">CPU</option><option value="vulkan">Vulkan</option><option value="cuda">CUDA</option></select></label>
 <label><input id="translation-auto_start" type="checkbox"> Start server on demand</label>
 <label><input id="translation-keep_warm" type="checkbox"> Keep model loaded</label>
@@ -101,7 +103,7 @@
 <label>Passage size <input id="translation-chunk_size" type="number" min="256" max="2000"></label>
 <label><input id="translation-stream" type="checkbox"> Stream translation</label>
 <p id="translation-error" role="status"></p>
-<div class="buttons"><button id="translation-cancel">Cancel</button><button id="translation-apply">Save</button></div>
+<button id="translation-cancel">Close</button>
 </dialog>
 <dialog id="anki-panel" aria-label="Anki">
 <label><input id="anki-enabled" type="checkbox"> AnkiConnect</label>
@@ -123,7 +125,7 @@
 </div>
 <details open><summary>Fields</summary><div id="anki-fields"></div><button id="anki-add">Add field</button></details>
 <p id="anki-error" role="status"></p>
-<div class="buttons"><button id="anki-close">Cancel</button><button id="anki-apply">Save</button></div></dialog>
+<button id="anki-close">Close</button></dialog>
 <dialog id="create-profile" aria-labelledby="create-title">
 <form id="create-form">
 <h2 id="create-title">New profile</h2>
@@ -218,10 +220,10 @@
 <details id="shortcut-options" hidden><summary>Shortcuts</summary>
 <div id="shortcut-list"></div>
 <div id="popup-keys"></div>
-<button id="shortcut-preset">Preset</button> <button id="shortcut-save">Apply shortcuts</button></details>
+<button id="shortcut-preset">Preset</button></details>
 <p id="key-error" role="status"></p>
 <div class="buttons"><button id="default-keys">Defaults</button><button id="middle-key">Middle</button><button id="game-keys">F8–F10</button>
-<button id="cancel-keys">Cancel</button><button id="save-keys">Save</button></div>
+<button id="cancel-keys">Close</button></div>
 </dialog>
 <dialog id="confirm-remove" aria-label="Remove dictionary">
 <p id="remove-title"></p>
@@ -237,7 +239,6 @@
 <section id="installed-packs" hidden>
 <h3>Installed</h3>
 <div id="pack-list"></div>
-<div class="buttons"><button id="save-packs">Apply</button><button id="close-packs">Revert</button></div>
 </section>
 </dialog>
 <dialog id="editor" aria-label="Popup layouts">
@@ -252,6 +253,6 @@
 <div id="sample"></div>
 <p id="layout-error" role="status"></p>
 <div class="buttons"><button id="preview-layout">Preview</button><button id="reset-layout">Reset</button>
-<button id="apply-layout">Apply</button><button id="cancel-layout">Cancel</button></div>
+<button id="apply-layout">Apply</button><button id="cancel-layout">Close</button></div>
 </dialog>
 </body></html>

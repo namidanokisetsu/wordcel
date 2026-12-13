@@ -2,7 +2,7 @@
 function localTranslation(element, send, page) {
     const panel = element("translation-panel"), button = element("translate");
     const box = element("translated"), output = box.querySelector("span");
-    let settings, active, id = 0;
+    let settings, active, importingFor, id = 0;
     const enabled = () => page()?.data.otherTranslation ?? settings?.enabled;
     function cancel() {
         if (active) send("canceltranslation");
@@ -30,24 +30,29 @@ function localTranslation(element, send, page) {
     if (navigator.platform.startsWith("Mac")) {
         for (const option of [...backend.options]) if (["cuda","vulkan"].includes(option.value)) option.remove();
     }
-    const remove = element("model-remove");
+    const remove = element("model-remove"), file = element("model-file");
+    file.onchange = () => remove.textContent = "Remove";
     models.onchange = () => {
         const custom = models.value.startsWith("gguf:");
         download.textContent = custom ? "Get runtime" : "Download";
-        remove.hidden = pick.hidden || !custom;
         remove.textContent = "Remove";
     };
     remove.onclick = () => {
         if (remove.textContent === "Remove") remove.textContent = "Confirm removal";
-        else send("modelremove",{profile:models.value});
+        else send("modelremove",{profile:file.value});
     };
     download.onclick = () => send("modeldownload",{profile:models.value,backend:backend.value});
-    pick.onclick = () => send("modelpick");
+    pick.onclick = () => { importingFor = activeProfile; send("modelpick"); };
     stop.onclick = () => send("canceljob");
     function choices(items) {
         const previous = models.value;
         for (const option of [...models.options]) if (option.value.startsWith("gguf:")) option.remove();
-        for (const [id,label] of Object.entries(items)) models.add(new Option(label,id));
+        file.replaceChildren();
+        for (const [id,label] of Object.entries(items)) {
+            models.add(new Option(label,id));
+            file.add(new Option(label,id));
+        }
+        element("model-files").hidden = pick.hidden || !file.length;
         if (previous) models.value = previous;
         if (!models.value) models.selectedIndex = 0;
         models.onchange();
@@ -69,7 +74,8 @@ function localTranslation(element, send, page) {
         navigation.present(panel);
     };
     element("translation-cancel").onclick = () => panel.close();
-    element("translation-apply").onclick = () => {
+    panel.onchange = event => {
+        if (event?.target === file) return;
         const draft = {};
         for (const key of Object.keys(settings)) {
             const field = element("translation-" + key);
@@ -77,7 +83,7 @@ function localTranslation(element, send, page) {
             draft[key] = field.type === "number" ? Number(field.value) :
                 field.type === "checkbox" ? field.checked : field.value.trim();
         }
-        send("translationsettings", {settings:draft});
+        send("translationsettings", {owner:activeProfile,settings:draft});
     };
     element("translation-close").onclick = () => {
         cancel();
@@ -111,17 +117,22 @@ function localTranslation(element, send, page) {
         receive(data) {
             if (data.type === "translationModels") {
                 const busy = data.progress !== undefined;
-                remove.disabled = models.disabled = backend.disabled = download.disabled = pick.disabled = element("translation-apply").disabled = busy;
+                file.disabled = remove.disabled = models.disabled = backend.disabled = download.disabled = pick.disabled = busy;
                 stop.hidden = progress.hidden = !busy;
                 progress.value = data.progress || 0;
                 if (data.items) choices(data.items);
-                if (data.selected && panel.open) {models.value = data.selected; models.onchange();}
+                if (data.selected && panel.open && models.value !== data.selected && importingFor === activeProfile) {
+                    models.value = data.selected;
+                    models.onchange();
+                    if (models.value) panel.onchange();
+                }
+                if (!busy) importingFor = null;
                 element("translation-error").textContent = data.error || "";
                 return;
             }
             if (data.type === "translationSettings") {
-                if (data.error) element("translation-error").textContent = data.error;
-                else { panel.close(); this.configure(data.translation); }
+                element("translation-error").textContent = data.error || "";
+                if (!data.error) this.configure(data.translation);
                 return;
             }
             if (!active || active !== page() || data.id !== id) return;

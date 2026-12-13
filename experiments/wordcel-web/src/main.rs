@@ -115,6 +115,7 @@ enum Action {
     },
     #[cfg(any(windows, target_os = "macos"))]
     Shortcuts {
+        owner: String,
         bindings: shortcuts::Bindings,
     },
     #[cfg(any(windows, target_os = "macos"))]
@@ -188,6 +189,7 @@ enum Action {
         target: String,
     },
     TranslationSettings {
+        owner: String,
         settings: wordcel_web::translation::Settings,
     },
     Translate {
@@ -247,6 +249,7 @@ enum Action {
         result: std::result::Result<(std::path::PathBuf, Vec<String>), String>,
     },
     AudioSources {
+        owner: String,
         playback: Option<desktop::Playback>,
         enabled: Option<Vec<String>>,
     },
@@ -259,6 +262,7 @@ enum Action {
         source: Option<String>,
     },
     AnkiSettings {
+        owner: String,
         settings: desktop::anki::Settings,
     },
     AnkiBrowse {
@@ -342,7 +346,7 @@ enum Message {
     #[cfg(any(windows, target_os = "macos"))]
     Shortcut(u32),
     #[cfg(any(windows, target_os = "macos"))]
-    Bind(shortcuts::Bindings),
+    Bind(String, shortcuts::Bindings),
     #[cfg(any(windows, target_os = "macos"))]
     Area(scan::area::Event),
     #[cfg(any(windows, target_os = "macos"))]
@@ -441,8 +445,8 @@ fn build_view(
                     let _ = actions.send_event(Message::PickArchives(owner, Some(id)));
                 }
                 #[cfg(any(windows, target_os = "macos"))]
-                Action::Shortcuts { bindings } => {
-                    let _ = actions.send_event(Message::Bind(bindings));
+                Action::Shortcuts { owner, bindings } => {
+                    let _ = actions.send_event(Message::Bind(owner, bindings));
                 }
                 #[cfg(any(windows, target_os = "macos"))]
                 Action::Close if enable_tray => {
@@ -691,7 +695,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .is_some_and(|(_, panel)| panel.id() == window_id) =>
             {
                 if matches!(event, WindowEvent::CloseRequested) {
-                    settings_window = None;
+                    if let Some((page, _)) = &settings_window {
+                        if page.evaluate_script("window.closeSettings()").is_err() {
+                            settings_window = None;
+                        }
+                    }
                 }
             }
             Event::RedrawRequested(id)
@@ -912,14 +920,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             #[cfg(any(windows, target_os = "macos"))]
-            Event::UserEvent(Message::Bind(bindings)) => match shortcuts.apply(&bindings) {
+            Event::UserEvent(Message::Bind(owner, bindings)) => match shortcuts.apply(&bindings) {
                 Ok(()) => {
-                    let _ = commands.send(Action::Shortcuts { bindings });
+                    let _ = commands.send(Action::Shortcuts { owner, bindings });
                 }
                 Err(error) => {
-                    let _ = view.evaluate_script(&format!(
-                        "window.receive({})",
-                        serde_json::json!({"version":1,"type":"shortcuts","error":error})
+                    let _ = activation.send_event(Message::Result(
+                        serde_json::json!({"version":1,"type":"shortcuts","error":error}),
                     ));
                 }
             },

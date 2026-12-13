@@ -570,17 +570,11 @@ const recommended = element("recommended-packs");
 let downloading = false, startupImport = false;
 element("stop-download").onclick = () => send("canceljob");
 function packControls() {
-    const rows = [...packList.children], visible = profilePacks();
-    const dirty = rows.some((row, i) => {
-        const check = row.querySelector("input");
-        return check.value !== visible[i]?.id || check.checked !== visible[i].enabled;
-    });
+    const rows = [...packList.children];
     const busy = downloading || Boolean(dictionaries.dataset.busy);
-    element("import").disabled = busy || dirty;
-    for (const button of recommended.querySelectorAll("button")) button.disabled = busy || dirty;
+    element("import").disabled = busy;
+    for (const button of recommended.querySelectorAll("button")) button.disabled = busy;
     element("stop-download").hidden = !busy;
-    element("save-packs").parentElement.hidden = !dirty;
-    element("save-packs").disabled = busy;
     element("installed-packs").hidden = !rows.length;
     rows.forEach((row, i) => {
         row.querySelector("input").disabled = busy;
@@ -610,7 +604,7 @@ dictionaries.onclick = () => {
         check.type = "checkbox";
         check.checked = pack.enabled;
         check.value = pack.id;
-        check.onchange = packControls;
+        check.onchange = savePacks;
         label.append(check, " " + pack.title);
         row.append(label);
         for (const up of [true, false]) {
@@ -621,6 +615,7 @@ dictionaries.onclick = () => {
                 if (up) row.previousElementSibling.before(row);
                 else row.nextElementSibling.after(row);
                 packControls();
+                savePacks();
                 button.focus();
             };
             row.append(button);
@@ -646,11 +641,10 @@ dictionaries.onclick = () => {
     packControls();
     navigation.present(packDialog);
 };
-element("save-packs").onclick = () => {
+function savePacks() {
     const checks = [...packList.querySelectorAll("input")];
     send("preferences", {owner:activeProfile,order: checks.map(c => c.value), disabled: checks.filter(c => !c.checked).map(c => c.value)});
-};
-element("close-packs").onclick = dictionaries.onclick;
+}
 element("import").onclick = () => send("import",{owner:activeProfile});
 const profileEditor = element("profile-editor"), target = element("profile-target"), profileName = element("profile-name");
 const sourceSelect = element("profile-source");
@@ -908,7 +902,7 @@ function shortcutRows(active = null) {
             };
             clear.textContent = "×";
             clear.title = "Disable";
-            clear.onclick = () => { draftShortcuts[name] = ""; shortcutRows(); };
+            clear.onclick = () => { draftShortcuts[name] = ""; saveShortcuts(); };
             row.append(label + " ", record, " ", clear);
             list.append(row);
         }
@@ -916,9 +910,12 @@ function shortcutRows(active = null) {
 }
 element("shortcut-preset").onclick = () => {
     draftShortcuts = {...shortcutPreset};
-    shortcutRows();
+    saveShortcuts();
 };
-element("shortcut-save").onclick = () => send("shortcuts",{bindings:draftShortcuts});
+function saveShortcuts() {
+    shortcutRows();
+    send("shortcuts",{owner:activeProfile,bindings:draftShortcuts});
+}
 let modifiers = [], alternative = false;
 function keyHint() {
     const keys = scanKeys[language.value] || standardKeys;
@@ -953,7 +950,7 @@ element("add-hold").onclick = () => {
 };
 function captureKey(code) {
     const value = alternative ? [...new Set([...draftKeys.hold.split(","), code])].join(",") : code;
-    showKeys({...draftKeys, [recording]:value});
+    saveKeys({...draftKeys, [recording]:value});
 }
 keyEditor.onmousedown = event => {
     if (recording !== "hold" || ![1,3,4].includes(event.button)) return;
@@ -980,7 +977,7 @@ keyEditor.onkeydown = event => {
         }
         draftShortcuts[shortcutKey] = [...mods,event.code].join("+");
         element("key-error").textContent = "";
-        shortcutRows();
+        saveShortcuts();
         return;
     }
     if (!recording) return;
@@ -1001,11 +998,15 @@ element("tray-scan").onchange = event => draftKeys.manual_only = !event.target.c
 element("freeze-scan").onchange = event => draftKeys.refresh = !event.target.checked;
 element("reserve-keys").onchange = event => draftKeys.reserve = event.target.checked;
 element("scroll-keys").onchange = event => draftKeys.scroll = event.target.checked;
-element("default-keys").onclick = () => showKeys(standardKeys);
-element("middle-key").onclick = () => showKeys({...draftKeys, hold:"Middle"});
-element("game-keys").onclick = () => showKeys({hold:"F8", pin:"F9", dismiss:"F10"});
+function saveKeys(keys) {
+    if (keys) showKeys(keys);
+    send("scankeys", {language:activeProfile, keys:draftKeys, startup:element("hover-startup").checked});
+}
+keyEditor.onchange = () => saveKeys();
+element("default-keys").onclick = () => saveKeys(standardKeys);
+element("middle-key").onclick = () => saveKeys({...draftKeys, hold:"Middle"});
+element("game-keys").onclick = () => saveKeys({...draftKeys, hold:"F8", pin:"F9", dismiss:"F10"});
 element("cancel-keys").onclick = () => keyEditor.close();
-element("save-keys").onclick = () => send("scankeys", {language:language.value, keys:draftKeys, startup:element("hover-startup").checked});
 let beforeScan = null, resumeScan = false;
 window.switchProfile = id => {
     resumeScan = Boolean(beforeScan);
@@ -1201,11 +1202,10 @@ window.receive = data => {
     else if (data.type === "ankiStatus") cards.checked(current, data);
     else if (data.type === "ankiSaved") cards.saved(data);
     else if (data.type === "ankiSettings") {
-        if (data.error) element("anki-error").textContent = data.error;
-        else {
+        element("anki-error").textContent = data.error || "";
+        if (!data.error) {
             cards.configure(data.anki);
-            element("anki-panel").close();
-            if (!pinned && !current?.fromHover) edited();
+            if (current && !pinned && !current.fromHover) edited();
         }
     } else if (data.type.startsWith("history")) {
         visits.receive(data);
@@ -1282,17 +1282,14 @@ window.receive = data => {
         } else edited();
     } else if (data.type === "shortcuts") {
         element("key-error").textContent = data.error || data.shortcutError || "";
-        if (!data.error) {
-            shortcutSettings(data);
-            element("shortcut-options").open = false;
-        }
+        if (!data.error) shortcutSettings(data);
     } else if (data.type === "keys") {
         if (data.error) element("key-error").textContent = data.error;
         else {
+            element("key-error").textContent = "";
             scanKeys[data.profile] = data.keys;
             hoverStartup = Boolean(data.hoverStartup);
             keyHint();
-            keyEditor.close();
         }
     } else if (data.type === "scan") {
         if (pinned || composing || (data.profile && data.profile !== language.value)) return;
@@ -1305,11 +1302,9 @@ window.receive = data => {
         pending = {id: revision, preview: true, profile: data.profile, start: performance.now()};
         show(data);
     } else if (data.type === "preferences") {
-        if (data.error) element("pack-error").textContent = data.error;
-        else {
-            refreshPacks(data);
-            if (packDialog.open) dictionaries.onclick();
-        }
+        if (data.packs) refreshPacks(data);
+        if (data.error && packDialog.open) dictionaries.onclick();
+        element("pack-error").textContent = data.error || "";
     } else if (data.type === "import") {
         dictionaries.dataset.busy = data.busy ? "1" : "";
         element("scan").disabled = pinned || data.busy;

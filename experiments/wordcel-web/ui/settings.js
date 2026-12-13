@@ -78,6 +78,7 @@ function settingsNavigation(tools, element, send) {
     }
     function close() {
         if (!tools.open) return;
+        document.activeElement?.blur();
         leave();
         filter.value = "";
         filter.oninput();

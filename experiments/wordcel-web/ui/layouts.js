@@ -120,6 +120,7 @@ function layoutEditor(getPage, getProfile, save) {
         source.replaceChildren(new Option("All dictionaries", ""));
         for (const title of sources) source.add(new Option(title, title));
         byId("name-row").hidden = !copying;
+        byId("apply-layout").hidden = !copying;
         html.readOnly = css.readOnly = !copying && select.value === "";
         loadScope();
         byId("reset-layout").disabled = html.readOnly;
@@ -137,7 +138,11 @@ function layoutEditor(getPage, getProfile, save) {
         fields(preset(profile, select.value));
         navigation.present(editor);
     };
-    select.onchange = () => { copying = false; fields(preset(profile, select.value)); };
+    select.onchange = () => {
+        copying = false;
+        fields(preset(profile, select.value));
+        save(profile, select.value, null);
+    };
     byId("duplicate").onclick = () => {
         copying = true;
         const base = (select.value || "Wordcel") + " copy";
@@ -145,7 +150,10 @@ function layoutEditor(getPage, getProfile, save) {
         for (let n = 2; Object.hasOwn(state(profile).presets, unique); ++n) unique = base + " " + n;
         name.value = unique; fields(draft()); name.select();
     };
-    byId("reset-layout").onclick = () => fields(defaultLayout);
+    byId("reset-layout").onclick = () => {
+        fields(defaultLayout);
+        if (!copying) apply(false);
+    };
     byId("cancel-layout").onclick = () => editor.close();
     byId("preview-layout").onclick = () => {
         try {
@@ -159,7 +167,7 @@ function layoutEditor(getPage, getProfile, save) {
             error.textContent = "";
         } catch (e) { error.textContent = e.message; }
     };
-    byId("apply-layout").onclick = () => {
+    function apply(close) {
         try {
             const key = copying ? name.value.trim() : select.value;
             if (copying && (!key || Object.hasOwn(state(profile).presets, key) || key === "Wordcel"))
@@ -167,16 +175,21 @@ function layoutEditor(getPage, getProfile, save) {
             const value = draft();
             compileLayout(value).scoped("#pages article");
             save(profile, key, key ? value : null);
-            byId("apply-layout").disabled = true;
+            byId("apply-layout").disabled = close;
         } catch (e) { error.textContent = e.message; }
+    }
+    byId("apply-layout").onclick = () => apply(true);
+    html.onchange = css.onchange = labels.onchange = examples.onchange = () => {
+        if (!copying) apply(false);
     };
     return {
         init(data) { profiles = data || {}; },
         saved(data) {
+            const close = byId("apply-layout").disabled;
             byId("apply-layout").disabled = false;
             if (data.error) { error.textContent = data.error; return; }
             profiles[data.profile] = data.saved;
-            editor.close();
+            if (close) editor.close();
             const page = getPage();
             if (page) render(page);
         },
