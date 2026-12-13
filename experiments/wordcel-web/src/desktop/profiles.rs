@@ -302,6 +302,7 @@ impl Desktop {
         ];
         match op {
             "select" => {}
+            "popup" => next["profiles"][id]["display"] = json!(display),
             "lookup" => {
                 let profile = &mut next["profiles"][id];
                 profile["selection"] = selection.into();
@@ -361,7 +362,10 @@ impl Desktop {
                 {
                     return Err("Choose another target.".into());
                 }
-                if op != "save" {
+                if op == "save" {
+                    next["profiles"][id]["name"] = name.into();
+                    next["profiles"][id]["target"] = target.into();
+                } else {
                     let n = next["serial"].as_u64().unwrap_or(0) + 1;
                     next["serial"] = n.into();
                     active = format!("profile-{n}");
@@ -375,13 +379,13 @@ impl Desktop {
                             }
                         }
                     }
+                    let anki = if op == "new" {
+                        Value::Null
+                    } else {
+                        self.settings["profiles"][id]["anki"].clone()
+                    };
+                    next["profiles"][&active] = json!({"anki":anki,"language":language,"name":name,"target":target,"selection":selection,"paddle":paddle && language=="tr","searchAll":all,"automaticSelection":automatic && op!="new","display":display});
                 }
-                let anki = if op == "new" {
-                    Value::Null
-                } else {
-                    self.settings["profiles"][id]["anki"].clone()
-                };
-                next["profiles"][&active] = json!({"anki":anki,"language":language,"name":name,"target":target,"selection":selection,"paddle":paddle && language=="tr","searchAll":all,"automaticSelection":automatic && op!="new","display":display});
             }
             _ => return Err("Unknown profile action.".into()),
         }

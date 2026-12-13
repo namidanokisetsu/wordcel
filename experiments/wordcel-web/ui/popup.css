@@ -73,6 +73,7 @@ article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Word
 #ocr-model { flex:1 }
 #settings-page h3 { font:inherit; margin:1.6em 0 .6em }
 #tools-close { grid-column:2; grid-row:2; justify-self:end; min-width:6em }
+#tools #cancel-profile { display:none }
 #settings-content { display:flex; flex-direction:column; min-height:0 }
 #settings-title { display:flex; align-items:baseline; gap:.8em; padding:.45em .5em; font-size:1.25em; font-weight:600 }
 #settings-title span { font-size:.8em; font-weight:normal; color:#bbb }

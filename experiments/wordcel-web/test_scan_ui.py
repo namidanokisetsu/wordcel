@@ -149,6 +149,19 @@ window.onload = () => {
         check(!popup.classList.contains("filtered") && element("profile").classList.contains("filtered"), "search settings");
         popup.click();
         check(tools.dataset.page === "popup" && element("display-options").open, "popup settings");
+        const change = field => field.dispatchEvent(new Event("change",{bubbles:true}));
+        element("theme").value = "Dracula";
+        change(element("theme"));
+        const update = sent.at(-1);
+        check(update.operation === "popup" && update.display.appearance.theme === "Dracula","save selected theme");
+        receive({version:1,type:"profileSettings",operation:"popup",language:"ja",profiles:{...profiles,ja:{...profiles.ja,display:update.display}}});
+        check(getComputedStyle(document.body).backgroundColor === "rgb(16, 13, 23)" && profileEditor.open, "apply saved theme in place");
+        element("theme").value = "Custom";
+        change(element("theme"));
+        const color = element("custom-colors").querySelector("input");
+        color.value = "#123456";
+        change(color);
+        check(sent.at(-1).display.appearance.custom[0] === "#123456", "save custom color");
         tools.querySelector('[data-page="dictionaries"]').click();
         check(recommended.querySelector("button").value === "jmdict","profile catalog");
         recommended.querySelector("button").click();
@@ -185,6 +198,7 @@ window.onload = () => {
         element("tools-close").click();
         check(!tools.open && !element("profile-editor").open && !sent.at(-1).open, "restore Search");
         element("profile").click();
+        check(element("theme").value === "Dracula", "reload confirmed theme");
         element("reset-profile").click();
         element("reset-scope").value = "anki";
         element("reset-scope").dispatchEvent(new Event("change"));

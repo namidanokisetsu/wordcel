@@ -382,12 +382,44 @@ function groupEntryLabels(block) {
     }
 }
 
+function updatePopup(id, prefs) {
+    for (const page of [current, ...history, beforeScan?.current, ...(beforeScan?.history || [])]) {
+        if (page?.profile !== id || page.data.display === prefs) continue;
+        const old = page.data.display;
+        page.data.display = prefs;
+        applyDisplay(page.article, page.article, page, old);
+    }
+    if (!current || current.profile === id) {
+        appearance.apply(prefs.appearance);
+        controls();
+        if (current?.fromHover) fit();
+    }
+}
+
+function applyDisplay(article, body, page, old) {
+    const prefs = page.data.display || {};
+    article.classList.toggle("snap", prefs.snapScrolling !== false);
+    article.classList.toggle("hideSources", prefs.dictionaryLabels === false);
+    for (const button of body.querySelectorAll(".save-note")) button.hidden = prefs.ankiButton === false;
+    for (const button of body.querySelectorAll(".play-clip,.audio-settings")) button.hidden = prefs.wordAudioButton === false;
+    for (const block of body.querySelectorAll("[data-dictionary]")) {
+        const name = block.dataset.dictionary;
+        if (page.preview && (!old || old.previewDefinitions !== prefs.previewDefinitions)) {
+            for (const item of block.querySelectorAll(".extra-meaning")) item.classList.remove("extra-meaning");
+            previewMeanings(block, prefs.previewDefinitions ?? 3);
+        }
+        if (!wiktionary(name)) continue;
+        const pack = packs.find(p => p.title === name && p.language === page.data.source);
+        for (const [key, selector] of sections) {
+            const hidden = !sectionVisible(prefs, key, name, pack?.id);
+            for (const node of block.querySelectorAll(selector)) node.hidden = hidden;
+        }
+    }
+}
+
 function display(article, html) {
     const body = document.createElement("section");
     body.append(content(html, current.data.images));
-    const prefs = current.data.display || {};
-    article.classList.toggle("snap", prefs.snapScrolling !== false);
-    article.classList.toggle("hideSources", prefs.dictionaryLabels === false);
     for (const block of body.querySelectorAll("[data-dictionary]")) {
         const name = block.dataset.dictionary;
         if (name === "turkdict") groupHomonyms(block, block.closest("[data-group]")?.querySelector("h2")?.textContent.trim());
@@ -401,14 +433,8 @@ function display(article, html) {
                 }
             }
         }
-        if (current.preview) previewMeanings(block, prefs.previewDefinitions ?? 3);
-        if (!wiktionary(name)) continue;
-        const pack = packs.find(p => p.title === name && p.language === current.data.source);
-        for (const [key, selector] of sections) {
-            if (!sectionVisible(prefs, key, name, pack?.id))
-                for (const node of block.querySelectorAll(selector)) node.hidden = true;
-        }
     }
+    applyDisplay(article, body, current);
     const characters = new Set((current.data.kanji || []).map(k => k.character));
     if (characters.size) {
         let headings = body.querySelectorAll(".headword h2");
@@ -762,16 +788,18 @@ function sectionPrefs() {
     return Object.fromEntries(sections.map(([key]) => [key,[...choices[key]]]));
 }
 function changeProfile(operation) {
-    if (operation !== "lookup") { ++revision; pending = null; }
+    if (!["lookup","popup","save"].includes(operation)) { ++revision; pending = null; }
     send("profile", {id:language.value, operation, name:profileName.value, source:profiles?.[language.value]?.language || language.value, target:target.value,
         lookup:{refresh:!element("lookup-freeze").checked, selection:element("selection-lookup").checked, automatic:element("automaticSelection").checked, all:element("search-all").checked, paddle:element("ocr-model").value==="paddle"},
         display:{...sectionPrefs(),cursorCloseMargin:Math.min(300,Math.max(0,Math.round(Number(element("cursorCloseMargin").value)))),previewDefinitions:Number(previewLimit.value),appearance:appearance.read(), ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
 }
-for (const field of profileEditor.querySelectorAll(".lookup input, .lookup select")) {
-    field.onchange = () => {
-        if (tools.open && tools.dataset.page === "lookup") changeProfile("lookup");
-    };
-}
+profileEditor.onchange = event => {
+    const field = event.target;
+    if (!field.reportValidity()) return;
+    if (field.closest(".lookup")) changeProfile("lookup");
+    else if (field.closest("#appearance,#display-options,#sections")) changeProfile("popup");
+    else if (field === profileName || field === target) changeProfile("save");
+};
 element("reset-lookup").onclick = () => {
     element("lookup-freeze").checked = false;
     changeProfile("lookup");
@@ -849,9 +877,7 @@ element("delete-profile").onclick = event => {
     if (event.target.textContent === "Delete") event.target.textContent = "Confirm delete";
     else changeProfile("delete");
 };
-for (const op of ["save","duplicate"]) {
-    element(op + "-profile").onclick = () => changeProfile(op);
-}
+element("duplicate-profile").onclick = () => changeProfile("duplicate");
 const keyEditor = element("key-editor");
 const standardKeys = {hold:"Shift,Middle", pin:"Click", dismiss:"Escape"};
 let scanKeys = {}, draftKeys, recording, hoverStartup = false;
@@ -1190,6 +1216,19 @@ window.receive = data => {
         element("preload").checked = data.preload !== false;
         element("startup").value = data.startup || "";
         element("profile-error").textContent = data.error || "";
+    } else if (data.type === "profileSettings") {
+        if (data.language !== activeProfile) return;
+        element("profile-error").textContent = data.error || "";
+        if (data.error) return;
+        const previous = profiles[activeProfile];
+        profiles = data.profiles;
+        const profile = profiles[activeProfile];
+        if (data.operation === "popup") updatePopup(activeProfile, profile.display);
+        else {
+            for (const select of [language, element("startup")])
+                for (const option of select.options) if (option.value === activeProfile) option.text = profile.name;
+            if (previous.target !== profile.target && !pinned && !beforeScan && !current?.fromHover) edited();
+        }
     } else if (data.type === "lookupSettings") {
         if (data.language !== activeProfile) return;
         const changed = profiles[activeProfile]?.searchAll !== data.profiles[activeProfile]?.searchAll;

@@ -589,8 +589,8 @@ pub fn serve(
                 | Action::Translate { .. }
                 | Action::TranslationSettings { .. }
                 | Action::Close
-                | Action::Profile { .. }
-        ) {
+        ) || matches!(&action, Action::Profile { operation, .. } if operation != "popup")
+        {
             if let Some((agent, cancel)) = translator.take() {
                 cancel.store(true, Ordering::Release);
                 agent.shutdown();
@@ -1329,7 +1329,13 @@ pub fn serve(
                     .change_profile(&id, &operation, &name, &target, &source, lookup, display)
                     .err()
                     .map(|e| e.to_string());
-                if operation == "lookup" {
+                if matches!(operation.as_str(), "popup" | "save") {
+                    let mut reply = json!({"version":1,"type":"profileSettings","operation":operation,"language":app.active,"profiles":app.descriptions(),"error":error});
+                    if operation == "save" {
+                        reply["languages"] = json!(app.profiles.iter().collect::<Vec<_>>());
+                    }
+                    reply
+                } else if operation == "lookup" {
                     json!({"version":1,"type":"lookupSettings","language":app.active,"profiles":app.descriptions(),"scanKeys":app.settings["scanKeys"],"shortcuts":app.settings["shortcuts"][&app.active],"error":error})
                 } else {
                     json!({"version":1,"type":"profile","operation":operation,"audio":app.recordings(),"translation":app.translation_for(&app.active),"shortcuts":app.settings["shortcuts"][&app.active],"anki":app.anki_settings().public(),"error":error,"language":app.active,"preload":app.settings["preload"]!=false,"startup":app.settings["startup"],"profiles":app.descriptions(),
@@ -1562,7 +1568,17 @@ mod tests {
             },
             Default::default(),
         )?;
+        let display = serde_json::from_value(
+            json!({"appearance":{"theme":"Dracula"},"previewDefinitions":4}),
+        )?;
+        app.change_profile(&copy, "popup", "", "", "", Default::default(), display)?;
         let saved = Desktop::open(&options)?;
+        assert_eq!(
+            saved.descriptions()[&copy]["display"]["appearance"]["theme"],
+            "Dracula"
+        );
+        assert_eq!(saved.display_prefs(&copy).preview_definitions, 4);
+        assert_eq!(saved.display_prefs("ja").preview_definitions, 3);
         assert_eq!(saved.descriptions()[&copy]["automaticSelection"], false);
         assert_eq!(saved.descriptions()[&copy]["name"], "Game");
         assert_eq!(saved.partner(&copy), "tr");
