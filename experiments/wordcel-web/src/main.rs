@@ -1255,7 +1255,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 #[cfg(any(windows, target_os = "macos"))]
                 if let Some(generation) = data["generation"].as_u64().filter(|n| *n != 0) {
                     if live.as_ref().is_none_or(|s| {
-                        s.generation.load(std::sync::atomic::Ordering::SeqCst) != generation
+                        s.peek_until.is_some()
+                            || s.generation.load(std::sync::atomic::Ordering::SeqCst) != generation
                     }) {
                         return;
                     }

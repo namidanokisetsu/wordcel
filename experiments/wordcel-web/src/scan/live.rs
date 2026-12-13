@@ -455,21 +455,6 @@ impl Session {
                 #[cfg(windows)]
                 let clicked = navigation.edge(codes(&keys.pin).map(|p| p.0), clicked);
                 mouse = down;
-                while let Ok((key, value)) = frames.try_recv() {
-                    if key == ticket {
-                        match value {
-                            Ok(scan) => {
-                                refresh = Some(std::time::Instant::now());
-                                frame = Some(scan);
-                                cursor = None;
-                            }
-                            Err(e) => {
-                                send(Event::End(Some(e)));
-                                return;
-                            }
-                        }
-                    }
-                }
                 let hold = keys.down();
                 if automatic && !hold {
                     // Freeze the displayed lookup while the pointer travels to the preview.
@@ -511,7 +496,36 @@ impl Session {
                 }
                 let (screen, point) = pointer.unwrap();
                 let regional = !hold;
-                if display != Some((screen, regional)) {
+                let changed = display != Some((screen, regional));
+                // Pin what was visible at the click, even when a refresh just arrived.
+                if !changed && clicked && cursor == Some(point) && last.is_some() {
+                    pinned.store(true, SeqCst);
+                    if !send(Event::Pin) {
+                        break;
+                    }
+                    continue;
+                }
+                while let Ok((key, value)) = frames.try_recv() {
+                    if changed || key != ticket {
+                        continue;
+                    }
+                    match value {
+                        Ok(scan) => {
+                            refresh = Some(std::time::Instant::now());
+                            frame = Some(scan);
+                            cursor = None;
+                        }
+                        Err(e) => {
+                            send(Event::End(Some(e)));
+                            return;
+                        }
+                    }
+                }
+                let outside = !regional
+                    && frame
+                        .as_ref()
+                        .is_some_and(|scan| !scan.covers(screen, point));
+                if changed || outside {
                     #[cfg(windows)]
                     navigation.remember();
                     display = Some((screen, regional));
@@ -522,9 +536,16 @@ impl Session {
                     frame = None;
                     cursor = None;
                     last = None;
-                    if !send(Event::Capture(ticket, screen, regional, request.clone())) {
+                    if !changed && !keys.refresh {
+                        if !send(Event::Hide)
+                            || request.send((ticket, screen, false, Some(point))).is_err()
+                        {
+                            break;
+                        }
+                    } else if !send(Event::Capture(ticket, screen, regional, request.clone())) {
                         break;
                     }
+                    continue;
                 }
                 if (regional || keys.refresh)
                     && (excluded || last.is_none())
@@ -536,27 +557,6 @@ impl Session {
                     }
                 }
                 let Some(scan) = &frame else { continue };
-                if !regional && !scan.covers(screen, point) {
-                    ticket = NEXT.fetch_add(1, SeqCst);
-                    active.store(ticket, SeqCst);
-                    generation.store(ticket, SeqCst);
-                    frame = None;
-                    refresh = None;
-                    last = None;
-                    if !send(Event::Hide)
-                        || request.send((ticket, screen, false, Some(point))).is_err()
-                    {
-                        break;
-                    }
-                    continue;
-                }
-                if clicked && cursor == Some(point) && last.is_some() {
-                    pinned.store(true, SeqCst);
-                    if !send(Event::Pin) {
-                        break;
-                    }
-                    continue;
-                }
                 if cursor == Some(point) {
                     continue;
                 }
