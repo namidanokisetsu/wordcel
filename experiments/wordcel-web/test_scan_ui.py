@@ -94,7 +94,15 @@ window.onload = () => {
         check(sectionVisible({shownGrammar:["id"]},"shownGrammar","wty-tr-en","id"), "Saved grammar choice");
         check(element("more").hidden, "settings in tray");
         window.openPanel("more");
-        check(tools.open && tools.dataset.page === "lookup" && element("profile-editor").open, "open settings");
+        check(tools.open && tools.dataset.page === "popup" && element("profile-editor").open, "open popup settings");
+        check(element("caption").querySelector("mark").textContent === "出発", "Japanese preview");
+        check(popupPreview.page().preview && !current, "preview independent of lookup");
+        element("pin-mode").click();
+        check(!popupPreview.page().preview && element("examplesPerMeaning").offsetWidth &&
+            !element("previewDefinitions").offsetWidth, "pinned controls");
+        element("hover-mode").click();
+        tools.querySelector('[data-page="ocr"]').click();
+        check(element("lookup-freeze").offsetWidth && !element("search-all").offsetWidth, "separate OCR controls");
         check(!element("lookup-freeze").checked, "live scan by default");
         element("lookup-freeze").click();
         check(sent.at(-1).operation === "lookup" && sent.at(-1).lookup.refresh === false, "save freeze immediately");
@@ -191,6 +199,10 @@ window.onload = () => {
         check(!popup.classList.contains("filtered") && element("profile").classList.contains("filtered"), "search settings");
         popup.click();
         check(tools.dataset.page === "popup" && element("display-options").open, "popup settings");
+        check(element("language").offsetWidth && element("manage-profile").offsetWidth, "profile switcher stays visible");
+        const previewArticle = popupPreview.page().article;
+        receive({version:1,type:"sample",owner:"ja",id:999,full:"stale"});
+        check(popupPreview.page().article === previewArticle, "ignore stale preview");
         check(!element("previewInflections").checked && !element("pinnedInflections").checked, "chains off by default");
         element("theme").value = "Dracula";
         change(element("theme"));
@@ -198,6 +210,7 @@ window.onload = () => {
         check(update.operation === "popup" && update.display.appearance.theme === "Dracula","save selected theme");
         receive({version:1,type:"profileSettings",operation:"popup",language:"ja",profiles:{...profiles,ja:{...profiles.ja,display:update.display}}});
         check(getComputedStyle(document.body).backgroundColor === "rgb(16, 13, 23)" && profileEditor.open, "apply saved theme in place");
+        check(popupPreview.page().article === previewArticle, "theme preserves preview");
         element("theme").value = "Custom";
         change(element("theme"));
         const color = element("custom-colors").querySelector("input");
@@ -274,6 +287,9 @@ window.onload = () => {
         element("audio-close").click();
         editor.init({game:{selected:"",presets:{Reading:defaultLayout}}});
         element("layouts").click();
+        element("css-code").value = "@media (min-width: 1px) { h2 { color: red } }";
+        change(element("css-code"));
+        check(sent.at(-1).name === "Custom" && sent.at(-1).layout.css.includes("red"), "customize default layout");
         element("preset").value = "Reading";
         change(element("preset"));
         check(sent.at(-1).action === "preset" && sent.at(-1).name === "Reading", "select layout");

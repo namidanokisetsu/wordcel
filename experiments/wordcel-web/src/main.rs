@@ -51,6 +51,8 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
         "/popup.js" => ("application/javascript", include_bytes!("../ui/popup.js")),
         "/layouts.js" => ("application/javascript", include_bytes!("../ui/layouts.js")),
         "/popup.css" => ("text/css", include_bytes!("../ui/popup.css")),
+        "/settings.css" => ("text/css", include_bytes!("../ui/settings.css")),
+        "/preview.js" => ("application/javascript", include_bytes!("../ui/preview.js")),
         "/sans.ttf" => (
             "font/ttf",
             include_bytes!("../resources/fonts/NotoSans.ttf"),
@@ -1184,7 +1186,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let mut create = || -> Result<_, Box<dyn std::error::Error>> {
                         let panel = WindowBuilder::new()
                             .with_title("Wordcel Settings")
-                            .with_inner_size(LogicalSize::new(900., 620.))
+                            .with_inner_size(LogicalSize::new(1140., 720.))
                             .with_visible(false)
                             .build(target)?;
                         let page = build_view(

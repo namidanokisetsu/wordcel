@@ -32,7 +32,8 @@ const recordings = localAudio(element, send, () => current, statusText);
 const translations = localTranslation(element, send, () => current);
 const appearance = profileAppearance(element);
 const cards = ankiCards(element, send, statusText, recordings);
-const editor = layoutEditor(() => current, () => language.value, (language, name, layout) =>
+const popupPreview = settingsPreview(element, send);
+const editor = layoutEditor(() => popupPreview.page() || current, () => language.value, (language, name, layout) =>
     send("preset", {language, name, layout}));
 
 const visits = historyBrowser(element, send, item => {
@@ -153,13 +154,17 @@ function controls() {
     back.hidden = display?.backButton === false || (!history.length && !current?.kanjiPanel);
     element("dismiss").hidden = display?.closeButton === false;
     document.body.classList.toggle("from-hover", Boolean(current?.fromHover));
-    document.body.classList.toggle("preview", Boolean(current?.preview));
-    document.body.classList.toggle("compact", Boolean(current?.preview && current.data.display?.compactPreview !== false));
-    if (current?.data.display) {
-        const mode = current.preview ? "preview" : "pinned";
+    displayMode(document.body, current);
+}
+
+function displayMode(root, page) {
+    root.classList.toggle("preview", Boolean(page?.preview));
+    root.classList.toggle("compact", Boolean(page?.preview && page.data.display?.compactPreview !== false));
+    if (page?.data.display) {
+        const mode = page.preview ? "preview" : "pinned";
         for (const key of ["Pitch", "Frequency", "PartsOfSpeech", "Grammar", "Inflections"])
-            current.article.classList.toggle("hide" + key, !current.data.display[mode + key]);
-        current.article.classList.toggle("hideRuby", !current.data.display.definitionFurigana);
+            page.article.classList.toggle("hide" + key, !page.data.display[mode + key]);
+        page.article.classList.toggle("hideRuby", !page.data.display.definitionFurigana);
     }
 }
 
@@ -176,15 +181,14 @@ async function fit(placeAtSource = false) {
         anchor: placeAtSource && page.preview ? anchor : null, generation: page.data.generation || undefined});
 }
 
-function closeKanji() {
-    const page = current;
+function closeKanji(page = current) {
     if (!page?.kanjiPanel) return;
     page.kanjiPanel.remove();
     page.kanjiPanel = null;
     page.article.firstElementChild.hidden = false;
     page.article.scrollTop = page.previousScroll;
     if (page.previousSelection) getSelection().setBaseAndExtent(...page.previousSelection);
-    controls();
+    if (!page.sample) controls();
 }
 
 function kanjiLine(body, label, values, examples = false) {
@@ -205,7 +209,7 @@ function kanjiLine(body, label, values, examples = false) {
     body.append(line);
 }
 
-function kanjiCards(body, rows, characters) {
+function kanjiCards(body, rows, characters, page) {
     const grid = document.createElement("div");
     grid.className = "kanji-cards";
     grid.style.setProperty("--columns",Math.min(3,characters.size));
@@ -220,7 +224,7 @@ function kanjiCards(body, rows, characters) {
             const head = [...body.querySelectorAll("h2 button.kanji")].find(b => b.textContent === char);
             const heading = head?.closest("h2") || document.createElement("h2");
             if (!head) heading.textContent = char;
-            showKanji(heading,char);
+            showKanji(heading, char, page);
         };
         for (const row of group) {
             if (group.length > 1 && row.source) {
@@ -242,9 +246,8 @@ function kanjiCards(body, rows, characters) {
     body.append(grid);
 }
 
-function showKanji(heading, character) {
-    const page = current;
-    if (page.preview) togglePin();
+function showKanji(heading, character, page = current) {
+    if (page.preview) page.sample ? popupPreview.mode(true) : togglePin();
     const article = page.article;
     if (!page.kanjiPanel) {
         const selection = getSelection();
@@ -267,7 +270,7 @@ function showKanji(heading, character) {
     detail.className = "kanji-detail";
     glyph.textContent = character;
     glyph.title = "Back";
-    glyph.onclick = closeKanji;
+    glyph.onclick = () => closeKanji(page);
     detail.append(glyph, body);
     panel.append(detail);
     const japanese = /[\u3040-\u30ff\u3400-\u9fff\uff66-\uff9f\u{20000}-\u{323af}]/u;
@@ -312,7 +315,7 @@ function showKanji(heading, character) {
         }
     }
     article.scrollTop = 0;
-    controls();
+    if (!page.sample) controls();
 }
 
 pages.addEventListener("click", event => {
@@ -410,7 +413,7 @@ function linkEnglishForm(body, page) {
     link.textContent = "→ " + base.term;
     link.title = "Jump to " + base.term;
     link.onclick = () => {
-        if (page.preview) togglePin();
+        if (page.preview) page.sample ? popupPreview.mode(true) : togglePin();
         const box = page.article;
         box.scrollTop += groups[index].getBoundingClientRect().top - box.getBoundingClientRect().top;
     };
@@ -450,7 +453,7 @@ function applyDisplay(article, body, page, old) {
     for (const button of body.querySelectorAll(".play-clip,.audio-settings")) button.hidden = prefs.wordAudioButton === false;
     for (const block of body.querySelectorAll("[data-dictionary]")) {
         const name = block.dataset.dictionary;
-        if (page.preview && (!old || old.previewDefinitions !== prefs.previewDefinitions)) {
+        if ((page.preview || page.sample) && (!old || old.previewDefinitions !== prefs.previewDefinitions)) {
             for (const item of block.querySelectorAll(".extra-meaning")) item.classList.remove("extra-meaning");
             previewMeanings(block, prefs.previewDefinitions ?? 3);
         }
@@ -463,13 +466,13 @@ function applyDisplay(article, body, page, old) {
     }
 }
 
-function display(article, html) {
+function display(article, html, page = current) {
     const body = document.createElement("section");
-    body.append(content(html, current.data.images));
+    body.append(content(html, page.data.images));
     for (const block of body.querySelectorAll("[data-dictionary]")) {
         const name = block.dataset.dictionary;
         if (name === "turkdict") groupHomonyms(block, block.closest("[data-group]")?.querySelector("h2")?.textContent.trim());
-        if (current.data.source !== "ja") {
+        if (page.data.source !== "ja") {
             groupEntryLabels(block);
             for (const tag of block.querySelectorAll("li .sense-tags > .part-of-speech")) {
                 const label = tag.textContent.trim().toLowerCase();
@@ -481,14 +484,14 @@ function display(article, html) {
             }
         }
     }
-    applyDisplay(article, body, current);
-    linkEnglishForm(body, current);
-    const characters = new Set((current.data.kanji || []).map(k => k.character));
+    applyDisplay(article, body, page);
+    linkEnglishForm(body, page);
+    const characters = new Set((page.data.kanji || []).map(k => k.character));
     if (characters.size) {
         let headings = body.querySelectorAll(".headword h2");
-        if (!headings.length && !current.data.entries.length) {
+        if (!headings.length && !page.data.entries.length) {
             const heading = document.createElement("h2");
-            heading.textContent = current.data.text;
+            heading.textContent = page.data.text;
             body.prepend(heading);
             headings = [heading];
         }
@@ -503,19 +506,30 @@ function display(article, html) {
                 return button;
             }));
         }
-        kanjiCards(body,current.data.kanji,characters);
+        kanjiCards(body, page.data.kanji, characters, page);
     }
-    if (current.fromHover && current.data.display?.pinnedSentence && current.data.context) {
+    if (page.fromHover && (page.sample || page.data.display?.pinnedSentence) && page.data.context) {
         const sentence = document.createElement("button");
         sentence.className = "context";
         sentence.dir = "auto";
-        sentence.textContent = current.data.context;
-        sentence.onclick = () => window.translateCurrent();
+        sentence.textContent = page.data.context;
+        if (!page.sample) sentence.onclick = () => window.translateCurrent();
         body.prepend(sentence);
-        current.sentence = sentence;
+        page.sentence = sentence;
     }
-    cards.attach(body, current.data.ankiToken, current);
-    recordings.attach(body, current);
+    if (page.sample) {
+        for (const header of body.querySelectorAll("[data-group] > .headword")) {
+            const audio = document.createElement("button");
+            audio.className = "play-clip";
+            audio.title = "Word audio";
+            audio.disabled = true;
+            audio.append(element("audio-mark").content.cloneNode(true));
+            header.append(audio);
+        }
+    } else {
+        cards.attach(body, page.data.ankiToken, page);
+        recordings.attach(body, page);
+    }
     for (const header of body.querySelectorAll("[data-group] > .headword")) {
         const icons = document.createElement("span");
         icons.className = "entry-actions";
@@ -615,6 +629,7 @@ element("bundle-stop").onclick = () => send("canceljob");
 function refreshPacks(data) {
     packs = data.packs;
     navigation.storage({});
+    popupPreview.invalidate();
     for (const code of data.languages) {
         if (![...language.options].some(o => o.value === code)) {
             language.add(new Option(code.toUpperCase(), code));
@@ -872,14 +887,16 @@ function populate(data) {
     }
     const startup = element("startup");
     startup.replaceChildren(new Option("Last used", ""));
-    for (const id of data.languages) startup.add(new Option(profiles?.[id]?.name || id.toUpperCase(), id));
+    const profileLabel = id => profiles?.[id]?.name || (profiles?.[id]?.language
+        ? languageName(profiles[id].language) : data.profileNames?.[id] || id.toUpperCase());
+    for (const id of data.languages) startup.add(new Option(profileLabel(id), id));
     startup.value = data.startup || "";
     const preload = element("preload");
     preload.checked = data.preload !== false;
     preload.onchange = startup.onchange = () => send("startup", {id:startup.value, preload:preload.checked});
     language.replaceChildren();
     for (const code of data.languages) {
-        language.add(new Option(profiles?.[code]?.name || data.profileNames?.[code] || code.toUpperCase(), code));
+        language.add(new Option(profileLabel(code), code));
     }
     language.value = activeProfile;
     keyHint();
@@ -1198,6 +1215,7 @@ window.unpinScan = () => { if (pinned && beforeScan) togglePin(); };
 window.pinScan = () => { if (!pinned && current?.fromHover) togglePin(); };
 window.receive = data => {
     if (data.version !== 1) return;
+    if (data.type === "sample") return popupPreview.receive(data);
     if (data.type === "init") {
         element("more").hidden = !!data.tray;
         recordings.configure(data.audio);
@@ -1284,7 +1302,10 @@ window.receive = data => {
         const previous = profiles[activeProfile];
         profiles = data.profiles;
         const profile = profiles[activeProfile];
-        if (data.operation === "popup") updatePopup(activeProfile, profile.display);
+        if (data.operation === "popup") {
+            updatePopup(activeProfile, profile.display);
+            popupPreview.update();
+        }
         else {
             for (const select of [language, element("startup")])
                 for (const option of select.options) if (option.value === activeProfile) option.text = profile.name;
@@ -1325,8 +1346,9 @@ window.receive = data => {
         scanKeys = data.scanKeys || {};
         editor.init(data.layouts);
         packs = data.packs;
-    navigation.storage({});
         populate(data);
+        navigation.storage({});
+        popupPreview.invalidate();
         navigation.refresh(created && !dictionaries.hidden ? "dictionaries" : undefined);
         if (resumeScan) {
             resumeScan = false;

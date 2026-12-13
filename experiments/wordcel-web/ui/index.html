@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Wordcel</title><link rel="stylesheet" href="/popup.css"><script defer src="/layouts.js"></script><script defer src="/history.js"></script><script defer src="/anki.js"></script><script defer src="/translation.js"></script><script defer src="/audio.js"></script><script defer src="/appearance.js"></script><script defer src="/settings.js"></script><script defer src="/popup.js"></script></head>
+<title>Wordcel</title><link rel="stylesheet" href="/popup.css"><script defer src="/layouts.js"></script><script defer src="/history.js"></script><script defer src="/anki.js"></script><script defer src="/translation.js"></script><script defer src="/audio.js"></script><script defer src="/appearance.js"></script><script defer src="/settings.js"></script><link rel="stylesheet" href="/settings.css"><script defer src="/preview.js"></script><script defer src="/popup.js"></script></head>
 <body>
 <form id="search"><input id="query" dir="auto" aria-label="Search" placeholder="Search" autocomplete="off" disabled></form>
 <nav id="matches" aria-label="Matching profiles" hidden></nav>
@@ -40,40 +40,64 @@
 <div class="buttons"><button id="keep-history" autofocus>Cancel</button><button id="delete-history">Delete</button></div></dialog>
 <dialog id="tools" aria-label="Wordcel Settings">
 <nav>
+<header><svg xmlns="http://www.w3.org/2000/svg" viewBox="1 1 32 32">
+  <path fill="#000" stroke="#fff" stroke-width="2" stroke-linejoin="miter" d="M6 6H10V8H12V18H14V16H16V14H18V16H20V18H22V8H24V6H28V8H30V14H28V22H26V26H24V28H20V26H18V24H16V26H14V28H10V26H8V22H6V14H4V8H6Z"/>
+</svg>Wordcel</header>
 <div id="scope">
 <label for="language">Active profile</label>
 <select id="language"></select>
-<button id="new-profile">New profile…</button><button id="manage-profile" data-page="switching">Edit profile</button>
+<button id="new-profile">New</button><button id="manage-profile" data-page="switching" title="Edit profile">Edit</button>
 </div>
 <input id="settings-filter" type="search" placeholder="Search settings…" aria-label="Search settings">
-<details open id="profile-settings"><summary>Profile settings</summary>
-<div>
-<button data-page="lookup" id="profile" hidden>Lookup</button>
-<button data-page="dictionaries" id="dictionaries" hidden>Dictionaries</button>
-<button data-page="shortcuts" id="keys" hidden>Shortcuts</button>
-<button data-page="popup">Popup</button>
-<button data-page="layout" id="layouts">Layout</button>
+<div id="profile-settings">
+<button data-page="popup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4H21V20H3ZM3 9H21M9 9V20"/></svg>Popup</button>
+<button data-page="ocr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h6M15 4h6v5M3 15v5h6M15 20h6v-5M4 12h16"/></svg>Screen OCR</button>
+<button data-page="lookup" id="profile" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg>Text lookup</button>
+<button data-page="shortcuts" id="keys" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5H22V19H2ZM6 9h1m4 0h1m4 0h1M6 12h1m4 0h1m4 0h1M8 15h8"/></svg>Shortcuts</button>
+<button data-page="dictionaries" id="dictionaries" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3zM12 6v15"/></svg>Dictionaries</button>
+<button data-page="storage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14h18v6H3zM3 14l3-10h12l3 10m-5 3h1"/></svg>Storage</button>
+</div>
+<details id="extras"><summary>Extras</summary>
 <button data-page="audio" id="audio-options" hidden>Audio</button>
 <button data-page="translation" id="translation-options" hidden>Translation</button>
 <button data-page="anki" id="anki-options" hidden>Anki</button>
-</div></details>
-<details open><summary>App settings</summary>
-<div>
-<button data-page="startup">Startup</button>
 <button data-page="history" id="visits" hidden>History</button>
-<button data-page="storage">Storage</button>
+</details>
+<button data-page="startup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18M8 4v6M16 14v6"/></svg>General</button>
+<details id="advanced"><summary>Advanced</summary>
+<button data-page="layout" id="layouts">HTML &amp; CSS</button>
 <button data-page="about">About</button>
-</div></details>
+</details>
 </nav>
 <div id="settings-content">
-<div id="settings-title"></div><div id="settings-page"></div>
+<div id="settings-title"></div>
+<div id="settings-body">
+<div id="settings-page"></div>
+<aside id="preview-panel" hidden>
+<div id="preview-heading">Preview<div><button id="hover-mode" aria-pressed="true">Hover</button><button id="pin-mode" aria-pressed="false">Pinned</button></div></div>
+<div id="scene">
+<svg viewBox="0 0 430 420" preserveAspectRatio="xMidYMid slice" shape-rendering="crispEdges">
+<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#293453"/><stop offset=".48" stop-color="#716a91"/><stop offset=".67" stop-color="#dd9280"/><stop offset="1" stop-color="#202333"/></linearGradient></defs>
+<path fill="url(#sky)" d="M0 0H430V420H0Z"/><g id="town"></g>
+<path fill="#101321" d="M0 307H430V420H0Z"/>
+<path stroke="#69596a" stroke-width="2" d="M0 321H430M0 337H430"/>
+<path fill="#090d18" d="M0 354H430V420H0Z"/>
+<g fill="none" stroke="#151a2c"><path stroke-width="2" d="M0 92Q200 154 430 46M0 60Q200 118 430 29M0 138Q190 177 430 62"/>
+<path stroke-width="6" d="M45 317V53M18 72H133M96 72L45 108M392 299V100M353 111H430"/>
+<path stroke-width="3" d="M27 72V52M33 72V52M65 72V52M111 72V61M60 72L43 106M376 111L392 137M369 113V72"/>
+<path stroke-width="2" d="M0 44Q155 98 344 0M0 10L145 0M0 39Q153 94 328 0M0 144H165M0 150H165"/>
+</g></svg>
+<div id="sample"></div>
+<div id="caption" dir="auto"></div></div>
+</aside>
+</div>
 </div>
 <button id="reset-lookup">Reset Lookup…</button><button id="tools-close">Close</button>
 </dialog>
-<dialog id="storage"><h3>Dictionaries</h3>
+<dialog id="storage"><h3 id="storage-total"></h3>
 <div id="bundle-controls" class="buttons" hidden><button id="check-updates">Check for updates</button><button id="update-all" disabled>Update all</button>
-<button id="bundle-export">Back up all dictionaries…</button><button id="bundle-import">Restore backup…</button><button id="bundle-stop" hidden>Stop</button></div>
-<p id="bundle-status" role="status"></p><div id="storage-list"></div></dialog>
+<button id="bundle-export">Back up all…</button><button id="bundle-import">Restore backup…</button><button id="bundle-stop" hidden>Stop</button></div>
+<p id="bundle-status" role="status"></p><div id="storage-list"></div><button id="manage-dictionaries">Manage dictionaries</button></dialog>
 <dialog id="about"><h3>Wordcel Rust Dev</h3><p>Wordcel contributors</p><p>GNU General Public License v3.0</p></dialog>
 <dialog id="audio-panel" aria-label="Audio">
 <div class="buttons"><button id="audio-pick">Open database</button><button id="audio-remove">Disconnect</button></div>
@@ -145,36 +169,50 @@
 <label class="lookup"><input id="search-all" type="checkbox"> Search all profiles</label>
 <label class="lookup"><input id="automaticSelection" type="checkbox"> Look up selected text automatically</label>
 <label class="lookup"><input id="selection-lookup" type="checkbox"> Look up selection inside results</label>
-<div class="lookup"><h3>Screen recognition</h3>
+<div class="lookup ocr">
 <label id="ocr-choice">OCR model <select id="ocr-model"><option value="system">System OCR</option><option value="paddle">PaddleOCR</option></select></label>
-<details><summary>Advanced</summary>
 <label><input id="lookup-freeze" type="checkbox"> Freeze while held</label>
-<button id="scan" title="Hold Shift to scan · Click to pin · Esc to return" hidden>Scan</button></details></div>
-<details id="appearance"><summary>Appearance</summary>
+<button id="scan" title="Hold Shift to scan · Click to pin · Esc to return" hidden>Scan</button></div>
+<details id="appearance" open><summary>Appearance</summary>
 <label>Theme <select id="theme"></select></label>
 <div id="custom-colors" hidden>
 <label>Background <input type="color"></label><label>Text <input type="color"></label>
 <label>Word <input type="color"></label><label>Reading <input type="color"></label></div>
+<label>Text size <span id="zoom"><input type="range" id="scale-range" aria-label="Text size" min="70" max="200" step="5"><input id="scale" type="number" min="70" max="200" value="100"> %</span></label>
+<details><summary>Fonts</summary>
 <label>Font <input id="font" list="fonts" placeholder="Default" maxlength="128"></label>
 <datalist id="fonts"><option>Noto Sans</option><option>Noto Sans JP</option><option>Noto Naskh Arabic</option></datalist>
 <div id="font-sizes">
-<label>Text scale <input id="scale" type="number" min="70" max="200" value="100">%</label>
+
 <label>Definitions <input id="bodySize" type="number" min="10" max="48" value="15"></label>
 <label>Word <input id="headingSize" type="number" min="10" max="72" value="20"></label>
 <label>Reading <input id="readingSize" type="number" min="10" max="48" value="16"></label>
 <label>Sentence <input id="sentenceSize" type="number" min="10" max="48" value="15"></label>
 <label data-japanese>Furigana <input id="ruby" type="number" min="30" max="100" value="50">%</label></div>
-</details>
-<details id="display-options" open><summary>Popup</summary>
+</details></details>
+<details id="display-options" open><summary>Hover content</summary>
+<label class="on-hover">Main meanings <select id="previewDefinitions"><option value="0">All</option></select></label>
+<label class="on-pin">Examples per meaning <select id="examplesPerMeaning"><option value="">Collapsed</option><option value="0">All</option></select></label>
+<label class="on-hover"><input type="checkbox" id="previewPartsOfSpeech"> Part of speech</label>
+<label class="on-pin"><input type="checkbox" id="pinnedPartsOfSpeech"> Part of speech</label>
+<label class="on-hover"><input type="checkbox" id="previewGrammar"> Grammar labels</label>
+<label class="on-pin"><input type="checkbox" id="pinnedGrammar"> Grammar labels</label>
+<label class="on-hover" data-japanese><input type="checkbox" id="previewPitch"> Pitch</label>
+<label class="on-pin" data-japanese><input type="checkbox" id="pinnedPitch"> Pitch</label>
+<label class="on-hover"><input type="checkbox" id="previewFrequency"> Frequency</label>
+<label class="on-pin"><input type="checkbox" id="pinnedFrequency"> Frequency</label>
+<label class="on-hover"><input type="checkbox" id="previewInflections"> Inflection chains</label>
+<label class="on-pin"><input type="checkbox" id="pinnedInflections"> Inflection chains</label>
+<label><input id="dictionaryLabels" type="checkbox"> Dictionary labels</label>
+<details><summary>Behavior</summary>
 <label><input id="compactPreview" type="checkbox"> Compact preview</label>
-<label>Preview meanings <select id="previewDefinitions"><option value="0">All</option></select></label>
 <label title="Includes pinned popups"><input id="closeOnCursorLeave" type="checkbox"> Close popup when cursor leaves</label>
 <label>Cursor grace area <input type="number" id="cursorCloseMargin" min="0" max="300" value="60"> px</label>
 <label><input id="snapScrolling" type="checkbox" title="Page between dictionary sections"> Snap scrolling</label>
 <label data-japanese><input type="checkbox" id="headwordFurigana"> Headword furigana</label>
 <label data-japanese><input type="checkbox" id="definitionFurigana"> Definition furigana</label>
-<label><input id="dictionaryLabels" type="checkbox"> Dictionary labels</label>
-<label>Examples per meaning <select id="examplesPerMeaning"><option value="">Collapsed</option><option value="0">All</option></select></label>
+<label><input id="pinnedSentence" type="checkbox"> Show sentence when pinned</label>
+</details>
 <details><summary>Buttons</summary><div id="popup-buttons">
 <label><input id="sentenceAudioButton" type="checkbox"> Sentence audio</label>
 <label><input id="wordAudioButton" type="checkbox"> Word audio</label>
@@ -184,19 +222,7 @@
 <label><input id="closeButton" type="checkbox"> Close</label>
 <label><input id="backButton" type="checkbox"> Back</label>
 </div></details>
-<label><input id="pinnedSentence" type="checkbox"> Show sentence when pinned</label>
-<table><thead><tr><th></th><th>Preview</th><th>Pinned</th></tr></thead><tbody>
-<tr data-japanese><th>Pitch</th><td><input type="checkbox" id="previewPitch" aria-label="Preview pitch"></td>
-<td><input type="checkbox" id="pinnedPitch" aria-label="Pinned pitch"></td></tr>
-<tr><th>Parts of speech</th><td><input type="checkbox" id="previewPartsOfSpeech" aria-label="Preview parts of speech"></td>
-<td><input type="checkbox" id="pinnedPartsOfSpeech" aria-label="Pinned parts of speech"></td></tr>
-<tr><th>Grammar labels</th><td><input type="checkbox" id="previewGrammar" aria-label="Preview grammar"></td>
-<td><input type="checkbox" id="pinnedGrammar" aria-label="Pinned grammar"></td></tr>
-<tr><th>Inflection chains</th><td><input type="checkbox" id="previewInflections" aria-label="Preview inflections"></td>
-<td><input type="checkbox" id="pinnedInflections" aria-label="Pinned inflections"></td></tr>
-<tr><th>Frequency</th><td><input type="checkbox" id="previewFrequency" aria-label="Preview frequency"></td>
-<td><input type="checkbox" id="pinnedFrequency" aria-label="Pinned frequency"></td></tr>
-</tbody></table></details>
+</details>
 <details id="sections"><summary>Wiktionary sections</summary>
 <table><thead><tr><th>Dictionary</th><th>Grammar</th><th>Etymology</th><th>Examples</th></tr></thead>
 <tbody id="section-list"></tbody></table></details>
@@ -245,17 +271,16 @@
 </section>
 </dialog>
 <dialog id="editor" aria-label="Popup layouts">
-<label>Layout <select id="preset"></select></label><button id="duplicate">Duplicate</button>
-<label id="name-row" hidden>Name <input id="preset-name"></label>
+<div class="buttons"><label>Layout <select id="preset"></select></label><button id="duplicate">Duplicate</button></div>
+<div id="name-row" class="buttons" hidden><label>Name <input id="preset-name"></label><button id="apply-layout">Create</button></div>
 <label>Style for <select id="style-source"></select></label>
 <label>Grammar labels <select id="labels-rule"></select></label>
 <label>Examples <select id="examples-rule"></select></label>
-<details><summary>Template and styles</summary>
+
 <label>HTML <textarea id="html-code" spellcheck="false"></textarea></label>
-<label>CSS <textarea id="css-code" spellcheck="false"></textarea></label></details>
-<div id="sample"></div>
+<label>CSS <textarea id="css-code" spellcheck="false"></textarea></label>
 <p id="layout-error" role="status"></p>
-<div class="buttons"><button id="preview-layout">Preview</button><button id="reset-layout">Reset</button>
-<button id="apply-layout">Apply</button><button id="cancel-layout">Close</button></div>
+<div class="buttons"><button id="reset-layout">Reset</button>
+<button id="cancel-layout">Close</button></div>
 </dialog>
 </body></html>
