@@ -373,6 +373,11 @@ function previewMeanings(block, maximum) {
     }
 }
 function groupEntryLabels(block) {
+    for (const tags of block.querySelectorAll("li .sense-tags:first-child")) {
+        const parent = tags.parentElement;
+        const extra = parent.querySelector(":scope > :is(details,ul,ol,.example,.related)");
+        parent.insertBefore(tags, extra);
+    }
     for (const part of block.querySelectorAll(".entry-senses > .part-of-speech")) {
         const body = part.nextElementSibling;
         if (body?.localName !== "div" || !body.firstChild?.classList?.contains("grammar-label")) continue;

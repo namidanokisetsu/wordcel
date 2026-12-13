@@ -157,7 +157,7 @@ ol, ul { padding-inline-start: 0 }
 article:not(:lang(ja)) .entry-senses > div > ol > li:only-child { list-style:none }
 article:not(:lang(ja)) li .sense-tags { display:contents }
 article:not(:lang(ja)) li .sense-tags > :is(.grammar-label,.part-of-speech) {
-  display:inline; margin-inline-end:.35em; line-height:inherit
+  display:inline; margin-inline-start:.35em; line-height:inherit
 }
 article:not(:lang(ja)) .entry-senses li > :is(ul,ol) {
   padding-inline-start:1.35em

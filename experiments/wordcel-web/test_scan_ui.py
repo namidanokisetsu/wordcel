@@ -139,15 +139,21 @@ window.onload = () => {
         sample.classList.add("hidePartsOfSpeech");
         check(!part.offsetWidth && grammar.offsetWidth, "independent grammar visibility");
         sample.innerHTML = '<div class="entry-senses"><ol><li><div><div class="sense-tags"><span class="grammar-label">[count]</span></div><span>House</span></div><ul><li>Home</li></ul></li><li>Other</li></ol></div>';
-        const label = sample.querySelector(".grammar-label");
-        check(label.offsetTop + label.offsetHeight > sample.querySelector("span:last-child:not(.grammar-label)").offsetTop &&
-            getComputedStyle(label).display === "inline", "sense labels share the definition line");
+        groupEntryLabels(sample);
+        const label = sample.querySelector(".grammar-label"), gloss = label.parentElement.previousElementSibling;
+        check(gloss.textContent === "House" && gloss.offsetLeft < label.offsetLeft &&
+            gloss.offsetTop + gloss.offsetHeight > label.offsetTop, "sense labels follow the definition inline");
         check(sample.querySelector("ul li").offsetLeft > sample.querySelector("ol li").offsetLeft, "nested sense indentation");
         document.body.classList.add("preview");
         check(!sample.querySelector("ul").offsetHeight && sample.querySelector("ol > li:last-child").offsetHeight,
             "hover shows only top-level meanings");
         document.body.classList.remove("preview");
         check(sample.querySelector("ul li").offsetHeight, "pin restores nested meanings");
+        sample.innerHTML = '<ol><li><div><div class="sense-tags"><span class="grammar-label">[intransitive]</span></div>To leave.<details><summary>3 examples</summary></details></div></li></ol>';
+        groupEntryLabels(sample);
+        const tags = sample.querySelector(".sense-tags");
+        check(tags.previousSibling.textContent === "To leave." && tags.nextElementSibling.matches("details"),
+            "labels precede examples");
         sample.innerHTML = '<section data-group><header class="headword"><h2>went</h2></header></section><section data-group>GO</section><section data-group>go</section>';
         linkEnglishForm(sample,{article:sample,data:{source:"en",entries:[{route:"exact"},...["GO","go","wend"].map(term=>({term,reading:"",route:"form",inflection:["past simple"]}))],recordings:[["went",""],["GO",""],["go",""]]}});
         check(sample.querySelector(".form-link").textContent === "→ go","link the lower-case verb");
