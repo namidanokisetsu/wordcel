@@ -6,8 +6,8 @@ Having trouble? See [Troubleshooting](#troubleshooting).
 
 ## Get started
 
-Choose a language and install a dictionary. For screen lookup, choose an engine
-in **Settings > Lookup > OCR model** and complete any offered download.
+Choose a language and install a dictionary. For Turkish, choose the OCR model
+in **Settings > Screen OCR**.
 
 ## Look up words
 
@@ -18,7 +18,7 @@ On macOS, use **Command+Shift+D**.
 For text in a game, image or video, hold **Shift** and point at a word.
 Point at the first character of Japanese or Chinese words. The lookup follows
 changing text by default. For one screenshot per hold, enable **Freeze while held**
-in **Settings > Lookup > Advanced**.
+in **Settings > Screen OCR**.
 
 Click while holding **Shift** to pin the popup and read the full definitions.
 Press **Escape** to close it. Click a word in captured text to look it up,
@@ -40,32 +40,31 @@ Closing Search leaves Wordcel running. Choose **Quit** in the menu to exit.
   the tray and type or paste text. You can also translate captured text from
   the popup. Translation works offline after setup.
 - **Anki:** keep Anki open with [AnkiConnect](https://ankiweb.net/shared/info/2055492159).
-  In **Settings > Anki**, enable it, click **Refresh**, select a deck and note type,
+  In **Settings > Extras > Anki**, enable it, click **Refresh**, select a deck and note type,
   and map **Word** to the first field. Sentence, screenshot and audio are optional.
   Click **+** in a result to save; a checkmark opens an existing note.
-- **History:** enable recording in **App settings > History**, then open
+- **History:** enable recording in **Settings > Extras > History**, then open
   **History** from the tray. Double-click to look up a saved word; right-click
   to copy, save to Anki or delete. History stays on your computer.
 
 ## Essential settings
 
-Choose a profile under **Editing** to switch to it immediately.
+Use **Active profile** in Settings to switch profiles. Changes save automatically.
 
 | Setting | Where |
 | --- | --- |
-| OCR engine | **Lookup > OCR model** |
-| Yomitan dictionaries | **Dictionaries > Import ZIPs** |
+| OCR and frozen frames | **Screen OCR** |
+| Selected text and cross-profile search | **Text lookup** |
+| Import or remove a dictionary | **Dictionaries** |
 | Keyboard and mouse shortcuts | **Shortcuts** |
-| Appearance, vertical placement and cursor-leave closing | **Popup** |
-| Audio sources | **Audio** |
-| Translation models and optional automatic translation | **Translation** |
-| Start at login, preload OCR | **App settings > Startup** |
-| Profile shortcuts | **App settings > Profile switching** |
-| Downloads and stored resources | **App settings > Storage** |
+| Appearance and definitions | **Popup** |
+| Popup templates and styles | **Advanced > HTML & CSS** |
+| Audio, translation, Anki and history | **Extras** |
+| Start at login and preload OCR | **General** |
+| Dictionary sizes, updates and backups | **Storage** |
 
-**Compact view** shows meanings from the first headword and dictionary; pin for
-examples, synonyms, forms and the full entry. **Meanings** limits senses per
-headword and dictionary in either preview mode; **All** keeps every meaning.
+In **Popup**, use **Hover** to set **Main meanings** and **Pinned** to set
+**Examples per meaning**. Compact previews show the first headword and dictionary.
 Popups stay open when the cursor leaves unless cursor-leave closing is enabled.
 
 For inflected or attached words, install **word-form support** in
@@ -76,8 +75,8 @@ Resets and reinstalls keep resources and saved data.
 
 ## Troubleshooting
 
-**Screen lookup does nothing:** confirm the engine is ready in **Lookup > OCR model**,
-then try another engine and check **Shortcuts > Screen lookup key**. Windows OCR
+**Screen lookup does nothing:** check **Shortcuts > Hold to scan**.
+For Turkish, check **Screen OCR > OCR model**. Windows OCR
 requires the relevant Windows language pack. Manual Search works without OCR.
 
 **macOS won't open Wordcel:** move it from the DMG to **Applications**, then use
