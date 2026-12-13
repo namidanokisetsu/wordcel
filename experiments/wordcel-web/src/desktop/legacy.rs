@@ -375,8 +375,8 @@ fn convert(ini: &Ini) -> Result<Value> {
             }
         }
         let bindings = get("scan_bindings");
-        let refresh = get("freeze_while_held").is_some() && !enabled("freeze_while_held");
-        if bindings.is_some() || refresh {
+        let refresh = !enabled("freeze_while_held");
+        if bindings.is_some() || !refresh {
             let hold = bindings.as_deref().and_then(activation);
             out["scanKeys"][&id] = json!({"manual_only":bindings.is_some() && hold.is_none(),
                 "hold":hold.unwrap_or_else(||"Shift,Middle".into()),"pin":"Click","dismiss":"Escape","refresh":refresh});

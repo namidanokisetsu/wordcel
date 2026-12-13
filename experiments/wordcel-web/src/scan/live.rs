@@ -22,7 +22,7 @@ pub struct Keys {
     scroll: bool,
     #[serde(default)]
     pub manual_only: bool,
-    #[serde(default)]
+    #[serde(default = "live_refresh")]
     pub refresh: bool,
     #[serde(default)]
     reserve: bool,
@@ -30,12 +30,15 @@ pub struct Keys {
     pin: String,
     dismiss: String,
 }
+fn live_refresh() -> bool {
+    true
+}
 impl Default for Keys {
     fn default() -> Self {
         Self {
             scroll: false,
             manual_only: false,
-            refresh: false,
+            refresh: live_refresh(),
             reserve: false,
             hold: "Shift,Middle".into(),
             pin: "Click".into(),
@@ -205,6 +208,15 @@ fn reserve_only_standalone_function_keys() {
 fn scan_bindings() {
     let mut keys = Keys::default();
     assert!(keys.valid());
+    assert!(keys.refresh);
+    let mut saved = serde_json::json!({"hold":"Shift","pin":"Click","dismiss":"Escape"});
+    assert!(
+        serde_json::from_value::<Keys>(saved.clone())
+            .unwrap()
+            .refresh
+    );
+    saved["refresh"] = false.into();
+    assert!(!serde_json::from_value::<Keys>(saved).unwrap().refresh);
     keys.pin = "ShiftLeft".into();
     assert!(!keys.valid());
     keys.hold = "F8".into();

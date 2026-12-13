@@ -16,8 +16,9 @@ To look up selected text in another app, select it and use the same shortcut.
 On macOS, use **Command+Shift+D**.
 
 For text in a game, image or video, hold **Shift** and point at a word.
-Point at the first character of Japanese or Chinese words. Release Shift and
-hold it again to capture new text.
+Point at the first character of Japanese or Chinese words. The lookup follows
+changing text by default. For one screenshot per hold, enable **Freeze while held**
+in **Settings > Lookup > Advanced**.
 
 Click while holding **Shift** to pin the popup and read the full definitions.
 Press **Escape** to close it. Click a word in captured text to look it up,

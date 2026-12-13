@@ -761,7 +761,7 @@ for (const field of profileEditor.querySelectorAll(".lookup input, .lookup selec
     };
 }
 element("reset-lookup").onclick = () => {
-    element("lookup-freeze").checked = true;
+    element("lookup-freeze").checked = false;
     changeProfile("lookup");
 };
 function populate(data) {
@@ -804,7 +804,7 @@ element("profile").onclick = () => {
         for (const node of profileEditor.querySelectorAll("[data-japanese]"))
             node.hidden = ![source, target.value].includes("ja");
     };
-    element("lookup-freeze").checked = !scanKeys[id]?.refresh;
+    element("lookup-freeze").checked = scanKeys[id]?.refresh === false;
     element("search-all").checked = Boolean(profiles[id]?.searchAll);
     element("automaticSelection").checked = Boolean(profiles[id]?.automaticSelection);
     element("selection-lookup").checked = Boolean(profiles[id]?.selection);
@@ -892,7 +892,7 @@ function showKeys(keys, active = null) {
     recording = active;
     modifiers = []; alternative = false;
     element("tray-scan").checked = !keys.manual_only;
-    element("freeze-scan").checked = !keys.refresh;
+    element("freeze-scan").checked = keys.refresh === false;
     element("reserve-keys").checked = Boolean(keys.reserve);
     element("scroll-keys").checked = Boolean(keys.scroll);
     element("key-error").textContent = "";

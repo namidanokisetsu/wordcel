@@ -24,6 +24,7 @@ def fullscreen_video(root, user, wait):
     const video = document.querySelector("video"), canvas = document.createElement("canvas");
     canvas.width = screen.width; canvas.height = screen.height;
     const ctx = canvas.getContext("2d");
+    let subtitle = "kitap";
     function paint(time) {
         ctx.fillStyle = "#344050";
         ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -31,13 +32,15 @@ def fullscreen_video(root, user, wait):
         ctx.fillRect(time/5 % canvas.width,0,120,canvas.height);
         ctx.fillStyle = "white"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.font = "bold 54px Arial";
-        ctx.fillText("kitap",canvas.width/2,canvas.height*0.75);
+        ctx.fillText(subtitle,canvas.width/2,canvas.height*0.75);
         requestAnimationFrame(paint);
     }
     requestAnimationFrame(paint);
     video.srcObject = canvas.captureStream(30);
     video.onplaying = () => document.title = "Wordcel playing";
     onkeydown = async e => {
+        if (e.code === "KeyS" && !e.repeat) subtitle = subtitle === "kitap" ? "yazmak" : "";
+        if (e.code === "KeyK") subtitle = "kitap";
         if (e.key === "f") {
             await video.requestFullscreen();
             video.requestVideoFrameCallback(() => document.title = "Wordcel fullscreen");
@@ -136,6 +139,8 @@ def main(turkish=False, video=False):
                         "scanKeys":{"tr":{"hold":"Shift","pin":"F9","dismiss":"F10","reserve":True}},
                         "shortcuts":{"tr":{"search":"Control+Shift+KeyD"}},
                         "history":{"enabled":True,"pinned":True}}
+            if video:
+                settings["history"].update(hover=True, delay=2)
         (root / "settings.json").write_text(json.dumps(settings))
         proc = subprocess.Popen([exe.resolve(), "--data-dir", root, "--profile", "tr" if turkish else "en", "--background" if turkish else "--scan"], cwd=root)
         windows = []
@@ -176,6 +181,7 @@ def main(turkish=False, video=False):
                         return False
                     return True
                 assert wait(registered), "Missing Ctrl+Shift+D"
+                visits = (("kitap",), ("yazmak",))
                 for attempt in range(2):
                     start = time.perf_counter()
                     key(0xA0, True)
@@ -190,6 +196,18 @@ def main(turkish=False, video=False):
                             top = user.WindowFromPoint(center)
                             assert user.GetAncestor(wintypes.HWND(top), 2) == hwnd.value, "Popup behind Chrome"
                         print(f"Turkish Shift to visible preview {attempt+1}: {elapsed:.1f} ms", flush=True)
+                        if video and not attempt:
+                            assert wait(lambda: recorded(visits[:1])), "Missing initial subtitle"
+                            key(0x53, True)
+                            key(0x53, False)
+                            assert wait(lambda: recorded(visits)), "Held Shift kept the old subtitle"
+                            assert visible() and focused()
+                            key(0x53, True)
+                            key(0x53, False)
+                            assert wait(lambda: not visible()), "Cleared subtitle left a stale preview"
+                            key(0x4B, True)
+                            key(0x4B, False)
+                            assert wait(visible), "Subtitle did not return"
                         if attempt and not video:
                             key(0x78, True)
                             try:
@@ -206,7 +224,7 @@ def main(turkish=False, video=False):
                         assert visible(), "Preview vanished under cursor"
                         user.mouse_event(2, 0, 0, 0, 0)
                         user.mouse_event(4, 0, 0, 0, 0)
-                        assert wait(lambda: recorded((("kitap",),))), "Click after Shift release did not pin"
+                        assert wait(lambda: recorded((*visits, ("kitap",))), 1), "Click after Shift release did not pin"
                         print("Released Shift, entered preview and pinned with one click", flush=True)
                     if attempt:
                         assert focused() and visible(), "Turkish pin"

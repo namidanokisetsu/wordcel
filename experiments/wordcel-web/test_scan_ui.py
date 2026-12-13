@@ -89,10 +89,11 @@ window.onload = () => {
         check(element("more").hidden, "settings in tray");
         window.openPanel("more");
         check(tools.open && tools.dataset.page === "lookup" && element("profile-editor").open, "open settings");
+        check(!element("lookup-freeze").checked, "live scan by default");
         element("lookup-freeze").click();
-        check(sent.at(-1).operation === "lookup" && sent.at(-1).lookup.refresh, "save lookup immediately");
+        check(sent.at(-1).operation === "lookup" && sent.at(-1).lookup.refresh === false, "save freeze immediately");
         element("reset-lookup").click();
-        check(!sent.at(-1).lookup.refresh, "reset lookup");
+        check(sent.at(-1).lookup.refresh, "reset to live scan");
         tools.querySelector('[data-page="startup"]').click();
         element("login").click();
         check(sent.at(-1).action === "login" && sent.at(-1).enabled, "start at login");
@@ -221,7 +222,7 @@ window.onload = () => {
         element("save-keys").click();
         const saved = sent.at(-1);
         check(saved.language === "game" && saved.keys.hold === "F7" && saved.keys.pin === "F9"
-            && saved.keys.dismiss === "F10" && saved.keys.scroll && saved.keys.reserve && saved.keys.manual_only && saved.keys.refresh, "keys");
+            && saved.keys.dismiss === "F10" && saved.keys.scroll && saved.keys.reserve && saved.keys.manual_only && saved.keys.refresh === false, "keys");
         receive({version:1,type:"keys",profile:"game",keys:saved.keys});
         query.value = "original";
         element("scan").click();
