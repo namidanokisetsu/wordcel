@@ -6,7 +6,7 @@
   grid-template-columns:clamp(178px,19vw,230px) minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto;
 }
 #tools[open] { display:grid }
-#tools nav { grid-row:1/-1; overflow:auto; background:#16171a; border-inline-end:1px solid #2b2c31; padding:1.4em 1em }
+#tools nav { --icon:1.2em; --gap:.75em; --inset:.8em; grid-row:1/-1; overflow:auto; background:#16171a; border-inline-end:1px solid #2b2c31; padding:1.4em 1em }
 #tools header { display:flex; align-items:center; gap:.55em; font-size:1.4em; font-weight:600; padding:0 .4em 1em }
 #tools header svg { width:1.55em; height:1.55em }
 #tools :is(select,input:not([type=checkbox]),textarea,button) {
@@ -21,25 +21,32 @@
 #settings-filter::placeholder { color:#a2a3ae }
 #settings-filter { width:100%; margin:1.1em 0 .65em }
 #tools nav button[data-page]:not([hidden],.filtered,:where(#manage-profile)), #tools nav summary {
-  display:flex; width:100%; align-items:center; gap:.75em; padding:.56em .8em; margin:.12em 0;
+  display:flex; width:100%; align-items:center; gap:var(--gap); padding:.56em var(--inset); margin:.12em 0;
   text-align:start; color:#d1d2d7; background:transparent; border:0; border-radius:6px; font-weight:400;
 }
 #tools nav button.filtered { display:none }
-#tools nav button[data-page] svg { width:1.2em; height:1.2em; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linejoin:round; stroke-linecap:round }
+#tools nav :is(button[data-page],summary) svg { flex:none; width:var(--icon); height:var(--icon); fill:none; stroke:currentColor; stroke-width:1.7; stroke-linejoin:round; stroke-linecap:round }
 #tools nav button[data-page]:not([hidden],.filtered):is(:hover,[aria-current=true]), #tools nav summary:hover {
   background:var(--hover); color:white;
 }
 #tools nav summary::after { content:""; margin-inline-start:auto; width:.4em; height:.4em;
   border:solid currentColor; border-width:0 1px 1px 0; transform:rotate(45deg) }
 #tools nav details[open] summary::after { transform:rotate(225deg) }
-#tools nav details button[data-page]:not([hidden],.filtered) { padding-inline-start:1.6em }
+#tools nav details button[data-page]:not([hidden],.filtered) { padding-inline-start:calc(var(--inset) + var(--icon) + var(--gap)); color:var(--secondary) }
 #profile-settings { padding-bottom:.75em; margin-bottom:.75em; border-bottom:1px solid var(--border) }
 #settings-content { display:flex; flex-direction:column; min-height:0; padding:1.6em clamp(18px,3vw,48px) 0 }
 #settings-title { font-size:1.8em; font-weight:600; letter-spacing:-.03em; margin-bottom:.8em }
 #settings-body { display:flex; min-height:0; flex:1; gap:clamp(20px,3.2vw,56px) }
 #settings-page { flex:1; min-height:0; min-width:0 }
 #settings-page > dialog { position:static; width:100%; height:100%; max-height:none; max-width:none;
-  margin:0; border:0; background:transparent; color:inherit; padding:2px .65em 1em 2px; scrollbar-width:thin }
+  margin:0; border:0; background:transparent; color:inherit; padding:2px .65em 1em 2px; scrollbar-gutter:stable }
+#tools ::-webkit-scrollbar { width:10px; height:10px }
+#tools ::-webkit-scrollbar-button { display:none }
+#tools ::-webkit-scrollbar-track { background:transparent }
+#tools ::-webkit-scrollbar-thumb {
+  border:3px solid transparent; border-radius:8px; background:#656870; background-clip:padding-box;
+}
+#tools ::-webkit-scrollbar-thumb:hover { background-color:#999da7 }
 #settings-page > dialog:not(#profile-editor,#editor) { max-width:55em }
 #settings-page h3 { font-size:1.08em; margin:.6em 0; font-weight:600 }
 #settings-page label:not([hidden]) { margin-block:.68em }
