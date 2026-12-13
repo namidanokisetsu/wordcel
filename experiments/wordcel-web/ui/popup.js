@@ -156,9 +156,8 @@ function controls() {
     document.body.classList.toggle("compact", Boolean(current?.preview && current.data.display?.compactPreview !== false));
     if (current?.data.display) {
         const mode = current.preview ? "preview" : "pinned";
-        for (const key of ["Pitch", "Frequency", "PartsOfSpeech"])
+        for (const key of ["Pitch", "Frequency", "PartsOfSpeech", "Grammar", "Inflections"])
             current.article.classList.toggle("hide" + key, !current.data.display[mode + key]);
-        current.article.classList.toggle("hideGrammar", !current.data.display[mode + "Grammar"]);
         current.article.classList.toggle("hideRuby", !current.data.display.definitionFurigana);
     }
 }
@@ -833,7 +832,7 @@ element("profile").onclick = () => {
     element("cursorCloseMargin").value = profiles[id]?.display?.cursorCloseMargin ?? 60;
     previewLimit.value = String(profiles[id]?.display?.previewDefinitions ?? 3);
     profileName.value = language.selectedOptions[0].text;
-    for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? !["closeOnCursorLeave","headwordFurigana","pinnedSentence","sentenceAudioButton","copyButton","previewGrammar","pinnedGrammar"].includes(field.id);
+    for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? !["closeOnCursorLeave","headwordFurigana","pinnedSentence","sentenceAudioButton","copyButton","previewGrammar","pinnedGrammar","previewInflections","pinnedInflections"].includes(field.id);
     const showJapanese = () => {
         for (const node of profileEditor.querySelectorAll("[data-japanese]"))
             node.hidden = ![source, target.value].includes("ja");

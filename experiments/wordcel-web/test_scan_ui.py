@@ -155,6 +155,7 @@ window.onload = () => {
         check(!popup.classList.contains("filtered") && element("profile").classList.contains("filtered"), "search settings");
         popup.click();
         check(tools.dataset.page === "popup" && element("display-options").open, "popup settings");
+        check(!element("previewInflections").checked && !element("pinnedInflections").checked, "chains off by default");
         element("theme").value = "Dracula";
         change(element("theme"));
         const update = sent.at(-1);
@@ -280,6 +281,11 @@ window.onload = () => {
             kanji:[{character:"猫", meanings:["cat"],onyomi:["ビョウ"],source:"A"}, {character:"猫", meanings:["cat","feline"],kunyomi:["ねこ"],source:"B",examples:[{w:"子猫",r:"こねこ",m:"kitten"}],components:[{c:"苗",m:"seedling"}]}],
              full:'<section data-group><header class="headword"><h2>猫犬</h2></header></section><p>Preview</p><div class="example">Example</div><details><summary>More</summary></details>' + "<p>Meaning</p>".repeat(100)});
         const example = current.article.querySelector(".example");
+        const chain = document.createElement("div");
+        chain.className = "metadata grammar";
+        chain.textContent = "past · plural";
+        current.article.querySelector(".headword").append(chain);
+        check(!chain.offsetHeight, "no chain in preview");
         const disclosure = current.article.querySelector("details");
         disclosure.open = true;
         const add = current.article.querySelector(".save-note");
@@ -295,6 +301,14 @@ window.onload = () => {
         check(!sent.some(s => s.action === "play"), "no sound before pin");
         text.parentNode.click();
         check(pinned && !current.preview, "click preview to pin");
+        current.data.display.pinnedGrammar = true;
+        controls();
+        check(!chain.offsetHeight, "saved grammar labels do not enable chains");
+        current.data.display.pinnedInflections = true;
+        controls();
+        check(chain.offsetHeight, "show inflections on request");
+        current.data.display.pinnedInflections = false;
+        controls();
         check(sent.filter(s => s.action === "play").length === 1, "play on pin");
         const readSentence = element("sentence-audio");
         check(readSentence.offsetHeight && readSentence.closest(".entry-actions"), "inline sentence audio");

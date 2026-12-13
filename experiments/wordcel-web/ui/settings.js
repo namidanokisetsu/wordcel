@@ -6,7 +6,7 @@ function settingsNavigation(tools, element, send) {
     let section, panel;
     const searchTerms = {
         startup:"login windows preload ocr start with profile", lookup:"selection ocr language scan freeze search all profiles", switching:"target add name duplicate delete rename",
-        shortcuts:"keys hotkeys pin dismiss hover grab text", popup:"snap scrolling close cursor exit grace preview limit meanings compact appearance font theme wiktionary pitch frequency furigana",
+        shortcuts:"keys hotkeys pin dismiss hover grab text", popup:"snap scrolling close cursor exit grace preview limit meanings compact appearance font theme wiktionary pitch frequency furigana grammar inflection conjugation",
         dictionaries:"import zip remove order", anki:"anki connect deck note fields"
     };
     function leave() {
