@@ -104,6 +104,7 @@ article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-gutte
 .from-hover main { margin:0 }
 .from-hover #actions { margin-inline-end:var(--scrollbar) }
 .preview :is(#actions,.entry-actions,.extra-meaning) { display:none !important }
+.preview article:not(:lang(ja)) .entry-senses li > :is(ul,ol) { display:none }
 .compact article .example, article.hideGrammar .grammar-label, article.hideInflections .grammar,
 article.hidePartsOfSpeech .part-of-speech { display:none !important }
 article:lang(ja) { font-family: var(--font, Japanese), Japanese, Wordcel, sans-serif }

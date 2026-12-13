@@ -143,6 +143,11 @@ window.onload = () => {
         check(label.offsetTop + label.offsetHeight > sample.querySelector("span:last-child:not(.grammar-label)").offsetTop &&
             getComputedStyle(label).display === "inline", "sense labels share the definition line");
         check(sample.querySelector("ul li").offsetLeft > sample.querySelector("ol li").offsetLeft, "nested sense indentation");
+        document.body.classList.add("preview");
+        check(!sample.querySelector("ul").offsetHeight && sample.querySelector("ol > li:last-child").offsetHeight,
+            "hover shows only top-level meanings");
+        document.body.classList.remove("preview");
+        check(sample.querySelector("ul li").offsetHeight, "pin restores nested meanings");
         sample.innerHTML = '<section data-group><header class="headword"><h2>went</h2></header></section><section data-group>GO</section><section data-group>go</section>';
         linkEnglishForm(sample,{article:sample,data:{source:"en",entries:[{route:"exact"},...["GO","go","wend"].map(term=>({term,reading:"",route:"form",inflection:["past simple"]}))],recordings:[["went",""],["GO",""],["go",""]]}});
         check(sample.querySelector(".form-link").textContent === "→ go","link the lower-case verb");
