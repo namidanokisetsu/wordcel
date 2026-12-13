@@ -827,10 +827,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         shown = 0;
                         scan::live::visible(&window, false);
                     }
-                    Control::Pin => {
+                    Control::Pin { focus } => {
                         if let Some(session) = &live {
                             use std::sync::atomic::Ordering::SeqCst;
                             if shown != 0 && shown == session.generation.load(SeqCst) {
+                                if focus {
+                                    window.set_visible(true);
+                                    window.set_focusable(true);
+                                    window.set_focus();
+                                    let _ = view.focus();
+                                }
                                 let _ = view.evaluate_script("window.pinScan()");
                             } else {
                                 session.pinned.store(false, SeqCst);
@@ -1220,6 +1226,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             .store(0, std::sync::atomic::Ordering::SeqCst);
                         shown = 0;
                         scan::live::visible(&window, false);
+                        #[cfg(windows)]
+                        {
+                            window.set_visible(false);
+                            window.set_focusable(false);
+                        }
                     }
                     return;
                 }
@@ -1244,6 +1255,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     shown = current;
                     popup.fit(&window, height, anchor);
                     scan::live::visible(&window, true);
+                    #[cfg(windows)]
+                    session.watch_click(shown, &live_proxy);
                     return;
                 }
                 if generation.unwrap_or(0) == 0 {

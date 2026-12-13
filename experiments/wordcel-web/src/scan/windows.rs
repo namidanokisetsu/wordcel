@@ -1,3 +1,4 @@
+pub mod click;
 mod duplication;
 pub mod navigation;
 use image::{DynamicImage, RgbaImage};
@@ -377,6 +378,9 @@ pub fn visible(window: &tao::window::Window, show: bool) {
     use tao::platform::windows::WindowExtWindows;
     use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
     let hwnd = HWND(window.hwnd() as _);
+    if !show {
+        click::disarm();
+    }
     // Keep Tao's Search visibility separate from the transient overlay.
     unsafe {
         let flags = if show { SWP_SHOWWINDOW } else { SWP_HIDEWINDOW };

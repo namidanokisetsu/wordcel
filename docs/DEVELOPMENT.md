@@ -47,8 +47,9 @@ read-only dictionary access. Run comparisons against the clean worktree.
   off the UI thread. Reuse analyzers/providers and reject stale results by request,
   profile and resource revision. Preloading uses installed resources and yields
   to scans. Publish dictionary results before optional analysis updates.
-- **Capture and input:** Windows OCR preserves source-app focus. Exclude the popup
-  from capture; when exclusion fails, retain the clean hover frame until dismissal
+- **Capture and input:** Windows OCR previews preserve source-app focus. Clicking
+  while holding the scan key consumes the click and focuses the pinned popup.
+  Exclude the popup from capture. If exclusion fails, keep the frame until dismissal
   or source input. Other captures mask popup bounds. Window-capture fallback keeps
   screen coordinates and masks pixels outside the source window. Release capture
   resources on their worker. One owner manages global shortcuts. Text shortcuts

@@ -236,7 +236,9 @@ pub enum Event {
     Capture(u64, Display, bool, Sender<Request>),
     Copied(std::result::Result<String, String>),
     Hide,
-    Pin,
+    Pin {
+        focus: bool,
+    },
     Unpin,
     Released,
     #[cfg(windows)]
@@ -250,6 +252,8 @@ pub struct Session {
     pub peek_until: Option<std::time::Instant>,
     pub generation: Arc<AtomicU64>,
     pub pinned: Arc<AtomicBool>,
+    #[cfg(windows)]
+    click_keys: Option<Keys>,
     stopped: Arc<AtomicBool>,
     pub region: Option<Region>,
     pub excluded: bool,
@@ -263,6 +267,34 @@ impl Drop for Session {
 }
 
 impl Session {
+    #[cfg(windows)]
+    pub fn watch_click(&self, shown: u64, proxy: &EventLoopProxy<Message>) {
+        if self.pinned.load(SeqCst) {
+            super::windows::click::disarm();
+            return;
+        }
+        let Some(keys) = self.click_keys.clone() else {
+            return;
+        };
+        let id = self.id;
+        let generation = self.generation.clone();
+        let pinned = self.pinned.clone();
+        let proxy = proxy.clone();
+        super::windows::click::arm(move || {
+            if generation.load(SeqCst) != shown || !keys.background() || pinned.swap(true, SeqCst) {
+                return false;
+            }
+            if proxy
+                .send_event(Message::Live(id, Event::Pin { focus: true }))
+                .is_err()
+            {
+                pinned.store(false, SeqCst);
+                return false;
+            }
+            true
+        });
+    }
+
     pub fn copy_area(&self, window: &tao::window::Window) {
         if let Some(region) = self.region {
             if let Some(screen) = window
@@ -300,6 +332,8 @@ impl Session {
             excluded,
             capture: request.clone(),
             pinned: pinned.clone(),
+            #[cfg(windows)]
+            click_keys: (keys.pin == "Click").then(|| keys.clone()),
             id,
             generation: generation.clone(),
             stopped: stopped.clone(),
@@ -497,10 +531,13 @@ impl Session {
                 let (screen, point) = pointer.unwrap();
                 let regional = !hold;
                 let changed = display != Some((screen, regional));
+                // Held Windows clicks belong to the hook, including sub-frame taps.
+                #[cfg(windows)]
+                let clicked = clicked && (regional || keys.pin != "Click");
                 // Pin what was visible at the click, even when a refresh just arrived.
                 if !changed && clicked && cursor == Some(point) && last.is_some() {
                     pinned.store(true, SeqCst);
-                    if !send(Event::Pin) {
+                    if !send(Event::Pin { focus: false }) {
                         break;
                     }
                     continue;
