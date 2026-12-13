@@ -207,6 +207,7 @@ article :is(.part-of-speech, .grammar-label, .grammar, .source) { font-size:.8em
 .source small { font-size:inherit }
 .part-of-speech::first-letter { text-transform: uppercase }
 article .example, rt { color:var(--muted) }
+article.inline-examples .examples-section > summary { display:none }
 article:not(:lang(ja)) .examples-section[open] > div {
   border-inline-start:1px solid var(--border); padding-inline-start:.6em; margin-block:.3em
 }

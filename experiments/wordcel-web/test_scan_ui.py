@@ -154,6 +154,20 @@ window.onload = () => {
         const tags = sample.querySelector(".sense-tags");
         check(tags.previousSibling.textContent === "To leave." && tags.nextElementSibling.matches("details"),
             "labels precede examples");
+        const examples = tags.nextElementSibling;
+        examples.className = "example examples-section";
+        examples.insertAdjacentHTML("beforeend", "<div>They depart at dawn.</div><div>We depart tonight.</div>");
+        const limited = {examplesPerMeaning:1}, allExamples = {examplesPerMeaning:0};
+        applyDisplay(sample, sample, {data:{display:limited}});
+        check(examples.open && !examples.firstChild.offsetHeight && examples.children[1].offsetHeight &&
+            !examples.lastChild.offsetHeight, "one inline example without heading or arrow");
+        applyDisplay(sample, sample, {data:{display:allExamples}}, limited);
+        check(examples.lastChild.offsetHeight && !examples.firstChild.offsetHeight, "show all inline examples");
+        applyDisplay(sample, sample, {data:{display:{}}}, allExamples);
+        check(!examples.open && examples.firstChild.offsetHeight, "restore collapsed examples");
+        examples.firstChild.click();
+        applyDisplay(sample, sample, {data:{display:{dictionaryLabels:false}}}, {});
+        check(examples.open, "manual expansion survives unrelated preferences");
         sample.innerHTML = '<section data-group><header class="headword"><h2>went</h2></header></section><section data-group>GO</section><section data-group>go</section>';
         linkEnglishForm(sample,{article:sample,data:{source:"en",entries:[{route:"exact"},...["GO","go","wend"].map(term=>({term,reading:"",route:"form",inflection:["past simple"]}))],recordings:[["went",""],["GO",""],["go",""]]}});
         check(sample.querySelector(".form-link").textContent === "→ go","link the lower-case verb");

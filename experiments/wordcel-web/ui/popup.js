@@ -431,6 +431,17 @@ function applyDisplay(article, body, page, old) {
     const prefs = page.data.display || {};
     article.classList.toggle("snap", prefs.snapScrolling !== false);
     article.classList.toggle("hideSources", prefs.dictionaryLabels === false);
+    const limit = prefs.examplesPerMeaning;
+    if ((old?.examplesPerMeaning ?? null) !== (limit ?? null)) {
+        article.classList.toggle("inline-examples", limit != null);
+        for (const examples of body.querySelectorAll("details.examples-section")) {
+            examples.open = limit != null;
+            let index = 0;
+            for (const item of examples.children) {
+                if (item.localName !== "summary") item.hidden = limit > 0 && ++index > limit;
+            }
+        }
+    }
     for (const button of body.querySelectorAll(".save-note")) button.hidden = prefs.ankiButton === false;
     for (const button of body.querySelectorAll(".play-clip,.audio-settings")) button.hidden = prefs.wordAudioButton === false;
     for (const block of body.querySelectorAll("[data-dictionary]")) {
@@ -787,7 +798,9 @@ element("create-form").onsubmit = event => {
         lookup:{paddle:sourceSelect.value === "tr" && !!profiles[activeProfile]?.paddleInstalled}});
 };
 const previewLimit = element("previewDefinitions");
-for (let n = 1; n <= 50; n++) previewLimit.add(new Option(String(n), String(n)));
+const exampleLimit = element("examplesPerMeaning");
+for (const select of [previewLimit, exampleLimit])
+    for (let n = 1; n <= 50; n++) select.add(new Option(String(n), String(n)));
 const displayOptions = [...element("display-options").querySelectorAll("input[type=checkbox]")];
 const sections = [["shownGrammar",".grammar-section"],["shownEtymology",".etymology-section"],["hiddenExamples",".examples-section"]];
 const wiktionary = title => /wiktionary|^wty-[a-z-]+$/i.test(title);
@@ -827,7 +840,8 @@ function changeProfile(operation) {
     if (!["lookup","popup","save"].includes(operation)) { ++revision; pending = null; }
     send("profile", {id:language.value, operation, name:profileName.value, source:profiles?.[language.value]?.language || language.value, target:target.value,
         lookup:{refresh:!element("lookup-freeze").checked, selection:element("selection-lookup").checked, automatic:element("automaticSelection").checked, all:element("search-all").checked, paddle:element("ocr-model").value==="paddle"},
-        display:{...sectionPrefs(),cursorCloseMargin:Math.min(300,Math.max(0,Math.round(Number(element("cursorCloseMargin").value)))),previewDefinitions:Number(previewLimit.value),appearance:appearance.read(), ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
+        display:{...sectionPrefs(),examplesPerMeaning:exampleLimit.value === "" ? null : Number(exampleLimit.value),
+            cursorCloseMargin:Math.min(300,Math.max(0,Math.round(Number(element("cursorCloseMargin").value)))),previewDefinitions:Number(previewLimit.value),appearance:appearance.read(), ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
 }
 profileEditor.onchange = event => {
     const field = event.target;
@@ -873,6 +887,7 @@ element("profile").onclick = () => {
     appearance.load(profiles[id]?.display?.appearance);
     editSections(profiles[id]?.display || {});
     element("cursorCloseMargin").value = profiles[id]?.display?.cursorCloseMargin ?? 60;
+    exampleLimit.value = profiles[id]?.display?.examplesPerMeaning ?? "";
     previewLimit.value = String(profiles[id]?.display?.previewDefinitions ?? 3);
     profileName.value = language.selectedOptions[0].text;
     for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? !["closeOnCursorLeave","headwordFurigana","pinnedSentence","sentenceAudioButton","copyButton","previewGrammar","pinnedGrammar","previewInflections","pinnedInflections"].includes(field.id);
