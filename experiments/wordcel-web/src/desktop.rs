@@ -1387,6 +1387,26 @@ pub fn serve(
                 "cornerSize":app.settings["cornerSize"],"shortcutPreset":profiles::shortcut_preset(),"vertical":options.vertical,"ankiProbe":fixture.is_some(),"probe":options.report.is_some() && fixture.is_none(),
                 "timing":options.report.is_some() || timing})
             }
+            Action::Sample { id, profile, word } => {
+                if profile != app.active || word.chars().count() > 64 {
+                    continue;
+                }
+                // Render on the lookup worker without recording a visit or allocating an Anki token.
+                let mut sample = json!({"version":1,"type":"sample","id":id,"owner":profile});
+                if let Ok((_, _, result)) = app.find(&word, &profile, true, 0, false, None) {
+                    if !result.entries.is_empty() && result.source == app.language(&profile) {
+                        let mut uris = Default::default();
+                        let ruby = app.display_prefs(&profile).headword_furigana;
+                        let (full, recordings) = render::render(&result, &mut uris, ruby);
+                        sample["full"] = json!(full);
+                        sample["recordings"] = json!(recordings);
+                        sample["entries"] = json!(result.entries);
+                        sample["images"] = json!(app.images.resolve(&app.search.library, uris));
+                        sample["kanji"] = json!(result.kanji);
+                    }
+                }
+                sample
+            }
             Action::Lookup {
                 preferred,
                 id,

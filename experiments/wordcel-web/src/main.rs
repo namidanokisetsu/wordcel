@@ -113,6 +113,11 @@ enum Action {
     Settings {
         open: bool,
     },
+    Sample {
+        id: u64,
+        profile: String,
+        word: String,
+    },
     #[cfg(any(windows, target_os = "macos"))]
     Shortcuts {
         owner: String,
@@ -1244,6 +1249,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             Event::UserEvent(Message::Result(data)) => {
+                if data["type"] == "sample" {
+                    if let Some((page, _)) = &settings_window {
+                        let _ = page.evaluate_script(&format!("window.receive({data})"));
+                    }
+                    return;
+                }
                 if data["settingsOnly"] == true {
                     if let Some((page, panel)) = &settings_window {
                         let _ = page.evaluate_script(&format!("window.receive({data})"));
