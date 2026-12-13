@@ -110,6 +110,8 @@ article:lang(ja) .headword { line-height: 1.2 }
 article:lang(ja) ruby { ruby-align: center }
 article:lang(ar) { font-family: var(--font, Wordcel), Arabic, Wordcel, sans-serif }
 .headword h2 { display: inline }
+.headword .form-link { background:transparent; color:var(--muted); font-size:.9em; margin-inline-start:.35em; padding:0 .2em }
+.headword .form-link:hover { color:inherit; text-decoration:underline }
 .headword > span.metadata { margin-inline-start: .45em }
 .headword > .grammar { margin:0 }
 .related { color:var(--muted) }
@@ -152,6 +154,14 @@ ol, ul { padding-inline-start: 0 }
 .entry-labels { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:.3em }
 article:not(:lang(ja)) .entry-senses > div > ol > li:only-child { list-style:none }
 article:not(:lang(ja)) li .sense-tags { display:contents }
+article:not(:lang(ja)) li .sense-tags > :is(.grammar-label,.part-of-speech) {
+  display:inline; margin-inline-end:.35em; line-height:inherit
+}
+article:not(:lang(ja)) .entry-senses li > :is(ul,ol) {
+  padding-inline-start:1.35em
+}
+article:not(:lang(ja)) .entry-senses li > :is(ul,ol) > li { list-style-position:outside }
+article:not(:lang(ja)) .entry-senses li > ul > li::marker { content:"•  " }
 li::marker, summary, .source, .metadata, .part-of-speech { color: var(--muted) }
 /* Each sense can have a different writing direction from its list. */
 li { margin-block: 1px; list-style-position: inside }
@@ -190,6 +200,9 @@ article :is(.part-of-speech, .grammar-label, .grammar, .source) { font-size:.8em
 .source small { font-size:inherit }
 .part-of-speech::first-letter { text-transform: uppercase }
 article .example, rt { color:var(--muted) }
+article:not(:lang(ja)) .examples-section[open] > div {
+  border-inline-start:1px solid var(--border); padding-inline-start:.6em; margin-block:.3em
+}
 article .pitch { color:var(--pitch, #f8b457) }
 article .frequency { font-size: .93em }
 article .headword:has(h2[dir="rtl"]) { text-align:right }

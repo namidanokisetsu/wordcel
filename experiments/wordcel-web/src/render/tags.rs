@@ -66,7 +66,8 @@ fn part(node: &Value) -> Option<String> {
         | "nouns which may take the genitive case particle 'no'" => "noun",
         "adjectival nouns or quasi-adjectives (keiyōdōshi)" => "na-adjective",
         "adj" => "adjective",
-        "v" | "transitive" | "intransitive" => "verb",
+        "v" => "verb",
+        qualifier @ ("transitive" | "intransitive") => qualifier,
         "adv" => "adverb",
         "pron" => "pronoun",
         "prep" => "preposition",
@@ -110,6 +111,16 @@ fn leading(def: &Value) -> impl Iterator<Item = (usize, String)> + '_ {
         .filter_map(|(i, node)| part(node).map(|p| (i, p)))
 }
 
+fn heading_parts(first: &Value) -> (Vec<usize>, indexmap::IndexSet<String>) {
+    let (skip, mut parts): (Vec<_>, indexmap::IndexSet<_>) = leading(first).unzip();
+    // Wiktionary can repeat verb qualifiers on unrelated noun records.
+    let qualifiers = parts.shift_remove("transitive") | parts.shift_remove("intransitive");
+    if parts.is_empty() && qualifiers {
+        parts.insert("verb".into());
+    }
+    (skip, parts)
+}
+
 pub(super) fn heading(entry: &Entry, out: &mut String) -> Vec<usize> {
     let Some((first, rest)) = entry.definitions.split_first() else {
         return vec![];
@@ -117,7 +128,7 @@ pub(super) fn heading(entry: &Entry, out: &mut String) -> Vec<usize> {
     if rest.iter().any(|d| leading(d).next().is_some()) {
         return vec![];
     }
-    let (skip, mut parts): (Vec<_>, indexmap::IndexSet<_>) = leading(first).unzip();
+    let (skip, mut parts) = heading_parts(first);
     if parts.is_empty()
         && entry
             .source
@@ -162,4 +173,14 @@ fn keep_sense_labels_local() {
     let def =
         json!({"type":"structured-content","content":[n," ",usage,{"tag":"ol","content":[n]}]});
     assert_eq!(leading(&def).collect::<Vec<_>>(), vec![(0, "noun".into())]);
+    let vt = json!({"tag":"span","data":{"content":"tag","category":"partOfSpeech"},"content":"transitive verb"});
+    let found = json!({"type":"structured-content","content":[n,usage,vt]});
+    let (skip, parts) = heading_parts(&found);
+    assert_eq!(skip, [0, 2]);
+    assert_eq!(parts.into_iter().collect::<Vec<_>>(), ["noun"]);
+    assert!(
+        heading_parts(&json!({"type":"structured-content","content":[vt]}))
+            .1
+            .contains("verb")
+    );
 }

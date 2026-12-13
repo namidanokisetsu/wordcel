@@ -316,6 +316,7 @@ function showKanji(heading, character) {
 
 pages.addEventListener("click", event => {
     if (!beforeScan || !current?.preview || event.button !== 0) return;
+    if (event.target.closest(".form-link")) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     togglePin();
@@ -381,6 +382,28 @@ function groupEntryLabels(block) {
     }
 }
 
+function linkEnglishForm(body, page) {
+    const {entries, recordings} = page.data;
+    if (page.data.source !== "en" || entries?.[0]?.route !== "exact" || !recordings?.length) return;
+    const forms = entries.filter(entry => entry.route === "form" && entry.inflection.some(step =>
+        /\b(past|present|participle|plural|comparative|superlative)\b/i.test(step)));
+    const base = forms.find(entry => entry.term === entry.term.toLowerCase()) || forms[0];
+    if (!base) return;
+    const index = recordings.findIndex(([term,reading]) => term === base.term && reading === base.reading);
+    const groups = body.querySelectorAll("[data-group]");
+    if (index <= 0 || !groups[index]) return;
+    const link = document.createElement("button");
+    link.className = "form-link";
+    link.textContent = "→ " + base.term;
+    link.title = "Jump to " + base.term;
+    link.onclick = () => {
+        if (page.preview) togglePin();
+        const box = page.article;
+        box.scrollTop += groups[index].getBoundingClientRect().top - box.getBoundingClientRect().top;
+    };
+    groups[0].querySelector(".headword h2").after(link);
+}
+
 function updatePopup(id, prefs) {
     for (const page of [current, ...history, beforeScan?.current, ...(beforeScan?.history || [])]) {
         if (page?.profile !== id || page.data.display === prefs) continue;
@@ -434,6 +457,7 @@ function display(article, html) {
         }
     }
     applyDisplay(article, body, current);
+    linkEnglishForm(body, current);
     const characters = new Set((current.data.kanji || []).map(k => k.character));
     if (characters.size) {
         let headings = body.querySelectorAll(".headword h2");

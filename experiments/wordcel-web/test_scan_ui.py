@@ -138,6 +138,14 @@ window.onload = () => {
         check(getComputedStyle(single).listStyleType === "decimal", "number multiple senses");
         sample.classList.add("hidePartsOfSpeech");
         check(!part.offsetWidth && grammar.offsetWidth, "independent grammar visibility");
+        sample.innerHTML = '<div class="entry-senses"><ol><li><div><div class="sense-tags"><span class="grammar-label">[count]</span></div><span>House</span></div><ul><li>Home</li></ul></li><li>Other</li></ol></div>';
+        const label = sample.querySelector(".grammar-label");
+        check(label.offsetTop + label.offsetHeight > sample.querySelector("span:last-child:not(.grammar-label)").offsetTop &&
+            getComputedStyle(label).display === "inline", "sense labels share the definition line");
+        check(sample.querySelector("ul li").offsetLeft > sample.querySelector("ol li").offsetLeft, "nested sense indentation");
+        sample.innerHTML = '<section data-group><header class="headword"><h2>went</h2></header></section><section data-group>GO</section><section data-group>go</section>';
+        linkEnglishForm(sample,{data:{source:"en",entries:[{route:"exact"},...["GO","go"].map(term=>({term,reading:"",route:"form",inflection:["past"]}))],recordings:[["went",""],["GO",""],["go",""]]}});
+        check(sample.querySelector(".form-link").textContent === "→ go","link the lower-case verb");
         sample.remove();
         const homonyms = document.createElement("section");
         homonyms.className = "dictionary";
