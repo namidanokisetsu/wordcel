@@ -152,7 +152,8 @@ def smoke(app):
         create_library(packs, prepare)
         preset = dict(html='<div><slot name="dictionaries"></slot></div><slot name="headword"></slot>', css="")
         layouts = {"tr": dict(selected="Reading", presets={"Reading": preset})}
-        (root / "settings.json").write_text(json.dumps(dict(layouts=layouts, profiles={"tr":{"display":{"pinnedGrammar":True}}})))
+        display = {"pinnedGrammar": True, "pinnedInflections": True}
+        (root / "settings.json").write_text(json.dumps(dict(layouts=layouts, profiles={"tr":{"display":display}})))
         report = root / "paint.json"
         cases = [
                 ("tr", "kitaplar", ["kitap", "plural", "TDK", "book", "Masada bir kitap var."]),
