@@ -473,6 +473,8 @@ function display(article, html, page = current) {
         const name = block.dataset.dictionary;
         if (name === "turkdict") groupHomonyms(block, block.closest("[data-group]")?.querySelector("h2")?.textContent.trim());
         if (page.data.source !== "ja") {
+            for (const examples of block.querySelectorAll(".entry-senses details.example:not(.examples-section)"))
+                examples.classList.add("examples-section");
             groupEntryLabels(block);
             for (const tag of block.querySelectorAll("li .sense-tags > .part-of-speech")) {
                 const label = tag.textContent.trim().toLowerCase();

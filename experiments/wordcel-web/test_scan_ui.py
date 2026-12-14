@@ -179,6 +179,14 @@ window.onload = () => {
         examples.firstChild.click();
         applyDisplay(sample, sample, {data:{display:{dictionaryLabels:false}}}, {});
         check(examples.open, "manual expansion survives unrelated preferences");
+        sample.lang = "tr";
+        display(sample, '<section class="dictionary" data-dictionary="turkdict"><div class="entry-senses"><div class="sense">To do.<details class="example"><summary>Examples</summary><div>Ödevini yaptın mı?</div><div>İlkokulu burada yapmış.</div></details></div></div></section>',
+            {sample:true, data:{source:"tr", display:limited}});
+        const turkdictExamples = sample.querySelector("details.example");
+        check(turkdictExamples.open && !turkdictExamples.firstElementChild.offsetHeight &&
+            turkdictExamples.children[1].offsetHeight && !turkdictExamples.lastElementChild.offsetHeight &&
+            parseFloat(getComputedStyle(turkdictExamples.children[1]).borderInlineStartWidth) >= 2,
+            "TurkDict examples use the inline rule and limit");
         sample.innerHTML = '<section data-group><header class="headword"><h2>went</h2></header></section><section data-group>GO</section><section data-group>go</section>';
         linkEnglishForm(sample,{article:sample,data:{source:"en",entries:[{route:"exact"},...["GO","go","wend"].map(term=>({term,reading:"",route:"form",inflection:["past simple"]}))],recordings:[["went",""],["GO",""],["go",""]]}});
         check(sample.querySelector(".form-link").textContent === "→ go","link the lower-case verb");
