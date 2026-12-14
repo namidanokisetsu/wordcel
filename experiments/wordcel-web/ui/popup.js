@@ -395,6 +395,21 @@ function groupEntryLabels(block) {
     }
 }
 
+function groupExamples(block) {
+    for (const examples of block.querySelectorAll(".entry-senses details.example:not(.examples-section)")) {
+        const previous = examples.previousSibling;
+        if (block.dataset.dictionary === "turkdict" && previous?.matches?.("details.examples-section") &&
+            previous.firstElementChild?.localName === "summary" && examples.firstElementChild?.localName === "summary") {
+            previous.firstElementChild.textContent = "Examples";
+            examples.firstElementChild.remove();
+            previous.append(...examples.childNodes);
+            examples.remove();
+        } else {
+            examples.classList.add("examples-section");
+        }
+    }
+}
+
 function linkEnglishForm(body, page) {
     const {entries, recordings} = page.data;
     if (page.data.source !== "en" || entries?.[0]?.route !== "exact" || !recordings?.length) return;
@@ -473,8 +488,7 @@ function display(article, html, page = current) {
         const name = block.dataset.dictionary;
         if (name === "turkdict") groupHomonyms(block, block.closest("[data-group]")?.querySelector("h2")?.textContent.trim());
         if (page.data.source !== "ja") {
-            for (const examples of block.querySelectorAll(".entry-senses details.example:not(.examples-section)"))
-                examples.classList.add("examples-section");
+            groupExamples(block);
             groupEntryLabels(block);
             for (const tag of block.querySelectorAll("li .sense-tags > .part-of-speech")) {
                 const label = tag.textContent.trim().toLowerCase();

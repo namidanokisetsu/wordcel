@@ -180,9 +180,22 @@ window.onload = () => {
         applyDisplay(sample, sample, {data:{display:{dictionaryLabels:false}}}, {});
         check(examples.open, "manual expansion survives unrelated preferences");
         sample.lang = "tr";
-        display(sample, '<section class="dictionary" data-dictionary="turkdict"><div class="entry-senses"><div class="sense">To do.<details class="example"><summary>Examples</summary><div>Ödevini yaptın mı?</div><div>İlkokulu burada yapmış.</div></details></div></div></section>',
-            {sample:true, data:{source:"tr", display:limited}});
-        const turkdictExamples = sample.querySelector("details.example");
+        display(sample, '<section class="dictionary" data-dictionary="turkdict"><div class="entry-senses">' +
+            '<div class="sense">18. Bir durumdan başka bir duruma geçmek' +
+            '<details class="example"><summary>Example</summary><div>Dörtnala kalkmak.</div></details>' +
+            '<details class="example"><summary>Example</summary><div>Tırısa kalkmak.</div></details></div>' +
+            '<div class="sense">19. Başka yere gitmek' +
+            '<details class="example"><summary>Example</summary><div>Köye kalktılar.</div></details></div></div></section>',
+            {sample:true, data:{source:"tr"}});
+        const turkdictBlocks = sample.querySelectorAll("details.example"), turkdictExamples = turkdictBlocks[0];
+        check(turkdictBlocks.length === 2 && turkdictExamples.firstElementChild.textContent === "Examples" &&
+            turkdictExamples.children.length === 3 && !turkdictExamples.open && !turkdictBlocks[1].open,
+            "one TurkDict disclosure per meaning");
+        turkdictExamples.firstElementChild.click();
+        check(turkdictExamples.lastElementChild.offsetHeight &&
+            parseFloat(getComputedStyle(turkdictExamples.lastElementChild).borderInlineStartWidth) >= 2 &&
+            !turkdictBlocks[1].open, "expanded TurkDict examples have lines");
+        applyDisplay(sample, sample, {data:{display:limited}});
         check(turkdictExamples.open && !turkdictExamples.firstElementChild.offsetHeight &&
             turkdictExamples.children[1].offsetHeight && !turkdictExamples.lastElementChild.offsetHeight &&
             parseFloat(getComputedStyle(turkdictExamples.children[1]).borderInlineStartWidth) >= 2,
