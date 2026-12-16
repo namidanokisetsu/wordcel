@@ -16,7 +16,7 @@ for (const edge of ["n", "s", "e", "w", "nw", "ne", "sw", "se"]) {
     document.body.append(grip);
 }
 const tags = new Set("section header div p h2 h3 ol ul li span small b strong i em u s br hr blockquote table tbody tr td th sup sub ruby rt details summary".split(" "));
-const styles = "color background-color font-size font-weight font-style text-decoration border border-radius margin margin-left padding-left text-align".split(" ");
+const styles = "color background-color font-size font-weight font-style text-decoration border border-color border-radius margin margin-left margin-top padding-left padding-right padding-top padding-bottom text-align".split(" ");
 let revision = 0, pinned = false, current = null, pending = null;
 let inFlight = null, composing = false;
 let timing = false, probe = false;

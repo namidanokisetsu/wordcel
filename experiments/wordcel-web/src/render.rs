@@ -83,6 +83,40 @@ fn children_html(
     flush_labels(&mut labels, out);
 }
 
+// Only emit bounded relative lengths and literal colors. Never interpolate a
+// dictionary stylesheet or arbitrary CSS into the popup.
+fn example_style(style: &Value, out: &mut String) {
+    let mut css = String::new();
+    for (field, property) in [
+        ("fontSize", "font-size"),
+        ("marginTop", "margin-top"),
+        ("paddingTop", "padding-top"),
+        ("paddingRight", "padding-right"),
+        ("paddingBottom", "padding-bottom"),
+        ("paddingLeft", "padding-left"),
+        ("borderRadius", "border-radius"),
+    ] {
+        if let Some(size) = style[field]
+            .as_str()
+            .and_then(|v| v.strip_suffix("em"))
+            .and_then(|n| n.parse::<f32>().ok())
+            .filter(|n| (0.0..=2.0).contains(n) && (field != "fontSize" || *n >= 0.6))
+        {
+            write!(css, "{property}:{size}em;").unwrap();
+        }
+    }
+    if let Some(hex) = style["borderColor"]
+        .as_str()
+        .and_then(|v| v.strip_prefix('#'))
+        .filter(|v| v.len() == 6 && v.bytes().all(|b| b.is_ascii_hexdigit()))
+    {
+        write!(css, "border-color:#{hex};").unwrap();
+    }
+    if !css.is_empty() {
+        write!(out, r#" style="{css}""#).unwrap();
+    }
+}
+
 fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<String>) {
     match node {
         Value::String(s) => out.push_str(&escape(s)),
@@ -175,6 +209,9 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
                     (true, true) => out.push_str(r#" style="font-weight:bold;font-style:italic""#),
                     (true, false) => out.push_str(r#" style="font-weight:bold""#),
                     (false, true) => out.push_str(r#" style="font-style:italic""#),
+                    _ if matches!(kind, "examples" | "example-translation") => {
+                        example_style(style, out)
+                    }
                     _ => {}
                 }
                 out.push('>');
@@ -447,6 +484,24 @@ fn stressed_reading_and_related_words() {
     content(&nodes, &mut html, "", &mut HashSet::new());
     assert!(html.contains("[inanimate · masculine]"));
     assert!(html.contains("Synonyms</small></p>ито́г"));
+}
+
+#[test]
+fn structured_examples_allow_only_bounded_styles() {
+    let mut html = String::new();
+    content(
+        &serde_json::json!({"tag":"div","data":{"content":"example-translation"},
+        "content":"One", "style":{"fontSize":"0.92em","paddingTop":"0.3em",
+        "paddingLeft":"100em","marginTop":"0;display:none","borderColor":"#429e93",
+        "backgroundImage":"url(https://example.org)"}}),
+        &mut html,
+        "",
+        &mut HashSet::new(),
+    );
+    assert_eq!(
+        html,
+        r#"<div class="example-translation" style="font-size:0.92em;padding-top:0.3em;border-color:#429e93;">One</div>"#
+    );
 }
 
 #[test]
