@@ -382,7 +382,11 @@ window.onload = () => {
             kanji:[{character:"猫", meanings:["cat"],onyomi:["ビョウ"],source:"A"}, {character:"猫", meanings:["cat","feline"],kunyomi:["ねこ"],source:"B",examples:[{w:"子猫",r:"こねこ",m:"kitten"}],components:[{c:"苗",m:"seedling"}]}],
              full:'<section data-group><header class="headword"><h2>猫犬</h2></header></section><p>Preview</p><div class="example">Example</div><details><summary>More</summary></details>' + "<p>Meaning</p>".repeat(100)});
         const example = current.article.querySelector(".example");
-        receive({...current.data,generation:123,ankiToken:9});
+        const anchor = {point:[120,80],area:[0,0,800,600]};
+        receive({...current.data,anchor,generation:121});
+        receive({...current.data,anchor:{...anchor},context:"new a test",span:[6,10],generation:122});
+        check(current.article.querySelector(".example") === example && current.sentence.textContent === "new a test", "same word in refreshed paragraph");
+        receive({...current.data,context:"a test",span:undefined,generation:123,ankiToken:9});
         check(current.article.querySelector(".example") === example && current.data.generation === 123, "stable hover");
         const chain = document.createElement("div");
         chain.className = "metadata grammar";

@@ -209,7 +209,11 @@ impl Scan {
             && (b == self.size[1] as i32 || y < b - dy)
     }
 
-    fn hit<'a>(&'a self, point: [i32; 2], language: &'a str) -> Option<Hit<'a>> {
+    fn hit<'a>(
+        &'a self,
+        point: [i32; 2],
+        language: &'a str,
+    ) -> Option<(Hit<'a>, ocr::BoundingBox)> {
         let [l, t, r, b] = self
             .crop
             .unwrap_or([0, 0, self.size[0] as i32, self.size[1] as i32]);
@@ -217,11 +221,18 @@ impl Scan {
             (point[0] - l) as f64 / (r - l) as f64,
             (point[1] - t) as f64 / (b - t) as f64,
         ];
-        self.frame.hit(point, language)
+        let (hit, mut word) = self.frame.hit_with_bounds(point, language)?;
+        // Compare words in image pixels even when a refresh moves the OCR crop.
+        word.center_x = l as f64 + word.center_x * (r - l) as f64;
+        word.center_y = t as f64 + word.center_y * (b - t) as f64;
+        word.width *= (r - l) as f64;
+        word.height *= (b - t) as f64;
+        Some((hit, word))
     }
 
     fn select(&self, point: [i32; 2], language: &str) -> Option<Selection> {
-        self.hit(point, language).map(|hit| self.selection(hit))
+        self.hit(point, language)
+            .map(|(hit, _)| self.selection(hit))
     }
 
     fn selection(&self, hit: Hit<'_>) -> Selection {

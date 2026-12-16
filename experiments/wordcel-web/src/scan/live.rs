@@ -13,6 +13,59 @@ use std::sync::{
 use std::time::Duration;
 use tao::event_loop::EventLoopProxy;
 
+use wordcel_web::{
+    language::unspaced,
+    ocr::{BoundingBox, Hit},
+};
+
+struct HoverWord {
+    origin: [i32; 2],
+    bounds: BoundingBox,
+    text: String,
+    query: String,
+    start: usize,
+    end: usize,
+}
+
+fn contains_word_point(b: BoundingBox, x: f64, y: f64) -> bool {
+    (x - b.center_x).abs() <= b.width / 2. && (y - b.center_y).abs() <= b.height / 2.
+}
+
+impl HoverWord {
+    fn matches(&self, hit: &Hit<'_>, word: BoundingBox) -> bool {
+        if unspaced(hit.language) {
+            return self.start == hit.start && self.end == hit.end && self.text == hit.text;
+        }
+        self.query == hit.query
+            && contains_word_point(self.bounds, word.center_x, word.center_y)
+            && contains_word_point(word, self.bounds.center_x, self.bounds.center_y)
+    }
+}
+
+impl Scan {
+    fn hover_hit<'a>(
+        &'a self,
+        point: [i32; 2],
+        language: &'a str,
+        last: Option<&HoverWord>,
+    ) -> Option<(Hit<'a>, BoundingBox)> {
+        self.hit(point, language).or_else(|| {
+            // A refreshed box can shrink under the pointer. Only bridge that
+            // gap if the word is still present at its original center.
+            let old = last?;
+            let b = old.bounds;
+            if unspaced(language) || !contains_word_point(b, point[0] as f64, point[1] as f64) {
+                return None;
+            }
+            self.hit(
+                [b.center_x.round() as i32, b.center_y.round() as i32],
+                language,
+            )
+            .filter(|(hit, word)| old.matches(hit, *word))
+        })
+    }
+}
+
 pub const PEEK_DELAY: Duration = Duration::from_millis(450);
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
@@ -471,7 +524,7 @@ impl Session {
             let mut refresh = None;
             let mut display = None;
             let mut frame = None;
-            let mut last = None;
+            let mut last: Option<HoverWord> = None;
             let mut peeking = false;
             let mut mouse = is_pressed(&keys.pin);
             let mut ticket = 0;
@@ -625,28 +678,32 @@ impl Session {
                     continue;
                 }
                 cursor = Some(point);
-                if let Some(hit) = scan.hit(
-                    if regional {
-                        local.unwrap()
-                    } else {
-                        screen.pixel(point, scan.size)
-                    },
-                    &language,
-                ) {
-                    // A pointer move within a word should not clone the paragraph or snapshot.
-                    if last
-                        .as_ref()
-                        .is_some_and(|(text, start, end): &(String, usize, usize)| {
-                            *start == hit.start && *end == hit.end && text == hit.text
-                        })
-                    {
+                let pixel = if regional {
+                    local.unwrap()
+                } else {
+                    screen.pixel(point, scan.size)
+                };
+                if let Some((hit, bounds)) = scan.hover_hit(pixel, &language, last.as_ref()) {
+                    let same = last.as_ref().filter(|old| old.matches(&hit, bounds));
+                    if same.is_some_and(|old| {
+                        old.start == hit.start && old.end == hit.end && old.text == hit.text
+                    }) {
                         continue;
                     }
                     let mut selection = scan.selection(hit);
-                    last = Some((selection.text.clone(), selection.start, selection.end));
+                    let (origin, bounds) =
+                        same.map_or((point, bounds), |old| (old.origin, old.bounds));
+                    last = Some(HoverWord {
+                        origin,
+                        bounds,
+                        text: selection.text.clone(),
+                        query: selection.query.clone(),
+                        start: selection.start,
+                        end: selection.end,
+                    });
                     selection.generation = NEXT.fetch_add(1, SeqCst);
                     generation.store(selection.generation, SeqCst);
-                    selection.anchor = Some(screen.anchor(point, selection.vertical));
+                    selection.anchor = Some(screen.anchor(origin, selection.vertical));
                     if commands.send(Action::Scanned(Ok(selection))).is_err() {
                         break;
                     }
@@ -658,4 +715,55 @@ impl Session {
         });
         session
     }
+}
+
+#[test]
+fn refreshed_hover_tracks_one_occurrence_across_crops() {
+    use wordcel_web::ocr::{Frame, Paragraph, Word};
+    let frame = |left, prefix: &str, term: &str, width| {
+        let word = |x| Word {
+            text: term.into(),
+            bounds: Some(BoundingBox {
+                center_x: (x - left) as f64 / 200.,
+                center_y: 0.5,
+                width,
+                height: 0.5,
+            }),
+            source_start: None,
+        };
+        Scan {
+            snapshot: None,
+            size: [400, 100],
+            crop: Some([left, 0, left + 200, 100]),
+            frame: Frame::new(vec![Paragraph {
+                source_lines: vec![],
+                full_text: format!("{prefix}{term} {term}"),
+                words: vec![word(100), word(160)],
+                bounds: None,
+                is_vertical: false,
+            }]),
+        }
+    };
+    let initial = frame(0, "", "var", 0.2);
+    let (hit, bounds) = initial.hit([90, 50], "tr").unwrap();
+    let last = HoverWord {
+        origin: [90, 50],
+        bounds,
+        text: hit.text.into(),
+        query: hit.query.into(),
+        start: hit.start,
+        end: hit.end,
+    };
+    let refreshed = frame(20, "bir ", "var", 0.16);
+    for x in 81..120 {
+        let (hit, word) = refreshed.hover_hit([x, 52], "tr", Some(&last)).unwrap();
+        assert_ne!(last.start, hit.start);
+        assert!(last.matches(&hit, word));
+    }
+    assert!(refreshed.hover_hit([130, 52], "tr", Some(&last)).is_none());
+    let (hit, word) = refreshed.hover_hit([160, 52], "tr", Some(&last)).unwrap();
+    assert!(!last.matches(&hit, word));
+    assert!(frame(20, "", "yok", 0.16)
+        .hover_hit([81, 52], "tr", Some(&last))
+        .is_none());
 }

@@ -155,6 +155,14 @@ impl Frame {
     }
 
     pub fn hit<'a>(&'a self, point: [f64; 2], language: &'a str) -> Option<Hit<'a>> {
+        self.hit_with_bounds(point, language).map(|(hit, _)| hit)
+    }
+
+    pub fn hit_with_bounds<'a>(
+        &'a self,
+        point: [f64; 2],
+        language: &'a str,
+    ) -> Option<(Hit<'a>, BoundingBox)> {
         let interpolate = unspaced(language);
         for prepared in &self.0 {
             let p = &prepared.paragraph;
@@ -218,14 +226,14 @@ impl Frame {
                     pointed_start: None,
                 };
                 if !interpolate {
-                    return Some(hit);
+                    return Some((hit, b));
                 }
                 let scale = |v| if v == 0.0 { 1.0 } else { v };
                 let distance = ((point[0] - b.center_x) / scale(b.width)).powi(2)
                     + ((point[1] - b.center_y) / scale(b.height)).powi(2);
                 if distance < best {
                     best = distance;
-                    nearest = Some(hit)
+                    nearest = Some((hit, b))
                 }
             }
             if nearest.is_some() {

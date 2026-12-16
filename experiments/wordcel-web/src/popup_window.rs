@@ -244,10 +244,10 @@ impl PopupWindow {
             if window.outer_position().ok() != Some(position.to_physical(scale)) {
                 window.set_outer_position(position);
             }
-            window.set_inner_size(LogicalSize::new(
-                (w - frame_w).max(1) as f64,
-                (h - frame_h).max(1) as f64,
-            ));
+            let size = LogicalSize::new((w - frame_w).max(1) as f64, (h - frame_h).max(1) as f64);
+            if window.inner_size() != size.to_physical(scale) {
+                window.set_inner_size(size);
+            }
         } else {
             window.set_inner_size(LogicalSize::new(inner.width, f64::from(target)));
         }
