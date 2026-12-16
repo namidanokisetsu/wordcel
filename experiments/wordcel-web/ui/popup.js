@@ -565,7 +565,8 @@ function display(article, html, page = current) {
         }
         kanjiCards(body, page.data.kanji, characters, page);
     }
-    if (page.fromHover && (page.sample || page.data.display?.pinnedSentence) && page.data.context) {
+    page.passage = body.querySelector(".lookup-text");
+    if (!page.passage && page.fromHover && (page.sample || page.data.display?.pinnedSentence) && page.data.context) {
         const sentence = document.createElement("button");
         sentence.className = "context";
         sentence.dir = "auto";
@@ -596,11 +597,11 @@ function display(article, html, page = current) {
     article.replaceChildren(body);
 }
 
-function lookup(text, {preview = false, offset = 0, profile = language.value, nested = false, vertical = false, restored = null, preferred = null} = {}) {
+function lookup(text, {preview = false, offset = 0, profile = language.value, nested = false, selection = false, vertical = false, restored = null, preferred = null} = {}) {
     if (preview && pinned) return;
     if (pending && pending.text === text && pending.preview === preview && pending.offset === offset
         && pending.profile === profile && pending.nested === nested && pending.vertical === vertical && pending.restored === restored && pending.preferred === preferred) return;
-    pending = {id: ++revision, text, preview, offset, profile, nested, vertical, restored, preferred, start: performance.now()};
+    pending = {id: ++revision, text, preview, offset, profile, nested, selection, vertical, restored, preferred, start: performance.now()};
     statusText.textContent = "";
     dispatch();
 }
@@ -669,7 +670,8 @@ function show(data) {
     if (!nested) fit(preview);
     visits.display(current, preview ? "hover" : "manual", Boolean(restored));
     if (!probe && (current.fromHover || selection)) recordings.autoplay(current, "lookup", beforeScan?.played);
-    if (translate) window.translateCurrent();
+    if (translate || (!preview && !restored && selection && data.autoTranslate))
+        window.translateCurrent();
     painted(data.id, start);
 }
 
@@ -1572,7 +1574,8 @@ back.onclick = () => {
     statusText.textContent = "";
     controls();
     visits.display(current, "manual", true);
-    if (current.selection) getSelection().setBaseAndExtent(...current.selection);
+    if (current.selection && current.selection[0].isConnected && current.selection[2].isConnected)
+        getSelection().setBaseAndExtent(...current.selection);
 };
 function lookupSelection() {
     const selection = getSelection();
@@ -1580,7 +1583,7 @@ function lookupSelection() {
     const word = selection.toString().trim();
     if (!word || Array.from(word).length > 2000) return false;
     if (beforeScan && current.fromHover && !pinned) togglePin();
-    lookup(word, {nested:true});
+    lookup(word, {nested:true, selection:true});
     return true;
 }
 window.toggleSearch = () => {
@@ -1588,7 +1591,7 @@ window.toggleSearch = () => {
     if (document.activeElement === query) {
         const part = query.value.slice(query.selectionStart, query.selectionEnd).trim();
         if (part && part !== query.value.trim()) {
-            lookup(part, {nested:true});
+            lookup(part, {nested:true, selection:true});
             return;
         }
     }

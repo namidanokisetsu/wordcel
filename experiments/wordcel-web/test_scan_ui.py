@@ -516,6 +516,36 @@ window.onload = () => {
         check(pinned && current.fromHover && current.article.innerText === "Nested", "nested page");
         back.click();
         check(current.article.scrollTop === top && getSelection().toString() === "Prev", "nested back " + [current.article.scrollTop,top,getSelection().toString(),current.selection]);
+        const phrase = "Dudakları uzatıp soluğu kuvvetle çekerek emmek";
+        const original = current.article;
+        const phraseNode = document.createTextNode(phrase);
+        original.firstElementChild.append(phraseNode);
+        getSelection().setBaseAndExtent(phraseNode,0,phraseNode,phrase.length);
+        for (const automatic of [false,true]) {
+            window.toggleSearch();
+            const request = sent.at(-1);
+            check(request.action === "lookup" && request.text === phrase, "nested sentence request");
+            receive({version:1,type:"result",id:request.id,source:"tr",target:"en",entries:[],
+                text:phrase,context:phrase,display:{pinnedSentence:true},autoTranslate:automatic,
+                full:'<p class="lookup-text" dir="auto">' + phrase + '</p>'});
+            const passage = current.article.querySelector(".lookup-text");
+            check(passage?.innerText === phrase && !current.sentence && pinned, "selected source once");
+            if (!automatic) {
+                check(element("translated").hidden, "manual translation only");
+                translate.click();
+            }
+            const task = sent.at(-1);
+            check(task.action === "translate" && task.text === phrase && task.source === "tr", "translate selection");
+            receive({version:1,type:"translation",id:task.id,value:"translated passage",done:true});
+            check(passage.nextElementSibling === element("translated") &&
+                current.article.innerText.includes("translated passage") &&
+                !current.article.innerText.includes("No entry found"), "inline translated passage");
+            back.click();
+            check(current.article === original && getSelection().toString() === phrase &&
+                element("translated").innerText.includes("done"), "restore source and translation");
+        }
+        phraseNode.remove();
+        getSelection().setBaseAndExtent(text, 0, text, 4);
         current.data.selectionLookup = true;
         text.parentNode.dispatchEvent(new MouseEvent("mouseup", {bubbles:true}));
         check(sent.at(-1).text === "Prev", "automatic selection");

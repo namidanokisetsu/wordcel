@@ -438,6 +438,12 @@ impl Desktop {
         }
         let (start, end, result) = found;
         let (text, start, end) = context.unwrap_or((text, start, end));
+        let auto_translate = !preview && context.is_none() && {
+            let settings = self.translation_for(&owner);
+            settings.enabled
+                && ((settings.auto_sentences && sentence(text))
+                    || (settings.auto_miss && result.entries.is_empty() && result.kanji.is_empty()))
+        };
         let page = self.present(id, text, preview, start, end, result, None, &owner);
         if owner != profile {
             self.search
@@ -445,6 +451,9 @@ impl Desktop {
                 .configure(self.settings["dictionaries"].get(profile));
         }
         let mut page = page?;
+        if auto_translate {
+            page["autoTranslate"] = true.into();
+        }
         if matches.len() > 1 || owner != profile {
             page["matches"] = json!(matches);
         }

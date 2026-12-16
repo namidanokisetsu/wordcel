@@ -154,6 +154,8 @@ pub struct Settings {
     pub profile: String,
     pub backend: String,
     pub keep_warm: bool,
+    pub auto_sentences: bool,
+    pub auto_miss: bool,
     pub auto_start: bool,
     #[serde(skip)]
     pub authorization: Option<String>,
@@ -170,6 +172,8 @@ impl Default for Settings {
             profile: "compact".into(),
             backend: "automatic".into(),
             keep_warm: false,
+            auto_sentences: false,
+            auto_miss: false,
             auto_start: true,
             authorization: None,
             endpoint: "http://127.0.0.1:8766/v1".into(),

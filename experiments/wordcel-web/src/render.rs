@@ -410,7 +410,18 @@ pub fn render<'a>(
         html.push_str("</div></section>");
     }
     if result.entries.is_empty() {
-        write!(html, "<p>{}</p>", escape(&result.message)).unwrap();
+        // The source is the useful result for passages and unmatched selections.
+        if result.kanji.is_empty() && result.analyses.is_empty() && !result.text.trim().is_empty() {
+            write!(
+                html,
+                r#"<p class="lookup-text" dir="auto">{}</p>"#,
+                escape(result.text.trim())
+            )
+            .unwrap();
+        }
+        if !result.message.is_empty() && result.message != "No entry found." {
+            write!(html, "<p>{}</p>", escape(&result.message)).unwrap();
+        }
         for (i, s) in result.suggestions.iter().enumerate() {
             write!(html, "<a href=\"suggest:{i}\">{}</a> ", escape(s)).unwrap();
         }
@@ -484,6 +495,25 @@ fn stressed_reading_and_related_words() {
     content(&nodes, &mut html, "", &mut HashSet::new());
     assert!(html.contains("[inanimate · masculine]"));
     assert!(html.contains("Synonyms</small></p>ито́г"));
+}
+
+#[test]
+fn unmatched_passage_keeps_selectable_source_and_suggestions() {
+    let result = SearchResult {
+        text: "Dudakları uzatıp soluğu kuvvetle çekerek emmek\n<test>".into(),
+        source: "tr".into(),
+        target: "en".into(),
+        entries: vec![],
+        kanji: vec![],
+        suggestions: vec!["emmek".into()],
+        message: "No entry found.".into(),
+        matched_length: 0,
+        analyses: vec![],
+    };
+    let (html, _) = render(&result, &mut HashSet::new(), false);
+    assert!(html.contains("Dudakları uzatıp soluğu kuvvetle çekerek emmek\n&lt;test&gt;"));
+    assert!(!html.contains("No entry found."));
+    assert!(html.contains("suggest:0"));
 }
 
 #[test]

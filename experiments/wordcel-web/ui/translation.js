@@ -11,6 +11,9 @@ function localTranslation(element, send, page) {
     }
     function display() {
         if (active && page() !== active) cancel();
+        // Keep a passage and its output together in one scrollable article.
+        const anchor = page()?.passage || element("pages");
+        if (anchor.nextElementSibling !== box) anchor.after(box);
         const unavailable = !settings || !!page()?.preview || page()?.data.otherTranslation === false || !!page()?.kanjiPanel;
         button.hidden = unavailable || page()?.data.display?.translateButton === false;
         button.disabled = unavailable || !page();

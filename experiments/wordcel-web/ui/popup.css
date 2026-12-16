@@ -251,6 +251,8 @@ dialog::backdrop { background: rgb(0 0 0 / 55%) }
 #anki-fields :is(input, select) { flex: 1; min-width: 0 }
 
 #translated { white-space: pre-wrap; max-height: 35%; overflow: auto; overflow-wrap: anywhere; border-top: 1px solid var(--border); padding-block: .4em }
+article .lookup-text { white-space:pre-wrap; font-size:var(--sentence-size,inherit); line-height:1.45 }
+article #translated { max-height:none; overflow:visible; margin-block-start:.5em; line-height:1.45 }
 #translation-close { float: right }
 
 #audio-list > div { display: flex; align-items: center; gap: .4em }

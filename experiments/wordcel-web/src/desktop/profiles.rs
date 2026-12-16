@@ -177,6 +177,8 @@ fn reset(settings: &mut Value, id: &str, scope: &str) -> Result<()> {
         if let Some(translation) = scoped(settings, "translation", id) {
             translation.remove("chunk_size");
             translation.remove("stream");
+            translation.remove("auto_sentences");
+            translation.remove("auto_miss");
         }
     }
     if applies("audio") {

@@ -313,6 +313,8 @@ fn convert(ini: &Ini) -> Result<Value> {
             .and_then(|s| serde_json::from_str::<wordcel_web::translation::Settings>(&s).ok())
         {
             item.enabled = get("translation_enabled").is_none() || enabled("translation_enabled");
+            item.auto_sentences = enabled("auto_translate_sentences");
+            item.auto_miss = enabled("auto_translate_miss");
             if item.provider == "server" {
                 item.auto_start = true;
             } else if let Some(shared) = get("translation_connection").filter(|s| !s.is_empty()) {
