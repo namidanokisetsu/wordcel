@@ -424,9 +424,18 @@ function enhancedEntries(block) {
         }
         const usage = sense.querySelector(":scope > .grammar-label");
         if (usage) {
-            usage.className = "usage";
-            usage.textContent = usage.textContent.replace(/^\[|\]$/g, "");
-            if (heading && !continued) heading.after(usage);
+            const definition = sense.querySelector('div[lang="tr"]:not(.example *)');
+            const badges = document.createDocumentFragment();
+            for (const text of usage.textContent.replace(/^\[|\]$/g, "").split(" \u00b7 ")) {
+                const tag = document.createElement("span");
+                tag.className = "usage";
+                tag.textContent = text;
+                badges.append(tag, " ");
+            }
+            if (definition) {
+                usage.remove();
+                definition.prepend(badges);
+            } else usage.replaceWith(badges);
         }
     }
     block.classList.toggle("numbered", number > 1);

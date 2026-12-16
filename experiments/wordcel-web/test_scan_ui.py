@@ -191,7 +191,7 @@ window.onload = () => {
         pages.append(enhanced);
         const rows = ["adjective","adjective","noun","adjective","adjective","adjective"].map(part =>
             '<div class="entry-senses"><div class="part-of-speech">' + part + '</div><div class="sense">' +
-            '<span class="grammar-label">[figurative]</span><div class="sense"><div class="reading-heading"><span class="gloss">there is</span></div>' +
+            '<span class="grammar-label">[figurative · dated]</span><div class="sense"><div class="reading-heading"><span class="gloss">there is</span></div><div lang="tr">Meaning</div>' +
             '<div class="example example-card" style="border-color:#429e93"><span class="example-keyword">Bir</span><div class="example-translation">One</div></div>' +
             '<div class="example example-card">Two</div></div></div></div>').join("");
         display(enhanced, '<section class="dictionary" data-dictionary="turkdict Enhanced - Bilingual - All labels (EN)">' +
@@ -199,7 +199,14 @@ window.onload = () => {
             {data:{source:"tr",display:{examplesPerMeaning:1}}});
         check([...enhanced.querySelectorAll(".part-of-speech")].map(t=>t.textContent).join() === "adjective,noun,adjective", "adjacent POS");
         check([...enhanced.querySelectorAll(".sense-number")].map(t=>t.textContent).join() === "1.,2.,3.,4.,5.,6.", "overview and numbering");
-        check(enhanced.querySelectorAll(".usage").length === 6 && enhanced.querySelectorAll(".example-card[hidden]").length === 6, "usage and example limit");
+        const taggedDefinition = enhanced.querySelector('div[lang="tr"]');
+        check(taggedDefinition.textContent === "figurative dated Meaning" && taggedDefinition.children.length === 2, "inline sense badges");
+        const meaningRange = document.createRange();
+        meaningRange.selectNodeContents(taggedDefinition.lastChild);
+        const firstLine = meaningRange.getBoundingClientRect();
+        const badge = taggedDefinition.firstElementChild.getBoundingClientRect();
+        check(badge.bottom > firstLine.top && badge.top < firstLine.bottom, "tag shares the definition line");
+        check(enhanced.querySelectorAll(".usage").length === 12 && enhanced.querySelectorAll(".example-card[hidden]").length === 6, "usage and example limit");
         check(getComputedStyle(enhanced.querySelector(".gloss")).fontWeight >= 600, "gloss emphasis");
         const card = enhanced.querySelector(".example-card");
         for (const accent of ["rgb(130, 170, 255)", "rgb(255, 146, 208)"]) {
