@@ -1,10 +1,12 @@
 use super::{Engine, Provider};
 use image::DynamicImage;
+use std::sync::{atomic::AtomicBool, Arc};
 use std::sync::{mpsc, OnceLock};
 use wordcel_web::{ocr::Paragraph, Result};
 
 struct Request {
     provider: Provider,
+    stopped: Option<Arc<AtomicBool>>,
     image: Option<DynamicImage>,
     reply: mpsc::Sender<std::result::Result<Vec<Paragraph>, String>>,
 }
@@ -18,6 +20,7 @@ fn worker() -> &'static mpsc::Sender<Request> {
             let mut active: Option<(Provider, Engine)> = None;
             for Request {
                 provider,
+                stopped,
                 image,
                 reply,
             } in requests
@@ -36,7 +39,7 @@ fn worker() -> &'static mpsc::Sender<Request> {
                         .as_ref()
                         .unwrap()
                         .1
-                        .scan(image)
+                        .scan(image, stopped.as_deref())
                         .map_err(|e| e.to_string()),
                     None => Ok(Vec::new()),
                 };
@@ -47,12 +50,16 @@ fn worker() -> &'static mpsc::Sender<Request> {
     })
 }
 
-pub(super) struct Recognizer(Provider);
+pub(super) struct Recognizer {
+    provider: Provider,
+    pub(super) stopped: Option<Arc<AtomicBool>>,
+}
 
 impl Provider {
     pub fn preload(&self) {
         let _ = worker().send(Request {
             provider: self.clone(),
+            stopped: None,
             image: None,
             reply: mpsc::channel().0,
         });
@@ -60,7 +67,10 @@ impl Provider {
 }
 impl Recognizer {
     pub(super) fn new(provider: &Provider) -> Result<Self> {
-        let engine = Self(provider.clone());
+        let engine = Self {
+            provider: provider.clone(),
+            stopped: None,
+        };
         engine.request(None)?;
         Ok(engine)
     }
@@ -68,7 +78,8 @@ impl Recognizer {
         let (reply, result) = mpsc::channel();
         worker()
             .send(Request {
-                provider: self.0.clone(),
+                provider: self.provider.clone(),
+                stopped: self.stopped.clone(),
                 image,
                 reply,
             })

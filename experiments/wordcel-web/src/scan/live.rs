@@ -415,13 +415,14 @@ impl Session {
         let language = provider.language.clone();
         let errors = proxy.clone();
         std::thread::spawn(move || {
-            let engine = match Recognizer::new(&provider) {
+            let mut engine = match Recognizer::new(&provider) {
                 Ok(engine) => engine,
                 Err(e) => {
                     let _ = errors.send_event(Message::Live(id, Event::End(Some(e.to_string()))));
                     return;
                 }
             };
+            engine.stopped = Some(stop.clone());
             let mut frozen = None;
             let mut previous_ticket = None;
             for (ticket, screen, regional, moved) in rx {
@@ -455,7 +456,7 @@ impl Session {
                     if let Some(point) = moved {
                         let image = frozen.as_ref().ok_or("Missing frozen screen")?;
                         return Scan::pointed(
-                            &engine,
+                            |image| engine.scan(image),
                             Arc::clone(image),
                             screen,
                             point,
@@ -479,8 +480,13 @@ impl Session {
                     let recognize = |image: image::DynamicImage| -> wordcel_web::Result<_> {
                         if let Some(p) = point.filter(|_| provider.paddle) {
                             let pixels = Arc::new(image);
-                            let scan =
-                                Scan::pointed(&engine, pixels.clone(), screen, p, screenshot)?;
+                            let scan = Scan::pointed(
+                                |image| engine.scan(image),
+                                pixels.clone(),
+                                screen,
+                                p,
+                                screenshot,
+                            )?;
                             Ok((scan, Some(pixels)))
                         } else {
                             Ok((Scan::recognize(&engine, image, screenshot)?, None))
@@ -741,7 +747,8 @@ fn refreshed_hover_tracks_one_occurrence_across_crops() {
                 words: vec![word(100), word(160)],
                 bounds: None,
                 is_vertical: false,
-            }]),
+            }])
+            .into(),
         }
     };
     let initial = frame(0, "", "var", 0.2);

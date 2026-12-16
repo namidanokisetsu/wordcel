@@ -41,10 +41,14 @@ impl Engine {
         }
         Ok(Self::System(ocr::Recognizer::new(&provider.language)?))
     }
-    fn scan(&self, image: DynamicImage) -> Result<Vec<ocr::Paragraph>> {
+    fn scan(
+        &self,
+        image: DynamicImage,
+        stopped: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Result<Vec<ocr::Paragraph>> {
         match self {
             Self::System(engine) => engine.scan(image),
-            Self::Paddle => ocr::paddle::scan(image),
+            Self::Paddle => ocr::paddle::scan_until(image, stopped),
         }
     }
 }
@@ -76,9 +80,10 @@ impl Selection {
     }
 }
 
+#[derive(Clone)]
 struct Scan {
     snapshot: Option<Arc<DynamicImage>>,
-    frame: Frame,
+    frame: Arc<Frame>,
     crop: Option<[i32; 4]>,
     size: [u32; 2],
 }
@@ -151,21 +156,40 @@ impl Scan {
         let size = [image.width(), image.height()];
         Ok(Self {
             snapshot: screenshot.then(|| Arc::new(image.clone())),
-            frame: Frame::new(engine.scan(image)?),
+            frame: Frame::new(engine.scan(image)?).into(),
             crop: None,
             size,
         })
     }
 
     fn pointed(
-        engine: &Recognizer,
+        recognize: impl Fn(DynamicImage) -> Result<Vec<ocr::Paragraph>>,
         image: Arc<DynamicImage>,
         screen: Display,
         point: [i32; 2],
         screenshot: bool,
     ) -> Result<Self> {
         let size = [image.width(), image.height()];
+        // One in-memory Turkish Paddle result across holds. Keep a digest,
+        // never the user's screenshot. A new capture supplies any Anki image.
+        use sha2::{Digest, Sha256};
+        static LAST: std::sync::Mutex<Option<(Scan, [u8; 32])>> = std::sync::Mutex::new(None);
+        let fingerprint = |[l, t, r, b]: [i32; 4]| -> [u8; 32] {
+            let pixels = image.crop_imm(l as u32, t as u32, (r - l) as u32, (b - t) as u32);
+            Sha256::digest(pixels.as_bytes()).into()
+        };
         let [x, y] = screen.pixel(point, size);
+        let previous = LAST.lock().unwrap().clone();
+        if let Some((mut scan, digest)) = previous {
+            if scan.size == size
+                && scan.covers(screen, point)
+                && scan.hit([x, y], "tr").is_some()
+                && scan.crop.is_some_and(|crop| fingerprint(crop) == digest)
+            {
+                scan.snapshot = screenshot.then_some(image);
+                return Ok(scan);
+            }
+        }
         let [sx, sy] = screen.ocr_scale(size);
         let [w, h] = size.map(|n| n as i32);
         let mut crop = [
@@ -178,7 +202,7 @@ impl Scan {
         loop {
             let [l, t, r, b] = crop;
             let lines =
-                engine.scan(image.crop_imm(l as u32, t as u32, (r - l) as u32, (b - t) as u32))?;
+                recognize(image.crop_imm(l as u32, t as u32, (r - l) as u32, (b - t) as u32))?;
             if retries > 0 {
                 let expanded = expand(&lines, crop, [w, h], [x, y]);
                 if expanded != crop {
@@ -187,12 +211,15 @@ impl Scan {
                     continue;
                 }
             }
-            return Ok(Self {
-                snapshot: screenshot.then_some(image),
-                frame: Frame::new(lines),
+            let mut scan = Self {
+                snapshot: None,
+                frame: Frame::new(lines).into(),
                 crop: Some(crop),
                 size,
-            });
+            };
+            *LAST.lock().unwrap() = Some((scan.clone(), fingerprint(crop)));
+            scan.snapshot = screenshot.then_some(image);
+            return Ok(scan);
         }
     }
 
@@ -279,11 +306,54 @@ fn pointed_frame_reuses_the_crop_until_its_inner_edge() {
     };
     let frame = Scan {
         snapshot: None,
-        frame: Frame::new(vec![]),
+        frame: Frame::new(vec![]).into(),
         crop: Some([0, 0, 1800, 720]),
         size: [3840, 2160],
     };
     assert!(frame.covers(screen, [0, 0]));
     assert!(frame.covers(screen, [1775, 695]));
     assert!(!frame.covers(screen, [1776, 695]));
+}
+
+#[cfg(windows)]
+#[test]
+fn repeat_hold_requires_identical_pixels_and_uses_current_snapshot() {
+    let screen = Display {
+        bounds: [0, 0, 320, 120],
+        work: [0, 0, 320, 120],
+        fullscreen: None,
+        scale: 1.,
+    };
+    let count = std::cell::Cell::new(0);
+    let infer = |_| {
+        count.set(count.get() + 1);
+        Ok(vec![ocr::Paragraph {
+            full_text: "var".into(),
+            words: vec![ocr::Word {
+                text: "var".into(),
+                source_start: None,
+                bounds: Some(ocr::BoundingBox {
+                    center_x: 0.5,
+                    center_y: 0.5,
+                    width: 0.5,
+                    height: 0.3,
+                }),
+            }],
+            bounds: None,
+            is_vertical: false,
+            source_lines: vec![],
+        }])
+    };
+    let capture = || Arc::new(DynamicImage::new_rgba8(320, 120));
+    let first = capture();
+    Scan::pointed(&infer, first.clone(), screen, [150, 60], true).unwrap();
+    assert_eq!(Arc::strong_count(&first), 1);
+    let current = capture();
+    let next = Scan::pointed(&infer, current.clone(), screen, [160, 60], true).unwrap();
+    assert!(Arc::ptr_eq(next.snapshot.as_ref().unwrap(), &current));
+    assert_eq!(count.get(), 1);
+    let mut changed = DynamicImage::new_rgba8(320, 120);
+    changed.as_mut_rgba8().unwrap().get_pixel_mut(160, 60).0[0] = 255;
+    Scan::pointed(&infer, Arc::new(changed), screen, [160, 60], false).unwrap();
+    assert_eq!(count.get(), 2);
 }

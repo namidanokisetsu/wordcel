@@ -107,8 +107,15 @@ pub fn prepare() -> Result<()> {
 }
 
 pub fn scan(image: DynamicImage) -> Result<Vec<Paragraph>> {
+    scan_until(image, None)
+}
+
+use std::sync::atomic::{AtomicBool, Ordering};
+pub fn scan_until(image: DynamicImage, stopped: Option<&AtomicBool>) -> Result<Vec<Paragraph>> {
     let mut slot = ENGINE.lock().map_err(|_| "OCR unavailable.")?;
-    slot.as_mut().ok_or("PaddleOCR is not ready.")?.scan(image)
+    slot.as_mut()
+        .ok_or("PaddleOCR is not ready.")?
+        .scan(image, stopped)
 }
 
 fn pixels(image: &DynamicImage, w: u32, h: u32, stride: u32, det: bool) -> Result<Tensor<f32>> {
@@ -255,7 +262,15 @@ fn regions(scores: &[f32], width: usize, height: usize, w: u32, h: u32) -> Vec<R
 }
 
 impl Paddle {
-    fn scan(&mut self, image: DynamicImage) -> Result<Vec<Paragraph>> {
+    fn scan(
+        &mut self,
+        image: DynamicImage,
+        stopped: Option<&AtomicBool>,
+    ) -> Result<Vec<Paragraph>> {
+        let cancelled = || stopped.is_some_and(|s| s.load(Ordering::Relaxed));
+        if cancelled() {
+            return Err("Scan ended.".into());
+        }
         let (w, h) = (image.width(), image.height());
         if w == 0 || h == 0 {
             return Ok(vec![]);
@@ -271,6 +286,9 @@ impl Paddle {
         let boxes = regions(scores, cols as usize, rows as usize, w, h);
         let mut lines = vec![];
         for region in boxes {
+            if cancelled() {
+                return Err("Scan ended.".into());
+            }
             let [l, t, r, b] = region.bounds;
             let crop = region.crop(&image);
             let scaled = (48. * crop.width() as f64 / crop.height() as f64)
