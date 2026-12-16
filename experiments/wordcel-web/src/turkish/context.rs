@@ -139,6 +139,43 @@ impl Analyzer {
         vec![]
     }
 
+    pub(crate) fn rank_forms(
+        &self,
+        entries: &mut [Entry],
+        text: &str,
+        context: Option<(&str, usize, usize)>,
+    ) {
+        let Some(first) = entries.first() else { return };
+        if first.route != "form"
+            || entries.iter().any(|e| e.route == "exact")
+            || !entries
+                .iter()
+                .any(|e| e.route == "form" && e.term != first.term)
+        {
+            return;
+        }
+        let (sentence, start, end) = context.unwrap_or((text, 0, text.chars().count()));
+        if end < start
+            || sentence
+                .chars()
+                .skip(start)
+                .take(end - start)
+                .ne(text.chars())
+        {
+            return;
+        }
+        let readings = self.candidates(sentence, start, end);
+        entries.sort_by_key(|e| {
+            if e.route != "form" {
+                return usize::MAX;
+            }
+            readings
+                .iter()
+                .position(|r| r.lemma == e.term)
+                .unwrap_or(readings.len())
+        });
+    }
+
     pub fn resolve(
         &self,
         library: &Library,
@@ -302,4 +339,33 @@ pub fn grammar(readings: &[Analysis]) -> String {
     } else {
         alternatives.into_iter().collect::<Vec<_>>().join(" OR ")
     }
+}
+
+#[test]
+fn ambiguous_dictionary_forms_follow_the_sentence() {
+    let Some(analyzer) = Analyzer::bundled().unwrap() else {
+        return;
+    };
+    let entry = |term: &str| Entry {
+        term: term.into(),
+        route: "form".into(),
+        id: String::new(),
+        reading: String::new(),
+        language: "tr".into(),
+        source: String::new(),
+        definitions: vec![],
+        rules: vec![],
+        frequencies: vec![],
+        inflection: vec![],
+        pitches: vec![],
+        morphology: vec![],
+        lookup_length: 0,
+    };
+    let sentence = "Artık bu ülkede en vasıfsız işe bile torpil yetmiyor.";
+    let mut entries = [entry("işemek"), entry("iş")];
+    let start = sentence.split_once("işe").unwrap().0.chars().count();
+    analyzer.rank_forms(&mut entries, "işe", Some((sentence, start, start + 3)));
+    assert_eq!(entries[0].term, "iş");
+    analyzer.rank_forms(&mut entries, "işe", Some(("işe!", 0, 3)));
+    assert_eq!(entries[0].term, "işemek");
 }
