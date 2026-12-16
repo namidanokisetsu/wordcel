@@ -369,6 +369,8 @@ window.onload = () => {
             kanji:[{character:"猫", meanings:["cat"],onyomi:["ビョウ"],source:"A"}, {character:"猫", meanings:["cat","feline"],kunyomi:["ねこ"],source:"B",examples:[{w:"子猫",r:"こねこ",m:"kitten"}],components:[{c:"苗",m:"seedling"}]}],
              full:'<section data-group><header class="headword"><h2>猫犬</h2></header></section><p>Preview</p><div class="example">Example</div><details><summary>More</summary></details>' + "<p>Meaning</p>".repeat(100)});
         const example = current.article.querySelector(".example");
+        receive({...current.data,generation:123});
+        check(current.article.querySelector(".example") === example && current.data.generation === 123, "stable hover");
         const chain = document.createElement("div");
         chain.className = "metadata grammar";
         chain.textContent = "past · plural";

@@ -354,6 +354,7 @@ impl Session {
                 }
             };
             let mut frozen = None;
+            let mut previous_ticket = None;
             for (ticket, screen, regional, moved) in rx {
                 if stop.load(SeqCst) {
                     break;
@@ -379,7 +380,8 @@ impl Session {
                             &engine,
                             region.unwrap().capture(screen)?,
                             screenshot,
-                        );
+                        )
+                        .map(Some);
                     }
                     if let Some(point) = moved {
                         let image = frozen.as_ref().ok_or("Missing frozen screen")?;
@@ -389,12 +391,18 @@ impl Session {
                             screen,
                             point,
                             screenshot,
-                        );
+                        )
+                        .map(Some);
                     }
                     #[cfg(windows)]
                     let (image, duplicated) = screen.capture_for_scan()?;
                     #[cfg(target_os = "macos")]
                     let image = screen.capture()?;
+                    // Paddle retains the pixels for crop expansion. A refresh of the
+                    // same capture needs no inference while still inside that crop.
+                    if previous_ticket == Some(ticket) && frozen.as_deref() == Some(&image) {
+                        return Ok(None);
+                    }
                     let point = Display::pointer()
                         .ok()
                         .filter(|(s, _)| *s == screen)
@@ -429,7 +437,8 @@ impl Session {
                         primary
                     };
                     frozen = primary.1;
-                    Ok(primary.0)
+                    previous_ticket = Some(ticket);
+                    Ok(Some(primary.0))
                 })()
                 .map_err(|e| e.to_string());
                 if result.send((ticket, scan)).is_err() {
@@ -547,10 +556,12 @@ impl Session {
                         continue;
                     }
                     match value {
-                        Ok(scan) => {
+                        Ok(update) => {
                             refresh = Some(std::time::Instant::now());
-                            frame = Some(scan);
-                            cursor = None;
+                            if let Some(scan) = update {
+                                frame = Some(scan);
+                                cursor = None;
+                            }
                         }
                         Err(e) => {
                             send(Event::End(Some(e)));
@@ -598,7 +609,7 @@ impl Session {
                     continue;
                 }
                 cursor = Some(point);
-                if let Some(mut selection) = scan.select(
+                if let Some(hit) = scan.hit(
                     if regional {
                         local.unwrap()
                     } else {
@@ -606,11 +617,17 @@ impl Session {
                     },
                     &language,
                 ) {
-                    let identity = (selection.text.clone(), selection.start, selection.end);
-                    if last.as_ref() == Some(&identity) {
+                    // A pointer move within a word should not clone the paragraph or snapshot.
+                    if last
+                        .as_ref()
+                        .is_some_and(|(text, start, end): &(String, usize, usize)| {
+                            *start == hit.start && *end == hit.end && text == hit.text
+                        })
+                    {
                         continue;
                     }
-                    last = Some(identity);
+                    let mut selection = scan.selection(hit);
+                    last = Some((selection.text.clone(), selection.start, selection.end));
                     selection.generation = NEXT.fetch_add(1, SeqCst);
                     generation.store(selection.generation, SeqCst);
                     selection.anchor = Some(screen.anchor(point, selection.vertical));

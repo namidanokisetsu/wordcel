@@ -209,7 +209,7 @@ impl Scan {
             && (b == self.size[1] as i32 || y < b - dy)
     }
 
-    fn select(&self, point: [i32; 2], language: &str) -> Option<Selection> {
+    fn hit<'a>(&'a self, point: [i32; 2], language: &'a str) -> Option<Hit<'a>> {
         let [l, t, r, b] = self
             .crop
             .unwrap_or([0, 0, self.size[0] as i32, self.size[1] as i32]);
@@ -217,18 +217,25 @@ impl Scan {
             (point[0] - l) as f64 / (r - l) as f64,
             (point[1] - t) as f64 / (b - t) as f64,
         ];
-        let hit = self.frame.hit(point, language)?;
-        Some(Selection {
+        self.frame.hit(point, language)
+    }
+
+    fn select(&self, point: [i32; 2], language: &str) -> Option<Selection> {
+        self.hit(point, language).map(|hit| self.selection(hit))
+    }
+
+    fn selection(&self, hit: Hit<'_>) -> Selection {
+        Selection {
             snapshot: self.snapshot.clone(),
             anchor: None,
             generation: 0,
             text: hit.text.into(),
             query: hit.query.into(),
-            language: language.into(),
+            language: hit.language.into(),
             start: hit.start,
             end: hit.end,
             vertical: hit.is_vertical,
-        })
+        }
     }
 }
 

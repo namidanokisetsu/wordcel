@@ -1438,6 +1438,18 @@ window.receive = data => {
             if (probe) send("painted", {id: 1, elapsed: 0, probe: {error: data.error}});
             return;
         }
+        const prior = current?.data;
+        if (current?.preview && current.fromHover && prior.profile === data.profile &&
+            prior.source === data.source && prior.text === data.text && prior.context === data.context &&
+            prior.span?.[0] === data.span?.[0] && prior.span?.[1] === data.span?.[1] &&
+            prior.full === data.full && JSON.stringify(prior.display) === JSON.stringify(data.display) &&
+            JSON.stringify(prior.kanji) === JSON.stringify(data.kanji)) {
+            // A new native generation still needs a fit acknowledgement. Keep the
+            // existing nodes, selection, scroll and audio state.
+            Object.assign(prior, data);
+            fit(true);
+            return;
+        }
         data.id = ++revision;
         pending = {id: revision, preview: true, profile: data.profile, start: performance.now()};
         show(data);
