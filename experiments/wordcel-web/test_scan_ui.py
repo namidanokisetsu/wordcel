@@ -192,7 +192,7 @@ window.onload = () => {
         const rows = ["adjective","adjective","noun","adjective","adjective","adjective"].map(part =>
             '<div class="entry-senses"><div class="part-of-speech">' + part + '</div><div class="sense">' +
             '<span class="grammar-label">[figurative]</span><div class="sense"><div class="reading-heading"><span class="gloss">there is</span></div>' +
-            '<div class="example example-card">Bir<div class="example-translation">One</div></div>' +
+            '<div class="example example-card" style="border-color:#429e93"><span class="example-keyword">Bir</span><div class="example-translation">One</div></div>' +
             '<div class="example example-card">Two</div></div></div></div>').join("");
         display(enhanced, '<section class="dictionary" data-dictionary="turkdict Enhanced - Bilingual - All labels (EN)">' +
             '<div class="entry-senses"><div class="sense"><div class="overview">Overview</div></div></div>' + rows + '</section>',
@@ -201,6 +201,12 @@ window.onload = () => {
         check([...enhanced.querySelectorAll(".sense-number")].map(t=>t.textContent).join() === "1.,2.,3.,4.,5.,6.", "overview and numbering");
         check(enhanced.querySelectorAll(".usage").length === 6 && enhanced.querySelectorAll(".example-card[hidden]").length === 6, "usage and example limit");
         check(getComputedStyle(enhanced.querySelector(".gloss")).fontWeight >= 600, "gloss emphasis");
+        const card = enhanced.querySelector(".example-card");
+        for (const accent of ["rgb(130, 170, 255)", "rgb(255, 146, 208)"]) {
+            enhanced.style.setProperty("--headword", accent);
+            check(getComputedStyle(card).borderInlineStartColor === accent &&
+                getComputedStyle(card.querySelector(".example-keyword")).color === accent, "live example accent");
+        }
         enhanced.remove();
         const turkdictBlocks = sample.querySelectorAll("details.example"), turkdictExamples = turkdictBlocks[0];
         check(turkdictBlocks.length === 2 && turkdictExamples.firstElementChild.textContent === "Examples" &&
