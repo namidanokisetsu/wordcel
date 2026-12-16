@@ -187,6 +187,21 @@ window.onload = () => {
             '<div class="sense">19. Başka yere gitmek' +
             '<details class="example"><summary>Example</summary><div>Köye kalktılar.</div></details></div></div></section>',
             {sample:true, data:{source:"tr"}});
+        const enhanced = document.createElement("article");
+        pages.append(enhanced);
+        const rows = ["adjective","adjective","noun","adjective","adjective","adjective"].map(part =>
+            '<div class="entry-senses"><div class="part-of-speech">' + part + '</div><div class="sense">' +
+            '<span class="grammar-label">[figurative]</span><div class="sense"><div class="reading-heading"><span class="gloss">there is</span></div>' +
+            '<div class="example example-card">Bir<div class="example-translation">One</div></div>' +
+            '<div class="example example-card">Two</div></div></div></div>').join("");
+        display(enhanced, '<section class="dictionary" data-dictionary="turkdict Enhanced - Bilingual - All labels (EN)">' +
+            '<div class="entry-senses"><div class="sense"><div class="overview">Overview</div></div></div>' + rows + '</section>',
+            {data:{source:"tr",display:{examplesPerMeaning:1}}});
+        check([...enhanced.querySelectorAll(".part-of-speech")].map(t=>t.textContent).join() === "adjective,noun,adjective", "adjacent POS");
+        check([...enhanced.querySelectorAll(".sense-number")].map(t=>t.textContent).join() === "1.,2.,3.,4.,5.,6.", "overview and numbering");
+        check(enhanced.querySelectorAll(".usage").length === 6 && enhanced.querySelectorAll(".example-card[hidden]").length === 6, "usage and example limit");
+        check(getComputedStyle(enhanced.querySelector(".gloss")).fontWeight >= 600, "gloss emphasis");
+        enhanced.remove();
         const turkdictBlocks = sample.querySelectorAll("details.example"), turkdictExamples = turkdictBlocks[0];
         check(turkdictBlocks.length === 2 && turkdictExamples.firstElementChild.textContent === "Examples" &&
             turkdictExamples.children.length === 3 && !turkdictExamples.open && !turkdictBlocks[1].open,

@@ -98,6 +98,7 @@ function content(html, images = {}) {
         if (tag === "section" && node.hasAttribute("data-group")) result.dataset.group = "";
         if (["headword", "dictionaries"].includes(node.dataset?.slot)) result.dataset.slot = node.dataset.slot;
         if (["rtl", "ltr", "auto"].includes(node.dir)) result.dir = node.dir;
+        if (["en","tr"].includes(node.lang)) result.lang = node.lang;
         if (node.className && typeof node.className === "string") result.className = node.className;
         if (tag === "span" && node.className === "frequency") result.title = node.title;
         if (tag === "details") result.open = node.open;
@@ -395,6 +396,42 @@ function groupEntryLabels(block) {
     }
 }
 
+// Keep source order. A shared bilingual heading can span multiple tagged rows.
+function enhancedEntries(block) {
+    block.classList.add("turkdict");
+    const rows = [...block.querySelectorAll(".entry-senses")];
+    let lastPart = "", number = 0;
+    for (const row of rows) {
+        const sense = row.querySelector(":scope > .sense");
+        if (!sense) continue;
+        if (sense.querySelector(".overview")) {
+            sense.classList.remove("sense");
+            lastPart = "";
+            continue;
+        }
+        const part = row.querySelector(":scope > .part-of-speech");
+        const label = part?.textContent || "";
+        if (part && label === lastPart) part.remove();
+        lastPart = label;
+        const heading = sense.querySelector(".reading-heading");
+        const continued = heading?.parentElement.classList.contains("continued") && number > 0;
+        if (continued) heading.remove();
+        else {
+            const marker = document.createElement("span");
+            marker.className = "sense-number";
+            marker.textContent = ++number + ".";
+            sense.prepend(marker);
+        }
+        const usage = sense.querySelector(":scope > .grammar-label");
+        if (usage) {
+            usage.className = "usage";
+            usage.textContent = usage.textContent.replace(/^\[|\]$/g, "");
+            if (heading && !continued) heading.after(usage);
+        }
+    }
+    block.classList.toggle("numbered", number > 1);
+}
+
 function groupExamples(block) {
     for (const examples of block.querySelectorAll(".entry-senses details.example:not(.examples-section)")) {
         const previous = examples.previousSibling;
@@ -456,6 +493,9 @@ function applyDisplay(article, body, page, old) {
     const limit = prefs.examplesPerMeaning;
     if ((old?.examplesPerMeaning ?? null) !== (limit ?? null)) {
         article.classList.toggle("inline-examples", limit != null);
+        for (const row of body.querySelectorAll(".turkdict .entry-senses")) {
+            row.querySelectorAll(".example-card").forEach((card, i) => card.hidden = limit > 0 && i >= limit);
+        }
         for (const examples of body.querySelectorAll("details.examples-section")) {
             examples.open = limit != null;
             let index = 0;
@@ -486,6 +526,7 @@ function display(article, html, page = current) {
     body.append(content(html, page.data.images));
     for (const block of body.querySelectorAll("[data-dictionary]")) {
         const name = block.dataset.dictionary;
+        if (name.startsWith("turkdict Enhanced - ")) enhancedEntries(block);
         if (name === "turkdict") groupHomonyms(block, block.closest("[data-group]")?.querySelector("h2")?.textContent.trim());
         if (page.data.source !== "ja") {
             groupExamples(block);

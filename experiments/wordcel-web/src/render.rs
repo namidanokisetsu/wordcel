@@ -120,7 +120,16 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
             let style = &node["style"];
             let class = match kind {
                 "related-words" | "synonyms" | "antonyms" | "references" => "related",
+                "sense" if node["data"]["continued"] == "true" => "sense continued",
                 "sense" => "sense",
+                "reading-heading" => "reading-heading",
+                "overview" => "overview",
+                "gloss" => "gloss",
+                "example-keyword" => "example-keyword",
+                "example-translation" => "example-translation",
+                "examples" if node["content"][0]["data"]["content"] == "example-sentence" => {
+                    "example example-card"
+                }
                 "tags" => "sense-tags",
                 "explanation" => "explanation",
                 "details-entry-Grammar" => "grammar-section",
@@ -153,8 +162,13 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
                 if let Some(dir @ ("rtl" | "ltr")) = node["dir"].as_str() {
                     write!(out, " dir=\"{dir}\"").unwrap();
                 }
+                if let Some(lang @ ("tr" | "en")) = node["lang"].as_str() {
+                    write!(out, r#" lang="{lang}""#).unwrap();
+                }
                 let italic = kind == "example-sentence-a" || style["fontStyle"] == "italic";
-                let bold = style["fontWeight"] == "bold"
+                let bold = node["data"]["weight"] == "600"
+                    || matches!(style["fontWeight"].as_str(), Some("bold" | "600"))
+                    || style["fontWeight"] == 600
                     || style["fontWeight"] == "700"
                     || style["fontWeight"] == 700;
                 match (bold, italic) {
@@ -328,7 +342,12 @@ pub fn render<'a>(
         html.push_str("</header><div class=\"dictionaries\" data-slot=\"dictionaries\">");
         for (source, entries) in sources {
             let name = escape(source);
-            write!(html,"<section class=\"dictionary\" data-dictionary=\"{name}\"><details open><summary class=\"source\"><small>{name}</small></summary>").unwrap();
+            let title = if source.starts_with("turkdict Enhanced - ") {
+                "turkdict"
+            } else {
+                &name
+            };
+            write!(html,"<section class=\"dictionary\" data-dictionary=\"{name}\"><details open><summary class=\"source\"><small>{title}</small></summary>").unwrap();
             let chunk = if result.source == "ja" {
                 entries.len()
             } else {
@@ -440,7 +459,7 @@ fn bilingual_gloss_keeps_dictionary_weight() {
     content(&source, &mut html, "", &mut HashSet::new());
     assert_eq!(
         html,
-        r#"<div class="sense"><span style="font-weight:bold">to go</span><div class="explanation">Bir yere doğru yönelmek</div></div>"#
+        r#"<div class="sense"><span class="gloss" style="font-weight:bold">to go</span><div class="explanation">Bir yere doğru yönelmek</div></div>"#
     );
 }
 

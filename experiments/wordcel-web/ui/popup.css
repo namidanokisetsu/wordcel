@@ -175,6 +175,27 @@ article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.rela
   border-inline-start:max(2px,.13em) solid color-mix(in srgb,currentColor 46%,transparent);
   padding-inline-start:.6em; margin-block:.3em
 }
+/* Map the Enhanced structured-content vocabulary to the active popup palette. */
+.turkdict .entry-senses + .entry-senses { border:0; margin-block-start:.4em; padding:0 }
+.turkdict .gloss, .turkdict .reading-heading { font-weight:700 }
+.turkdict .sense-number { display:none }
+.turkdict.numbered .entry-senses > .sense { padding-inline-start:1.75em; position:relative }
+.turkdict.numbered .sense-number {
+  display:block; position:absolute; inset-inline-start:0; width:1.45em;
+  color:var(--muted); text-align:end; font-variant-numeric:tabular-nums
+}
+article .turkdict :is(.usage,.part-of-speech) {
+  display:inline-block; padding:.14em .38em; line-height:1.15; border-radius:.25em;
+  background:rgba(104,145,204,.19); font-size:.76em; color:inherit; margin-bottom:.2em
+}
+article .turkdict .part-of-speech { color:var(--headword,inherit) }
+article .turkdict .example-card {
+  margin-block-start:.3em; padding:.16em .4em; border-inline-start:.175em solid #429e93;
+  border-radius:.22em; background:color-mix(in srgb,currentColor 5%,transparent);
+  color:inherit; font-weight:400
+}
+.turkdict .example-keyword { color:color-mix(in srgb,#00a092 63%,currentColor); font-weight:600 }
+.turkdict .example-translation { font-size:.92em; color:var(--muted) }
 article .pitch { color:var(--pitch, #f8b457) }
 article .frequency { font-size: .93em }
 article .headword:has(h2[dir="rtl"]) { text-align:right }
