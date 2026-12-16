@@ -95,6 +95,22 @@ fn is_pressed(name: &str) -> bool {
     }
 }
 
+#[cfg(windows)]
+pub fn snipping() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow};
+    if pressed(44, 0) || (is_pressed("Meta") && is_pressed("Shift") && is_pressed("KeyS")) {
+        return true;
+    }
+    let mut name = [0; 128];
+    let length = unsafe { GetClassNameW(GetForegroundWindow(), &mut name) };
+    String::from_utf16_lossy(&name[..length as usize]).starts_with("ScreenClipping")
+}
+
+#[cfg(not(windows))]
+pub fn snipping() -> bool {
+    false
+}
+
 fn held(binding: &str, mut down: impl FnMut(&str) -> bool) -> bool {
     binding
         .split(',')
@@ -302,7 +318,7 @@ impl Session {
                 .filter_map(|m| Display::from_handle(&m).ok())
                 .find(|s| region.screen.same_monitor(*s))
             {
-                if !self.excluded {
+                if !self.excluded || self.pinned.load(SeqCst) {
                     visible(window, false);
                 }
                 let _ = self.capture.send((0, screen, true, None));
@@ -498,7 +514,7 @@ impl Session {
                 #[cfg(windows)]
                 let clicked = navigation.edge(codes(&keys.pin).map(|p| p.0), clicked);
                 mouse = down;
-                let hold = keys.down();
+                let hold = keys.background();
                 if automatic && !hold {
                     // Freeze the displayed lookup while the pointer travels to the preview.
                     if !peeking {

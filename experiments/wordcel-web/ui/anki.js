@@ -164,6 +164,7 @@ function ankiCards(element, send, status, recordings) {
                     e.stopPropagation();
                     button.disabled = true;
                     pending.set(++request, button);
+                    const token = page.data.ankiToken;
                     if (button.noteIds) {
                         send("ankisave", {token,group,selection:"",translation:"",request,open:button.noteIds});
                         return;

@@ -611,7 +611,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 session.peek_until = None;
             } else {
                 if matches!(event, Event::NewEvents(_)) {
-                    if popup_window::contains_cursor(&window) {
+                    if popup_window::contains_cursor(&window) || scan::live::snipping() {
                         session.peek_until = Some(now + scan::live::PEEK_DELAY);
                     } else if session.peek_until.is_some_and(|until| now >= until) {
                         session.peek_until = None;
@@ -638,7 +638,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if matches!(event, Event::NewEvents(_)) && !scan::left_button() {
                     if resized {
                         resized = !popup_window::contains_cursor(&window);
-                    } else if popup.left(&window, grace) {
+                    } else if popup.left(&window, grace) && !scan::live::snipping() {
                         shown = 0;
                         let _ = live_proxy
                             .send_event(Message::Live(session.id, scan::live::Event::End(None)));
@@ -789,7 +789,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     Control::Start(..) => {}
                     Control::Copied(result) => {
-                        if shown != 0 && live.as_ref().is_some_and(|s| !s.excluded) {
+                        if shown != 0
+                            && live.as_ref().is_some_and(|s| {
+                                !s.excluded || s.pinned.load(std::sync::atomic::Ordering::SeqCst)
+                            })
+                        {
                             scan::live::visible(&window, true);
                         }
                         let result = result.and_then(|text| {
@@ -810,7 +814,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         if let Some(session) = live.as_mut().filter(|s| {
                             s.generation.load(std::sync::atomic::Ordering::SeqCst) == ticket
                         }) {
-                            session.peek_until = None;
+                            if session.peek_until.take().is_some() && session.excluded {
+                                scan::live::exclude(&window, true);
+                            }
                             // Serialize hiding with frame requests, including rapid re-presses and display changes.
                             shown = 0;
                             scan::live::visible(&window, false);
@@ -858,6 +864,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     Control::Released if shown != 0 => {
                         if let Some(session) = &mut live {
+                            if session.excluded {
+                                scan::live::exclude(&window, false);
+                            }
                             session.peek_until =
                                 Some(std::time::Instant::now() + scan::live::PEEK_DELAY);
                         }
@@ -918,7 +927,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if let Some(id) = action.strip_prefix("select:") {
                         indicator.pending = Some(id.to_owned());
                     }
-                    if matches!(action.as_str(), "search" | "translate") && !window.is_focused() {
+                    if action == "search"
+                        && shown != 0
+                        && live.as_ref().is_some_and(|s| {
+                            s.pinned.load(std::sync::atomic::Ordering::SeqCst)
+                                && (window.is_focused() || popup_window::contains_cursor(&window))
+                        })
+                    {
+                        let _ = view.evaluate_script("window.toggleSearch()");
+                    } else if matches!(action.as_str(), "search" | "translate")
+                        && !window.is_focused()
+                    {
                         selection.start(&window, activation.clone(), action == "translate", false);
                     } else if action == "search" && live.is_none() && window.is_visible() {
                         let _ = view.evaluate_script("window.toggleSearch()");
@@ -1162,6 +1181,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     && !area.busy()
                     && !window.is_focused()
                     && popup.is_search()
+                    && !scan::live::snipping()
                     && !popup_window::contains_cursor(&window)
                 {
                     let _ = view.evaluate_script("window.dismissInactive()");
@@ -1220,6 +1240,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     session
                         .pinned
                         .store(pinned, std::sync::atomic::Ordering::SeqCst);
+                    if session.excluded {
+                        scan::live::exclude(&window, !pinned);
+                    }
+                    #[cfg(windows)]
+                    if pinned && !window.is_focused() {
+                        window.set_visible(true);
+                        window.set_focusable(true);
+                        window.set_focus();
+                        let _ = view.focus();
+                    }
                     if !pinned {
                         session
                             .generation

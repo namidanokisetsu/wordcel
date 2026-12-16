@@ -1442,11 +1442,13 @@ window.receive = data => {
         if (current?.preview && current.fromHover && prior.profile === data.profile &&
             prior.source === data.source && prior.text === data.text && prior.context === data.context &&
             prior.span?.[0] === data.span?.[0] && prior.span?.[1] === data.span?.[1] &&
+            Boolean(prior.ankiToken) === Boolean(data.ankiToken) &&
             prior.full === data.full && JSON.stringify(prior.display) === JSON.stringify(data.display) &&
             JSON.stringify(prior.kanji) === JSON.stringify(data.kanji)) {
             // A new native generation still needs a fit acknowledgement. Keep the
             // existing nodes, selection, scroll and audio state.
-            Object.assign(prior, data);
+            current.data = data;
+            visits.display(current, "hover");
             fit(true);
             return;
         }
@@ -1577,6 +1579,7 @@ function lookupSelection() {
     if (!current?.article.contains(selection.anchorNode) || !current.article.contains(selection.focusNode)) return;
     const word = selection.toString().trim();
     if (!word || Array.from(word).length > 2000) return false;
+    if (beforeScan && current.fromHover && !pinned) togglePin();
     lookup(word, {nested:true});
     return true;
 }
@@ -1589,7 +1592,7 @@ window.toggleSearch = () => {
             return;
         }
     }
-    if (!lookupSelection()) send("close");
+    if (!lookupSelection() && !beforeScan) send("close");
 };
 pages.onmouseup = event => {
     if (event.button === 0 && current?.data.selectionLookup && !event.target.closest("button,summary"))
@@ -1617,6 +1620,16 @@ function chordModifiers(event) {
 document.onkeydown = event => {
     if (event.isComposing || document.querySelector("dialog[open]")) return;
     if (event.key === "Escape") send("close");
+    if (event.code === "KeyC" && (event.ctrlKey || event.metaKey) && !event.altKey &&
+        !event.shiftKey && !event.target.closest?.("input,textarea,select,[contenteditable]")) {
+        const selected = getSelection();
+        if (!selected.isCollapsed && current?.article.contains(selected.anchorNode) &&
+            current.article.contains(selected.focusNode)) {
+            event.preventDefault();
+            send("copy", {text:selected.toString()});
+            return;
+        }
+    }
     if (event.target === query && snapping(current?.article) && !chordModifiers(event).length &&
         (event.key === "PageDown" || event.key === "PageUp")) {
         event.preventDefault();

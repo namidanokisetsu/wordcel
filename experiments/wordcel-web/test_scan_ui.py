@@ -365,11 +365,11 @@ window.onload = () => {
         query.value = "original";
         element("scan").click();
         check(sent.at(-1).action === "scan" && sent.at(-1).language === "game", "start");
-        receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",context:"a test",target:"en",display:{pinnedSentence:true,copyButton:true,sentenceAudioButton:true},recordings:[["猫","ねこ"]],token:1,ankiToken:9,
+        receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",context:"a test",target:"en",display:{pinnedSentence:true,copyButton:true,sentenceAudioButton:true},recordings:[["猫","ねこ"]],token:1,ankiToken:8,
             kanji:[{character:"猫", meanings:["cat"],onyomi:["ビョウ"],source:"A"}, {character:"猫", meanings:["cat","feline"],kunyomi:["ねこ"],source:"B",examples:[{w:"子猫",r:"こねこ",m:"kitten"}],components:[{c:"苗",m:"seedling"}]}],
              full:'<section data-group><header class="headword"><h2>猫犬</h2></header></section><p>Preview</p><div class="example">Example</div><details><summary>More</summary></details>' + "<p>Meaning</p>".repeat(100)});
         const example = current.article.querySelector(".example");
-        receive({...current.data,generation:123});
+        receive({...current.data,generation:123,ankiToken:9});
         check(current.article.querySelector(".example") === example && current.data.generation === 123, "stable hover");
         const chain = document.createElement("div");
         chain.className = "metadata grammar";
@@ -501,6 +501,8 @@ window.onload = () => {
         const count = sent.length;
         text.parentNode.dispatchEvent(new MouseEvent("mouseup", {bubbles:true}));
         check(sent.length === count, "default selection");
+        current.article.dispatchEvent(new KeyboardEvent("keydown", {code:"KeyC", ctrlKey:true,bubbles:true}));
+        check(sent.at(-1).action === "copy" && sent.at(-1).text === "Prev", "copy from pinned popup");
         window.toggleSearch();
         const nested = sent.at(-1);
         check(nested.action === "lookup" && nested.text === "Prev", "nested selection");
