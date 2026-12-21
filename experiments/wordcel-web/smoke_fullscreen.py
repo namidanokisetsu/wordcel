@@ -40,11 +40,11 @@ def fullscreen_video(root, user, wait):
     video.srcObject = canvas.captureStream(30);
     video.onplaying = () => document.title = "Wordcel playing";
     onkeydown = async e => {
-        if (e.code === "KeyS" && !e.repeat) {
+        if (e.key.toLowerCase() === "s" && !e.repeat) {
             subtitle = subtitle === "kitap" ? "yazmak" : "";
             document.title = "Wordcel subtitle " + (subtitle || "empty");
         }
-        if (e.code === "KeyK") {
+        if (e.key.toLowerCase() === "k") {
             subtitle = "kitap";
             document.title = "Wordcel subtitle kitap";
         }
