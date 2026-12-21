@@ -120,6 +120,12 @@ class TurkishNativeTests(unittest.TestCase):
             with self.subTest(request=requests[index]):
                 self.assertEqual(heads(results[index])[0], expected)
         self.assertEqual(results[5]["entries"][0]["route"], "exact")
+        self.assertEqual(results[0]["entries"][0]["route"], "form")
+        self.assertIn("Aor", results[0]["entries"][0]["morphology"][0]["morphemes"])
+        self.assertEqual(results[1]["entries"][0]["morphology"][0]["lemma"], "bek")
+        self.assertEqual(results[2]["entries"][0]["morphology"], [])
+        self.assertTrue(any("P3sg" in a["morphemes"] for a in results[4]["entries"][0]["morphology"]))
+        self.assertTrue(any("P2sg" in a["morphemes"] for a in results[4]["entries"][0]["morphology"]))
         noun = results[6]["entries"][0]
         self.assertEqual(noun["route"], "morphology")
         self.assertIn("P1pl", noun["morphology"][0]["morphemes"])

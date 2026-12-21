@@ -100,7 +100,7 @@ function content(html, images = {}) {
         if (["rtl", "ltr", "auto"].includes(node.dir)) result.dir = node.dir;
         if (["en","tr"].includes(node.lang)) result.lang = node.lang;
         if (node.className && typeof node.className === "string") result.className = node.className;
-        if (tag === "span" && node.className === "frequency") result.title = node.title;
+        if (tag === "span" && ["frequency","tr-grammar-tag"].includes(node.className)) result.title = node.title;
         if (tag === "details") result.open = node.open;
         if (tag === "ol" && node.hasAttribute("start")) result.start = node.start;
         for (const key of styles) {

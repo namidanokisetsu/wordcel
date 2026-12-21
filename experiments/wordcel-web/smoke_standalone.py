@@ -157,7 +157,7 @@ def smoke(app):
         report = root / "paint.json"
         cases = [
                 ("tr", "kitaplar", ["kitap", "plural", "TDK", "book", "Masada bir kitap var."]),
-                ("tr", "kitabımızdan", ["kitap", "TDK", "book", "-ımız (our)", "-dan (ablative)"]),
+                ("tr", "kitabımızdan", ["kitap", "TDK", "book", "-ımız 1pl possessive", "-dan ablative"]),
                 ("tr", "resim", ["picture"]),
                 ("ar", "كتاب", ["كِتَاب", "book (English)", "هذا كتاب. Example."]),
                 ("ja", "nihon", ["日本", "Japan"]),

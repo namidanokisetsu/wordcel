@@ -62,6 +62,10 @@ fn options(step: &str) -> IndexSet<&str> {
 }
 
 pub(super) fn inflections<'a>(entries: impl Iterator<Item = &'a Entry>) -> String {
+    let entries: Vec<_> = entries.collect();
+    if let Some(html) = turkish_chains(&entries) {
+        return html;
+    }
     static NOTES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\([^)]*\)").unwrap());
     let mut labels = IndexSet::new();
     let mut variants = IndexSet::new();
@@ -151,4 +155,96 @@ pub(super) fn inflections<'a>(entries: impl Iterator<Item = &'a Entry>) -> Strin
         "<details class=\"metadata grammar\"><summary>{}</summary><ol>{body}</ol></details>",
         summary.join(" · ")
     )
+}
+
+fn turkish_chains(entries: &[&Entry]) -> Option<String> {
+    let mut chains = IndexSet::new();
+    for entry in entries.iter().filter(|e| e.language == "tr") {
+        let head = entry.term.split_whitespace().last().unwrap_or(&entry.term);
+        for reading in &entry.morphology {
+            let steps = crate::turkish::grammar_steps(reading);
+            if steps.is_empty() {
+                continue;
+            }
+            let mut row = String::new();
+            if crate::lookup::key(head, "tr") != crate::lookup::key(&reading.lemma, "tr") {
+                row.push_str(&format!(
+                    "<span class=\"tr-grammar-tag\"><b>{}</b> root</span>",
+                    escape(&reading.lemma)
+                ));
+            }
+            for (surface, label) in steps {
+                let display = match label {
+                    "my" => "1sg possessive",
+                    "your" => "2sg possessive",
+                    "our" => "1pl possessive",
+                    "your (plural)" => "2pl possessive",
+                    other => other,
+                };
+                let surface = if surface.is_empty() {
+                    String::new()
+                } else {
+                    format!("<b>-{}</b> ", escape(surface))
+                };
+                row.push_str(&format!(
+                    "<span class=\"tr-grammar-tag\" title=\"{}\">{surface}{}</span>",
+                    escape(label),
+                    escape(display)
+                ));
+            }
+            chains.insert(row);
+        }
+    }
+    let mut chains = chains.into_iter();
+    let first = chains.next()?;
+    let count = chains.len();
+    let primary = format!("<span class=\"tr-chain\">{first}</span>");
+    if count == 0 {
+        return Some(format!(
+            "<div class=\"metadata grammar tr-grammar\">{primary}</div>"
+        ));
+    }
+    let alternatives = chains
+        .map(|chain| format!("<li class=\"tr-chain\">{chain}</li>"))
+        .collect::<String>();
+    let label = if count == 1 { "reading" } else { "readings" };
+    Some(format!("<details class=\"metadata grammar tr-grammar\"><summary>{primary}<span class=\"tr-readings\">+{count} {label}</span></summary><ol class=\"tr-alternatives\">{alternatives}</ol></details>"))
+}
+
+#[test]
+fn turkish_readings_keep_the_preferred_chain_and_separate_alternatives() {
+    let reading = |formatted: &str| {
+        crate::turkish::Analysis::from(zeyrek_core::Parse {
+            word: "kitaplarını".into(),
+            lemma: "kitap".into(),
+            pos: "Noun".into(),
+            morphemes: vec![],
+            formatted: formatted.into(),
+        })
+    };
+    let preferred = reading("[kitap:Noun] kitap:Noun+lar:A3pl+ı:P3sg+nı:Acc");
+    let alternative = reading("[kitap:Noun] kitap:Noun+A3sg+ları:P3pl+nı:Acc");
+    let entry = Entry {
+        id: "fixture".into(),
+        term: "kitap".into(),
+        reading: String::new(),
+        source: "fixture".into(),
+        language: "tr".into(),
+        definitions: vec![],
+        rules: vec![],
+        route: "form".into(),
+        frequencies: vec![],
+        inflection: vec!["imported form".into()],
+        pitches: vec![],
+        morphology: vec![preferred.clone(), alternative, preferred],
+        lookup_length: 0,
+    };
+    let html = inflections([&entry, &entry].into_iter());
+    let (main, other) = html.split_once("</summary>").unwrap();
+    assert!(main.contains("<b>-lar</b> plural"));
+    assert!(main.contains("<b>-ı</b> 3sg possessive"));
+    assert!(main.contains("+1 reading"));
+    assert!(!main.contains("3pl possessive"));
+    assert_eq!(other.matches("<li class=\"tr-chain\">").count(), 1);
+    assert!(other.contains("<b>-ları</b> 3pl possessive"));
 }

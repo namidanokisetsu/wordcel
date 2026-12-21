@@ -634,6 +634,19 @@ window.onload = () => {
         window.pinScan(false);
         const keyPin = sent.filter(s => s.action === "pin").at(-1);
         check(pinned && keyPin.pinned && keyPin.focus === false, "keyboard pin preserves source focus");
+        const grammarBox = document.createElement("article");
+        grammarBox.style.cssText = "width:360px;height:auto;flex:none";
+        grammarBox.append(content('<header class="headword"><details class="metadata grammar tr-grammar"><summary><span class="tr-chain"><span class="tr-grammar-tag"><b>-lar</b> plural</span><span class="tr-grammar-tag"><b>-ı</b> 3sg possessive</span><span class="tr-grammar-tag"><b>-nı</b> accusative</span></span><span class="tr-readings">+2 readings</span></summary><ol class="tr-alternatives"><li class="tr-chain"><span class="tr-grammar-tag">-ları 3pl possessive</span></li><li class="tr-chain"><span class="tr-grammar-tag">-ın 2sg possessive</span></li></ol></details></header>'));
+        document.body.append(grammarBox);
+        const grammarDetails = grammarBox.querySelector("details");
+        const tagTop = node => node.getBoundingClientRect().top;
+        check(Math.abs(tagTop(grammarBox.querySelector(".tr-grammar-tag")) - tagTop(grammarBox.querySelector(".tr-readings"))) < 1, "grammar disclosure aligns with first tag row");
+        grammarDetails.open = true;
+        const alternatives = [...grammarBox.querySelectorAll(".tr-alternatives > li")];
+        check(alternatives[1].getBoundingClientRect().top >= alternatives[0].getBoundingClientRect().bottom && parseFloat(getComputedStyle(alternatives[0]).borderTopWidth) > 0, "grammar alternatives have separate rows");
+        grammarBox.classList.add("hideInflections");
+        check(!grammarDetails.offsetHeight, "grammar tags respect inflection visibility");
+        grammarBox.remove();
         document.body.textContent = "passed";
     } catch (error) { document.body.textContent = error.stack; }
 };
