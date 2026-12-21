@@ -163,11 +163,17 @@ impl<'a> Hit<'a> {
                 let normalized = surface.split_whitespace().collect::<Vec<_>>().join(" ");
                 let mut result = lookup(&normalized, a, b, true)?;
                 if lang == "tr" && morphology {
-                    if result.entries.is_empty() {
-                        if let Some(analyzer) = &engine.turkish {
+                    if let Some(analyzer) = &engine.turkish {
+                        if result.entries.is_empty() {
                             result.entries = analyzer
                                 .resolve(&engine.library, surface, Some((self.text, a, b)))?
                                 .0;
+                        } else {
+                            analyzer.rank_forms(
+                                &mut result.entries,
+                                surface,
+                                Some((self.text, a, b)),
+                            );
                         }
                     }
                     result.text = surface.into();

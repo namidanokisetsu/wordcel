@@ -1,7 +1,6 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-import os
 from unittest.mock import patch
 
 from test_standalone_library import compare
@@ -43,7 +42,7 @@ class OCRFrameTests(unittest.TestCase):
                     continue
                 for limit in [8, 25]:
                     requests.append(dict(kind="pointed", language=language, text=text, offset=offset, limit=limit,
-                                         morphology=language=="tr" and bool(os.getenv("WORDCEL_TURKISH_COUNTS")),
+                                         morphology=False,
                                          vertical=language=="ja"))
         with TemporaryDirectory() as temp:
             with patch("fixtures.PACKS", packs):

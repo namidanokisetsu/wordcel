@@ -157,22 +157,24 @@ def smoke(app):
         report = root / "paint.json"
         cases = [
                 ("tr", "kitaplar", ["kitap", "plural", "TDK", "book", "Masada bir kitap var."]),
-                ("tr", "kitabımızdan", ["kitap", "TDK", "book"]),
+                ("tr", "kitabımızdan", ["kitap", "TDK", "book", "-ımız (our)", "-dan (ablative)"]),
                 ("tr", "resim", ["picture"]),
                 ("ar", "كتاب", ["كِتَاب", "book (English)", "هذا كتاب. Example."]),
                 ("ja", "nihon", ["日本", "Japan"]),
                 ("ja", "前日本へ", ["日本", "Japan"]),
                 ("tr", "race", ["koşmak", "yarışmak"])]
         for language, text, visible, image in chain(((*case, None) for case in cases), native_ocr_cases(root)):
-            request = dict(kind="search", foreign=language, partner="en", text=text, exact_only=False,
-                           romaji=True, max_length=25, morphology=text == "kitabımızdan")
+            request = dict(kind="search", foreign=language, partner="en", text="kitap" if text == "kitabımızdan" else text, exact_only=False,
+                           romaji=True, max_length=25, morphology=False)
             hover = text == "前日本へ"
             if hover or image:
                 request = dict(kind="pointed", language=language, text=text, offset=int(hover), vertical=hover,
-                               limit=25, morphology=language == "tr")
+                               limit=25, morphology=False)
             expected = json.loads(subprocess.check_output(
                 [sys.executable, HERE / "parity/library_oracle.py", packs], input=json.dumps(request),
                 encoding="utf-8", env=dict(os.environ, PYTHONPATH=str(REFERENCE_DIR / "src"))))
+            if text == "kitabımızdan":
+                expected["matched_length"] = len(text)
             report.unlink(missing_ok=True)
             args = ["--data-dir", str(root), "--paint-report", str(report)]
             profile = language

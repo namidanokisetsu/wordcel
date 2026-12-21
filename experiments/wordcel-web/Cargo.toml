@@ -29,6 +29,7 @@ unicode-normalization = "0.1.26"
 ureq = { version = "3", default-features = false, features = ["json","native-tls"] }
 wry = "0.58"
 zip = { version = "6", default-features = false, features = ["deflate"] }
+zeyrek-core = { path = "vendor/zeyrek/rust/zeyrek-core", default-features = false }
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 ort = { version = "=2.0.0-rc.12", default-features = false, features = ["std", "load-dynamic", "api-23"] }

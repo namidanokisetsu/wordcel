@@ -90,11 +90,11 @@ impl Search {
         }
     }
 
-    pub fn prepare_turkish(&mut self) -> Result<()> {
+    pub fn prepare_turkish(&mut self) -> Result<&crate::turkish::Analyzer> {
         if self.turkish.is_none() {
-            self.turkish = crate::turkish::Analyzer::bundled()?;
+            self.turkish = Some(crate::turkish::Analyzer::bundled()?);
         }
-        Ok(())
+        Ok(self.turkish.as_ref().unwrap())
     }
 
     fn detect<'a>(&self, text: &str, foreign: &'a str, partner: &'a str) -> Result<&'a str> {

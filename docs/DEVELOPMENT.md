@@ -5,19 +5,13 @@ Repository rules: [AGENTS.md](../AGENTS.md). Usage: [user guide](USER_GUIDE.md).
 ## Run from source
 
 The product lives in [experiments/wordcel-web](../experiments/wordcel-web).
-Use stable Rust on Windows or macOS. Python 3.12 prepares Turkish data and runs
-comparisons. The executable runs independently. Use the build dependencies in
+Use stable Rust on Windows or macOS. Python 3.12 runs comparisons. The executable
+runs independently. Use the build dependencies in
 [developer CI](../.github/workflows/rust-dev.yml) in a virtual environment.
 
 ```sh
 git worktree add --detach build/parity-reference d3a356e57b88cfae3e7de9c0c7cbac5bbcf4cb43
-python experiments/wordcel-web/compile_turkish.py build/wordcel-rust/tr-graph.json.gz
-```
-
-Set `WORDCEL_TURKISH_GRAPH` to the absolute path of that file before building.
-Set `WORDCEL_TURKISH_COUNTS` to the adjacent `tr-graph.json.counts.json` for tests.
-
-```sh
+git submodule update --init experiments/wordcel-web/vendor/zeyrek
 cargo build --locked --release --manifest-path experiments/wordcel-web/Cargo.toml
 experiments/wordcel-web/target/release/wordcel-web --data-dir build/dev-profile
 ```
@@ -39,9 +33,9 @@ read-only dictionary access. Run comparisons against the clean worktree.
   spans, dictionary order and original records for audio and Anki. Unspaced lookup
   starts at the pointed character. Definitions come only from dictionaries;
   LLM output is restricted to translation, never lookup ranking.
-- **Language analysis:** preserve Japanese deconjugation. Turkish uses
-  a compiled Zeyrek graph and precomputed rankings. Keep optional resources
-  explicit and analysis offline. Arabic matching preserves spelling distinctions
+- **Language analysis:** preserve Japanese deconjugation. Turkish uses the pinned
+  upstream Zeyrek Rust analyzer and disambiguation model, embedded at build time.
+  Keep optional resources explicit and analysis offline. Arabic matching preserves spelling distinctions
   and supplied vowels. Roots never replace lemmas.
 - **Workers:** capture, OCR, lookup, downloads, history and Anki preparation stay
   off the UI thread. Reuse analyzers/providers and reject stale results by request,

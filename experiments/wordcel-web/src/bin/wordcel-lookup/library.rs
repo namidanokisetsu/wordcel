@@ -71,6 +71,7 @@ enum Request {
     },
     Turkish {
         text: String,
+        context: Option<(String, usize, usize)>,
     },
     Search {
         text: String,
@@ -123,7 +124,6 @@ enum Request {
 
 pub fn serve(path: &Path) -> Result<()> {
     let mut engine = wordcel_web::search::Search::new(Library::open(path, None)?);
-    let mut turkish = None;
     let mut output = io::BufWriter::new(io::stdout().lock());
     for line in io::stdin().lock().lines() {
         let library = &engine.library;
@@ -160,16 +160,13 @@ pub fn serve(path: &Path) -> Result<()> {
                         .collect::<Vec<_>>(),
                 )?
             }
-            Request::Turkish { text } => {
-                if turkish.is_none() {
-                    turkish = wordcel_web::turkish::Graph::bundled()?
-                }
-                serde_json::to_value(
-                    turkish
-                        .as_ref()
-                        .ok_or("Turkish graph not bundled")?
-                        .analyse(&text),
-                )?
+            Request::Turkish { text, context } => {
+                let analyzer = engine.prepare_turkish()?;
+                let (sentence, start, end) = context
+                    .as_ref()
+                    .map(|(s, a, b)| (s.as_str(), *a, *b))
+                    .unwrap_or((&text, 0, text.chars().count()));
+                serde_json::to_value(analyzer.candidates(sentence, start, end)?)?
             }
             Request::Search {
                 text,

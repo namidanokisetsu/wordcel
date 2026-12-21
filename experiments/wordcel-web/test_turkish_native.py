@@ -1,0 +1,135 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from fixtures import READER, create_library, term
+
+
+UPSTREAM = Path(__file__).parent / "vendor/zeyrek/src"
+ORACLE = """
+import json, sys, unicodedata
+from zeyrek import MorphAnalyzer
+
+analyzer = MorphAnalyzer(pure_python=True)
+normalize = lambda text: unicodedata.normalize('NFC', text).replace('ʼ', "'")
+for line in sys.stdin:
+    request = json.loads(line)
+    text = request['text']
+    sentence, a, b = request.get('context', (text, 0, len(text)))
+    prefix, word, suffix = map(normalize, (sentence[:a], sentence[a:b], sentence[b:]))
+    start, end = len(prefix), len(prefix) + len(word)
+    found = next(w for s in analyzer.analyze_sentences(prefix + word + suffix)
+                 for w in s.words if (w.start, w.end) == (start, end))
+    parses = []
+    for parse in [found.best, *found.analyses]:
+        value = parse._asdict()
+        if parse.pos != 'Unk' and value not in parses:
+            parses.append(value)
+    print(json.dumps(parses))
+"""
+
+
+def run(command, requests, **kwargs):
+    output = subprocess.run(command, input="".join(json.dumps(q) + "\n" for q in requests),
+                            encoding="utf-8", check=True, stdout=subprocess.PIPE, **kwargs)
+    return [json.loads(line) for line in output.stdout.splitlines()]
+
+
+def context(sentence, word):
+    start = sentence.index(word)
+    return sentence, start, start + len(word)
+
+
+def search(word, sentence=None, **options):
+    request = dict(kind="search", foreign="tr", partner="en", text=word, exact_only=False,
+                   romaji=False, max_length=25, morphology=True, source="tr")
+    if sentence:
+        request["context"] = context(sentence, word)
+    return dict(request, **options)
+
+
+class TurkishNativeTests(unittest.TestCase):
+    def test_analysis_and_disambiguation_match_pinned_upstream(self):
+        words = ["cevrimizi", "kırkların", "pervanelikte", "divanelikte", "kitabımızdan",
+                 "kitaplığınızdakilerden", "Ankara’ya", "İstanbulʼda", "geldiğimde",
+                 "yapabilecekmişsiniz", "kar", "kâr", "mu", "mü", "yaz", "yazar", "bana",
+                 "ağacı", "okutturdu", "güzelliğinden", "bestecidir", "KİTAPÇIDIR",
+                 "qzz", "görüyorum", "seninleyiz", "yiyekaldı", "tweetliyor"]
+        cases = [("Bu onun kitabı.", "onun"), ("O her gün yazar.", "yazar"),
+                 ("Bu yazar çok ünlü.", "yazar"), ("Dün Umut geldi.", "Umut"),
+                 ("Dün umut geldi.", "umut"), ("Beni bekler misin?", "bekler"),
+                 ("Bekler geldi.", "Bekler"), ("𠀋 Merhaba Selin", "Selin"),
+                 ("Sıtkıʼnın kedisi", "Sıtkıʼnın"), ("Bu kitabımızdan.", "kitabımızdan"),
+                 ("Artık bu ülkede en vasıfsız işe bile torpil yetmiyor.", "işe"),
+                 ("Yarın gel. O elmayı yedi.", "yedi"),
+                 ("Ali'nin evdeki kitaplarını okudum.", "kitaplarını")]
+        requests = [dict(kind="turkish", text=word) for word in words]
+        requests += [dict(kind="turkish", text=word, context=context(sentence, word))
+                     for sentence, word in cases]
+        text = "Yedi kişi elmayı yedi."
+        requests += [dict(kind="turkish", text=text[a:a+4], context=(text, a, a+4))
+                     for a in (0, text.rindex("yedi"))]
+        expected = run([sys.executable, "-c", ORACLE], requests,
+                       env=dict(os.environ, PYTHONPATH=str(UPSTREAM.resolve())))
+        with TemporaryDirectory() as temp:
+            actual = run([READER, "--library", temp], requests + requests[-4:])
+        for request, want, got in zip(requests, expected, actual[:len(requests)], strict=True):
+            with self.subTest(request=request):
+                self.assertEqual(want, got)
+        self.assertEqual(actual[-4:], expected[-4:])
+
+    def test_dictionary_search_and_pointed_lookup(self):
+        words = ["kitap", "yazmak", "yaz", "bek", "beklemek", "beste", "besteci", "güzel",
+                 "güzellik", "yedi", "yemek", "dalga geçmek", "geçmek", "dalga", "Selin", "umut", "Umut"]
+        rows = [term(word, [word]) for word in words]
+        rows += [term("bekler", [["bek", ["plural"]], ["beklemek", ["aorist"]]]),
+                 term("bestecidir", [["beste", ["form"]], ["besteci", ["form"]]]),
+                 term("güzelliğinden", [["güzel", ["form"]], ["güzellik", ["form"]]]),
+                 term("yedi", [["yemek", ["past"]]]), term("umutla", [["umut", ["instrumental"]]])]
+        with TemporaryDirectory() as temp:
+            with patch("fixtures.PACKS", [("Turkish", "tr", "en", rows)]):
+                create_library(Path(temp))
+            requests = [search("bekler", "Beni bekler misin?"), search("Bekler", "Bekler geldi."),
+                        search("bekler", "Beni bekler misin?", morphology=False), search("bestecidir"),
+                        search("güzelliğinden"), search("yedi", "O elmayı yedi."),
+                        search("kitabımızdan", "Bu kitabımızdan."), search("yazdım", "Dün yazdım."),
+                        search("dalga geçiyordu"), search("kitabımızdan", source=None),
+                        search("kitabımızdan", context=("başka", 0, 5)), search("qzz"),
+                        search("Umutla", "Dün Umutla konuştum."), search("umutla", "Dün umutla çalıştım.")]
+            for sentence, word in [("Beni bekler misin?", "bekler"), ("Bekler geldi.", "Bekler"),
+                                   ("Bu kitabımızdan.", "kitabımızdan"),
+                                   ("dalga geçiyordu", "dalga"), ("dalga geçiyordu", "geçiyordu"),
+                                   ("dalga\ngeçiyordu", "geçiyordu")]:
+                requests.append(dict(kind="pointed", text=sentence, language="tr", offset=sentence.index(word),
+                                     limit=25, morphology=True, vertical=False))
+            results = run([READER, "--library", temp], requests)
+        heads = lambda result: list(dict.fromkeys(e["term"] for e in result["entries"]))
+        for index, expected in enumerate(["beklemek", "bek", "bek", "besteci", "güzellik", "yedi",
+                                          "kitap", "yazmak", "dalga geçmek", "kitap"]):
+            with self.subTest(request=requests[index]):
+                self.assertEqual(heads(results[index])[0], expected)
+        self.assertEqual(results[5]["entries"][0]["route"], "exact")
+        noun = results[6]["entries"][0]
+        self.assertEqual(noun["route"], "morphology")
+        self.assertIn("P1pl", noun["morphology"][0]["morphemes"])
+        self.assertIn("-ımız (our)", noun["inflection"][0])
+        self.assertIn("-dan (ablative)", noun["inflection"][0])
+        self.assertEqual(results[10]["entries"], [])
+        self.assertEqual(results[11]["analyses"], [])
+        self.assertEqual(heads(results[12]), ["Umut", "umut"])
+        self.assertEqual(heads(results[13]), ["umut", "Umut"])
+        for (hit, result), expected in zip(results[14:], ["beklemek", "bek", "kitap", *["dalga geçmek"]*3], strict=True):
+            self.assertEqual(heads(result)[0], expected)
+            self.assertEqual(result["matched_length"], hit["end"] - hit["start"])
+            if expected == "dalga geçmek":
+                self.assertEqual(hit["start"], 0)
+                self.assertEqual(hit["end"], len("dalga geçiyordu"))
+
+
+if __name__ == "__main__":
+    unittest.main()

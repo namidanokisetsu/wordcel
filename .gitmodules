@@ -1,0 +1,3 @@
+[submodule "experiments/wordcel-web/vendor/zeyrek"]
+	path = experiments/wordcel-web/vendor/zeyrek
+	url = https://github.com/obulat/zeyrek.git

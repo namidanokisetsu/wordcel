@@ -15,7 +15,6 @@ from wordcel.language.romaji import kana_candidates
 assert Path(library.__file__).resolve().is_relative_to(Path(os.environ["PYTHONPATH"]).resolve())
 with closing(SearchEngine(sys.argv[1])) as engine:
     db = engine.library
-    turkish = None
     for line in sys.stdin:
         request = json.loads(line)
         kind = request.pop("kind")
@@ -88,17 +87,6 @@ with closing(SearchEngine(sys.argv[1])) as engine:
         elif kind == "lookup":
             request["target_language"] = request.pop("target", None)
             result = [asdict(e) for e in db.lookup(**request)]
-        elif kind == "turkish":
-            if turkish is None:
-                from collections import Counter
-                from unittest.mock import patch
-                from wordcel.language._zeyrek import TurkishAnalyzer
-                from wordcel.language.turkish_ranking import read_counts
-                counts = read_counts(Path(os.environ["WORDCEL_TURKISH_COUNTS"]))
-                assert counts
-                with patch.object(TurkishAnalyzer, "_load_family_counts", return_value=Counter(counts)):
-                    turkish = TurkishAnalyzer()
-            result = [asdict(r) for r in turkish.analyse(request["text"])]
         elif kind == "crop":
             from PyQt6.QtCore import QPointF, QRect, QRectF, QSize
             from PyQt6.QtGui import QImage
@@ -137,21 +125,6 @@ with closing(SearchEngine(sys.argv[1])) as engine:
             result = kana_candidates(request["text"])
         elif kind in {"search","pointed"}:
             morphology = request.get("morphology", False)
-            if morphology and engine._turkish_analyzer is None:
-                from collections import Counter
-                from unittest.mock import patch
-                from wordcel.language import _zeyrek, turkish_analyzer
-                from wordcel.language.turkish_ranking import read_counts
-                counts_file = os.environ.get("WORDCEL_TURKISH_COUNTS")
-                if counts_file:
-                    counts = read_counts(Path(counts_file))
-                    assert counts
-                    with patch.object(_zeyrek.TurkishAnalyzer, "_load_family_counts", return_value=Counter(counts)):
-                        parser = _zeyrek.TurkishAnalyzer()
-                else:
-                    parser = _zeyrek.TurkishAnalyzer(rebuild_ranking=True)
-                engine._turkish_analyzer = turkish_analyzer.TurkishAnalyzer()
-                engine._turkish_analyzer.engine = parser
             if kind == "pointed":
                 from wordcel.config.config import config
                 from wordcel.ocr.context import ContextHit
