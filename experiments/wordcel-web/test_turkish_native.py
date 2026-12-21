@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -74,9 +75,14 @@ class TurkishNativeTests(unittest.TestCase):
         text = "Yedi kişi elmayı yedi."
         requests += [dict(kind="turkish", text=text[a:a+4], context=(text, a, a+4))
                      for a in (0, text.rindex("yedi"))]
-        expected = run([sys.executable, "-c", ORACLE], requests,
-                       env=dict(os.environ, PYTHONPATH=str(UPSTREAM.resolve())))
         with TemporaryDirectory() as temp:
+            # The pinned source imports its distribution version even in pure Python mode.
+            project = tomllib.loads((UPSTREAM.parent / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+            metadata = Path(temp) / f"zeyrek-{project['version']}.dist-info"
+            metadata.mkdir()
+            (metadata / "METADATA").write_text(f"Metadata-Version: 2.1\nName: zeyrek\nVersion: {project['version']}\n", encoding="utf-8")
+            expected = run([sys.executable, "-S", "-c", ORACLE], requests,
+                           env=dict(os.environ, PYTHONPATH=os.pathsep.join((temp, str(UPSTREAM.resolve())))))
             actual = run([READER, "--library", temp], requests + requests[-4:])
         for request, want, got in zip(requests, expected, actual[:len(requests)], strict=True):
             with self.subTest(request=request):
