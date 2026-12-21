@@ -142,7 +142,9 @@ def main(turkish=False, video=False):
             if video:
                 settings["history"].update(hover=True, delay=2)
         (root / "settings.json").write_text(json.dumps(settings))
-        proc = subprocess.Popen([exe.resolve(), "--data-dir", root, "--profile", "tr" if turkish else "en", "--background" if turkish else "--scan"], cwd=root)
+        log = root / "wordcel.stderr"
+        with log.open("wb") as stderr:
+            proc = subprocess.Popen([exe.resolve(), "--data-dir", root, "--profile", "tr" if turkish else "en", "--background" if turkish else "--scan"], cwd=root, stderr=stderr)
         windows = []
 
         @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -180,15 +182,18 @@ def main(turkish=False, video=False):
                         "popup": (bounds.left, bounds.top, bounds.right, bounds.bottom),
                         "process": proc.poll()}
 
-            def recorded(expected=(("run",),)):
+            def history_rows():
                 db = root / "history.sqlite3"
                 if not db.exists():
-                    return False
+                    return None
                 try:
                     with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as connection:
-                        return connection.execute("SELECT form FROM encounters ORDER BY id").fetchall() == list(expected)
+                        return connection.execute("SELECT form FROM encounters ORDER BY id").fetchall()
                 except sqlite3.OperationalError:
-                    return False
+                    return None
+
+            def recorded(expected=(("run",),)):
+                return history_rows() == list(expected)
             if turkish:
                 def registered():
                     if user.RegisterHotKey(None, 1, 6, 0x44):
@@ -212,7 +217,7 @@ def main(turkish=False, video=False):
                             assert user.GetAncestor(wintypes.HWND(top), 2) == hwnd.value, "Popup behind Chrome"
                         print(f"Turkish Shift to visible preview {attempt+1}: {elapsed:.1f} ms", flush=True)
                         if video and not attempt:
-                            assert wait(lambda: recorded(visits[:1])), "Missing initial subtitle"
+                            assert wait(lambda: recorded(visits[:1])), ("Missing initial subtitle", history_rows(), preview_state())
                             key(0x53, True)
                             key(0x53, False)
                             assert wait(lambda: recorded(visits)), "Held Shift kept the old subtitle"
@@ -226,7 +231,7 @@ def main(turkish=False, video=False):
                         if attempt and not video:
                             key(0x78, True)
                             try:
-                                assert wait(lambda: recorded((("kitap",),))), "Turkish pin did not record kitap"
+                                assert wait(lambda: recorded((("kitap",),))), ("Turkish pin did not record kitap", history_rows(), preview_state())
                             finally:
                                 key(0x78, False)
                     finally:
@@ -389,12 +394,15 @@ def main(turkish=False, video=False):
             assert app.clipboard().text() == "retained", "Original clipboard was lost"
             print("Search read selection from a Copy-only view and restored the clipboard", flush=True)
         finally:
+            failed = sys.exc_info()[0] is not None
             user.SetCursorPos(cursor.x, cursor.y)
             if windows:
                 user.PostMessageW(windows[0], 0x10, 0, 0)
             if not wait(lambda: proc.poll() is not None, 4):
                 proc.terminate()
             proc.wait(timeout=10)
+            if failed:
+                print(log.read_text(encoding="utf-8", errors="replace"), flush=True)
             if video:
                 user.PostMessageW(wintypes.HWND(target), 0x10, 0, 0)
                 if not wait(lambda: browser.poll() is not None, 4):
