@@ -136,6 +136,43 @@ class TurkishNativeTests(unittest.TestCase):
                 self.assertEqual(hit["start"], 0)
                 self.assertEqual(hit["end"], len("dalga geçiyordu"))
 
+    def test_lexical_derivations_recover_existing_dictionary_entries(self):
+        words = ["güzel", "güzellik", "oyun", "oyuncu", "çocuk", "çocuklaşmak", "bilmek", "bildik", "bek", "beklemek", "kitap", "kitaplık"]
+        rows = [term(word, [word]) for word in words]
+        rows += [term("güzelliğinden", [["güzel", ["form"]]]),
+                 term("oyuncuydu", [["oyun", ["form"]]]),
+                 term("çocuklaşmış", [["çocuk", ["form"]]]),
+                 term("bildiğinden", [["bilmek", ["form"]]]),
+                 term("kitaplıklarımızdan", [["kitap", ["form"]]]),
+                 term("kitaplıklarımızdan", ["exact surface"])]
+        cases = [("Güzelliğinden bahsetti.", "Güzelliğinden", "güzellik"),
+                 ("Güzelliklerimiz var.", "Güzelliklerimiz", "güzellik"),
+                 ("O oyuncuydu.", "oyuncuydu", "oyuncu"),
+                 ("Çocuklaşmış yine.", "Çocuklaşmış", "çocuklaşmak"),
+                 ("Bildiğinden bahsetti.", "Bildiğinden", "bilmek"),
+                 ("Kitaplıklarımızdan aldı.", "Kitaplıklarımızdan", "kitaplıklarımızdan")]
+        with TemporaryDirectory() as temp:
+            path = Path(temp)
+            with patch("fixtures.PACKS", [("Turkish", "tr", "en", rows),
+                                         ("Other", "tr", "en", [term("güzellik", ["beauty"])])]):
+                create_library(path)
+            requests = [search(word, sentence) for sentence, word, _ in cases]
+            requests += [dict(kind="pointed", text=sentence, language="tr", offset=sentence.index(word),
+                              limit=25, morphology=True, vertical=False) for sentence, word, _ in cases]
+            requests += [search("güzelliğinden", morphology=False)]
+            results = run([READER, "--library", temp], requests)
+        for i, (_, word, expected) in enumerate(cases):
+            with self.subTest(word=word):
+                self.assertEqual(results[i]["entries"][0]["term"], expected)
+                hit, pointed = results[len(cases) + i]
+                self.assertEqual(pointed["entries"][0]["term"], expected)
+                self.assertEqual(hit["end"] - hit["start"], len(word))
+        recovered = results[0]["entries"]
+        self.assertEqual([e["term"] for e in recovered], ["güzellik", "güzellik", "güzel"])
+        self.assertEqual(recovered[0]["route"], "morphology")
+        self.assertTrue(recovered[0]["inflection"][0].startswith("güzel · "))
+        self.assertEqual(results[-1]["entries"][0]["term"], "güzel")
+
 
 if __name__ == "__main__":
     unittest.main()

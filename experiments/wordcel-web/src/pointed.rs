@@ -169,11 +169,13 @@ impl<'a> Hit<'a> {
                                 .resolve(&engine.library, surface, Some((self.text, a, b)))?
                                 .0;
                         } else {
-                            analyzer.rank_forms(
+                            analyzer.refine_forms(
+                                &engine.library,
                                 &mut result.entries,
                                 surface,
                                 Some((self.text, a, b)),
-                            );
+                                None,
+                            )?;
                         }
                     }
                     result.text = surface.into();

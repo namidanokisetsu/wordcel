@@ -8,7 +8,7 @@ use lru::LruCache;
 use serde::Serialize;
 use std::{cell::RefCell, num::NonZeroUsize};
 use unicode_normalization::UnicodeNormalization;
-use zeyrek_core::{MorphAnalyzer, Options, Parse, Resources, Sentence};
+use zeyrek_core::{Formatter, MorphAnalyzer, Options, Parse, Resources, Sentence, WordAnalysis};
 
 macro_rules! resource {
     ($path:literal) => {
@@ -43,7 +43,28 @@ impl From<Parse> for Analysis {
 
 pub struct Analyzer {
     engine: MorphAnalyzer,
-    sentences: RefCell<LruCache<String, Vec<Sentence>>>,
+    sentences: RefCell<LruCache<String, Vec<CachedSentence>>>,
+}
+
+struct CachedSentence {
+    sentence: Sentence,
+    lexical: Option<Vec<Option<String>>>,
+}
+
+#[derive(Default)]
+struct Readings {
+    analyses: Vec<Analysis>,
+    lexical: Option<String>,
+}
+
+fn lexical_derivation(analysis: &WordAnalysis) -> Option<String> {
+    // UniMorph uses the last lexical derivation as the lemma, including verb infinitives.
+    let formatted = Formatter::UniMorph {
+        add_lemma_and_surface: true,
+    }
+    .format(analysis);
+    let (lemma, _) = formatted.split_once('\t')?;
+    (lemma != analysis.item.lemma).then(|| lemma.to_owned())
 }
 
 fn normalized(text: &str) -> String {
@@ -79,8 +100,12 @@ impl Analyzer {
     }
 
     pub fn candidates(&self, text: &str, start: usize, end: usize) -> Result<Vec<Analysis>> {
+        Ok(self.readings(text, start, end)?.analyses)
+    }
+
+    fn readings(&self, text: &str, start: usize, end: usize) -> Result<Readings> {
         let (Some(a), Some(b)) = (byte_offset(text, start), byte_offset(text, end)) else {
-            return Ok(vec![]);
+            return Ok(Readings::default());
         };
         if a >= b
             || end - start > 64
@@ -89,7 +114,7 @@ impl Analyzer {
                 .next()
                 .is_some_and(crate::language::letter)
         {
-            return Ok(vec![]);
+            return Ok(Readings::default());
         }
         // Wordcel uses character offsets; Zeyrek reports UTF-8 byte offsets.
         let prefix = normalized(&text[..a]);
@@ -99,16 +124,49 @@ impl Analyzer {
         let sentence = format!("{prefix}{word}{suffix}");
         let mut cache = self.sentences.borrow_mut();
         if !cache.contains(&sentence) {
-            cache.put(sentence.clone(), self.engine.analyze_sentences(&sentence)?);
+            cache.put(
+                sentence.clone(),
+                self.engine
+                    .analyze_sentences(&sentence)?
+                    .into_iter()
+                    .map(|sentence| CachedSentence {
+                        sentence,
+                        lexical: None,
+                    })
+                    .collect(),
+            );
         }
-        let matched = cache
-            .get(&sentence)
-            .unwrap()
-            .iter()
-            .flat_map(|s| &s.words)
-            .find(|w| w.start == start && w.end == end);
-        let (best, alternatives) = if let Some(found) = matched {
-            (Some(found.best.clone()), found.analyses.clone())
+        let matched = cache.get_mut(&sentence).unwrap().iter_mut().find_map(|s| {
+            let i = s
+                .sentence
+                .words
+                .iter()
+                .position(|w| w.start == start && w.end == end)?;
+            Some((s, i))
+        });
+        let (best, alternatives, lexical) = if let Some((cached, i)) = matched {
+            let found = &cached.sentence.words[i];
+            let lexical = if found.best.formatted.contains('|') {
+                if cached.lexical.is_none() {
+                    let tokens: Vec<_> = cached
+                        .sentence
+                        .words
+                        .iter()
+                        .map(|w| w.word.as_str())
+                        .collect();
+                    cached.lexical = Some(
+                        self.engine
+                            .best_analyses(&tokens)?
+                            .iter()
+                            .map(|a| a.as_ref().and_then(lexical_derivation))
+                            .collect(),
+                    );
+                }
+                cached.lexical.as_ref().unwrap()[i].clone()
+            } else {
+                None
+            };
+            (Some(found.best.clone()), found.analyses.clone(), lexical)
         } else {
             // Some OCR word boundaries differ from the upstream tokenizer.
             let best = self
@@ -117,7 +175,18 @@ impl Analyzer {
                 .into_iter()
                 .next()
                 .flatten();
-            (best, self.engine.analyze_word(&word)?)
+            let lexical = if best.as_ref().is_some_and(|p| p.formatted.contains('|')) {
+                self.engine
+                    .best_analyses(&[&word])?
+                    .into_iter()
+                    .flatten()
+                    .next()
+                    .as_ref()
+                    .and_then(lexical_derivation)
+            } else {
+                None
+            };
+            (best, self.engine.analyze_word(&word)?, lexical)
         };
         let mut readings = Vec::new();
         for parse in best.into_iter().chain(alternatives) {
@@ -129,35 +198,42 @@ impl Analyzer {
                 readings.push(analysis);
             }
         }
-        Ok(readings)
+        Ok(Readings {
+            analyses: readings,
+            lexical,
+        })
     }
 
-    pub(crate) fn rank_forms(
+    pub(crate) fn refine_forms(
         &self,
-        entries: &mut [Entry],
+        library: &Library,
+        entries: &mut Vec<Entry>,
         text: &str,
         context: Option<(&str, usize, usize)>,
-    ) {
-        let Some(first) = entries.first() else { return };
+        target: Option<&str>,
+    ) -> Result<()> {
+        let Some(first) = entries.first() else {
+            return Ok(());
+        };
         if !matches!(first.route.as_str(), "form" | "form spelling")
             || entries.iter().any(|e| e.route == "exact")
-            || !entries
-                .iter()
-                .any(|e| e.route == first.route && e.term != first.term)
+            || first.route == "form spelling"
+                && !entries
+                    .iter()
+                    .any(|e| e.route == first.route && e.term != first.term)
         {
-            return;
+            return Ok(());
         }
         let Some((sentence, _, end)) = validated_context(text, context) else {
-            return;
+            return Ok(());
         };
         let words: Vec<_> = crate::forms::words(text).collect();
-        let Some(&last) = words.last() else { return };
-        let prefix = words[..words.len() - 1].join(" ");
-        let Ok(readings) = self.candidates(sentence, end - last.chars().count(), end) else {
-            return;
+        let Some(&last) = words.last() else {
+            return Ok(());
         };
-        let Ok(derived) = self.engine.derived_lemmas(&normalized(last)) else {
-            return;
+        let prefix = words[..words.len() - 1].join(" ");
+        let Ok(readings) = self.readings(sentence, end - last.chars().count(), end) else {
+            return Ok(());
         };
         let mut lemmas = IndexSet::new();
         let term = |lemma: &str| {
@@ -167,25 +243,11 @@ impl Analyzer {
                 format!("{prefix} {lemma}")
             }
         };
-        for reading in readings {
-            // Zeyrek's derivational lemmas omit the infinitive suffix of the root.
-            let root = if reading.morphemes.first().is_some_and(|m| m == "Verb") {
-                reading
-                    .lemma
-                    .strip_suffix("mek")
-                    .or_else(|| reading.lemma.strip_suffix("mak"))
-                    .unwrap_or(&reading.lemma)
-            } else {
-                &reading.lemma
-            };
-            if reading.formatted.contains('|') {
-                for path in derived
-                    .iter()
-                    .filter(|p| p.first().is_some_and(|r| r == root))
-                {
-                    lemmas.extend(path.iter().skip(1).rev().map(|lemma| term(lemma)));
-                }
-            }
+        let lexical = readings.lexical.as_deref().map(term);
+        if let Some(lemma) = &lexical {
+            lemmas.insert(lemma.clone());
+        }
+        for reading in &readings.analyses {
             lemmas.insert(term(&reading.lemma));
         }
         let route = first.route.clone();
@@ -202,6 +264,24 @@ impl Analyzer {
                 })
                 .unwrap_or(lemmas.len())
         });
+        if let (Some(lemma), Some(best)) = (lexical, readings.analyses.first()) {
+            let linked = |lemma: &str| {
+                entries
+                    .iter()
+                    .any(|e| e.route == route && key(&e.term, "tr") == key(lemma, "tr"))
+            };
+            if route == "form" && linked(&term(&best.lemma)) && !linked(&lemma) {
+                let mut recovered = derived_entries(library, &lemma, best, target)?;
+                if !recovered.is_empty() {
+                    recovered.append(entries);
+                    let mut seen = IndexSet::new();
+                    recovered.retain(|e| seen.insert(e.id.clone()));
+                    recovered.truncate(60);
+                    *entries = recovered;
+                }
+            }
+        }
+        Ok(())
     }
 
     pub fn resolve(
@@ -241,12 +321,20 @@ impl Analyzer {
             }
             return Ok((vec![], vec![]));
         }
-        let readings = self.candidates(original, start, end)?;
+        let Readings {
+            analyses: readings,
+            lexical,
+        } = self.readings(original, start, end)?;
         let mut lemmas = IndexMap::<_, Vec<_>>::new();
         for r in &readings {
             lemmas.entry(&r.lemma).or_default().push(r);
         }
         let mut found = IndexMap::<String, Entry>::new();
+        if let (Some(lexical), Some(best)) = (&lexical, readings.first()) {
+            for entry in derived_entries(library, lexical, best, None)? {
+                found.insert(entry.id.clone(), entry);
+            }
+        }
         for (lemma, group) in lemmas {
             let entries = library.lookup(lemma, "tr", None, Some(60), false)?;
             let direct = entries.iter().any(|e| e.route == "exact");
@@ -254,6 +342,13 @@ impl Analyzer {
                 .into_iter()
                 .filter(|e| !direct || e.route == "exact")
             {
+                if found.contains_key(&e.id)
+                    && lexical
+                        .as_ref()
+                        .is_some_and(|l| key(l, "tr") == key(&e.term, "tr"))
+                {
+                    continue;
+                }
                 let mut attached = found
                     .get(&e.id)
                     .map(|p| p.morphology.clone())
@@ -269,6 +364,21 @@ impl Analyzer {
         }
         Ok((found.into_values().take(60).collect(), readings))
     }
+}
+
+fn derived_entries(
+    library: &Library,
+    lemma: &str,
+    reading: &Analysis,
+    target: Option<&str>,
+) -> Result<Vec<Entry>> {
+    let mut entries = library.lookup(lemma, "tr", target, Some(60), false)?;
+    entries.retain(|e| e.route == "exact" && key(&e.term, "tr") == key(lemma, "tr"));
+    for entry in &mut entries {
+        enrich(entry, vec![reading.clone()]);
+        entry.inflection[0] = format!("{} · {}", reading.lemma, entry.inflection[0]);
+    }
+    Ok(entries)
 }
 
 fn validated_context<'a>(

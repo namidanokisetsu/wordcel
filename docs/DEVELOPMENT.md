@@ -29,8 +29,10 @@ read-only dictionary access. Run comparisons against the clean worktree.
 
 ## Core contracts
 
-- **Lookup:** exact entries and imported forms precede analysis. Preserve source
-  spans, dictionary order and original records for audio and Anki. Unspaced lookup
+- **Lookup:** exact surface entries precede imported forms and analysis. Turkish
+  form links can be refined by an existing lexical lemma identified by Zeyrek
+  when its root matches the link. Preserve source spans, dictionary order and
+  original records for audio and Anki. Unspaced lookup
   starts at the pointed character. Definitions come only from dictionaries;
   LLM output is restricted to translation, never lookup ranking.
 - **Language analysis:** preserve Japanese deconjugation. Turkish uses the pinned

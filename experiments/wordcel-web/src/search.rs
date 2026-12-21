@@ -294,11 +294,15 @@ impl Search {
                     }
                 }
             }
-            // Imported form links are in archive order. Rank ambiguous links
-            // using the sentence, while leaving direct dictionary hits alone.
             if morphology && source == "tr" {
                 if let Some(analyzer) = &self.turkish {
-                    analyzer.rank_forms(&mut entries, text, context);
+                    analyzer.refine_forms(
+                        &self.library,
+                        &mut entries,
+                        text,
+                        context,
+                        (source == partner && foreign != partner).then_some(foreign),
+                    )?;
                 }
             }
             if entries.is_empty()
