@@ -42,6 +42,11 @@ impl From<Parse> for Analysis {
 }
 
 pub struct Analyzer {
+    formal: Engine,
+    tolerant: Engine,
+}
+
+struct Engine {
     engine: MorphAnalyzer,
     sentences: RefCell<LruCache<String, Vec<CachedSentence>>>,
 }
@@ -94,16 +99,32 @@ impl Analyzer {
             disambiguation_model: include_bytes!(resource!("tr/ambiguity/model_15k_v25.bin"))
                 .to_vec(),
         };
-        Ok(Self {
-            engine: MorphAnalyzer::new(&resources, Options::default())?,
-            sentences: RefCell::new(LruCache::new(NonZeroUsize::new(32).unwrap())),
-        })
+        let formal = Engine::new(&resources, Options::default())?;
+        let tolerant = Engine::new(
+            &resources,
+            Options {
+                ignore_diacritics: true,
+                informal: true,
+                ..Options::default()
+            },
+        )?;
+        // Build Zeyrek's accent-insensitive index on the lookup worker before scanning.
+        tolerant.engine.analyze_word("kitap")?;
+        Ok(Self { formal, tolerant })
     }
 
     pub fn candidates(&self, text: &str, start: usize, end: usize) -> Result<Vec<Analysis>> {
-        Ok(self.readings(text, start, end)?.analyses)
+        Ok(self.formal.readings(text, start, end)?.analyses)
     }
+}
 
+impl Engine {
+    fn new(resources: &Resources, options: Options) -> Result<Self> {
+        Ok(Self {
+            engine: MorphAnalyzer::new(resources, options)?,
+            sentences: RefCell::new(LruCache::new(NonZeroUsize::new(32).unwrap())),
+        })
+    }
     fn readings(&self, text: &str, start: usize, end: usize) -> Result<Readings> {
         let (Some(a), Some(b)) = (byte_offset(text, start), byte_offset(text, end)) else {
             return Ok(Readings::default());
@@ -216,7 +237,9 @@ impl Analyzer {
             has_context,
         })
     }
+}
 
+impl Analyzer {
     pub(crate) fn refine_forms(
         &self,
         library: &Library,
@@ -230,10 +253,6 @@ impl Analyzer {
         };
         if !matches!(first.route.as_str(), "form" | "form spelling")
             || entries.iter().any(|e| e.route == "exact")
-            || first.route == "form spelling"
-                && !entries
-                    .iter()
-                    .any(|e| e.route == first.route && e.term != first.term)
         {
             return Ok(());
         }
@@ -245,7 +264,12 @@ impl Analyzer {
             return Ok(());
         };
         let prefix = words[..words.len() - 1].join(" ");
-        let Ok(readings) = self.readings(sentence, end - last.chars().count(), end) else {
+        let analyzer = if first.route == "form spelling" {
+            &self.tolerant
+        } else {
+            &self.formal
+        };
+        let Ok(readings) = analyzer.readings(sentence, end - last.chars().count(), end) else {
             return Ok(());
         };
         let term = |lemma: &str| {
@@ -285,7 +309,7 @@ impl Analyzer {
                     .iter()
                     .any(|e| e.route == route && key(&e.term, "tr") == key(lemma, "tr"))
             };
-            if route == "form" && linked(&term(&best.lemma)) && !linked(&lemma) {
+            if linked(&term(&best.lemma)) && !linked(&lemma) {
                 let mut recovered = derived_entries(library, &lemma, best, target)?;
                 if !recovered.is_empty() {
                     recovered.append(entries);
@@ -311,12 +335,40 @@ impl Analyzer {
         let Some((original, start, end)) = validated_context(text, context) else {
             return Ok((vec![], vec![]));
         };
+        let formal =
+            Self::resolve_with(&self.formal, library, text, (original, start, end), false)?;
+        if !formal.0.is_empty() {
+            return Ok(formal);
+        }
+        let tolerant =
+            Self::resolve_with(&self.tolerant, library, text, (original, start, end), true)?;
+        if !tolerant.0.is_empty() || formal.1.is_empty() {
+            Ok(tolerant)
+        } else {
+            Ok(formal)
+        }
+    }
+
+    fn resolve_with(
+        analyzer: &Engine,
+        library: &Library,
+        text: &str,
+        (original, start, end): (&str, usize, usize),
+        tolerant: bool,
+    ) -> Result<(Vec<Entry>, Vec<Analysis>)> {
         let words: Vec<_> = crate::forms::words(text).collect();
         if words.len() > 1 {
             let last = words.last().unwrap();
             let prefix = words[..words.len() - 1].join(" ");
-            for r in self
-                .candidates(original, end - last.chars().count(), end)?
+            if tolerant {
+                let entries = library.lookup(&words.join(" "), "tr", None, Some(60), true)?;
+                if !entries.is_empty() {
+                    return Ok((entries, vec![]));
+                }
+            }
+            for r in analyzer
+                .readings(original, end - last.chars().count(), end)?
+                .analyses
                 .into_iter()
                 .filter(|r| r.morphemes.first().is_some_and(|m| m == "Verb"))
             {
@@ -325,7 +377,7 @@ impl Analyzer {
                     "tr",
                     None,
                     Some(60),
-                    false,
+                    tolerant,
                 )?;
                 if !entries.is_empty() {
                     for e in &mut entries {
@@ -340,7 +392,7 @@ impl Analyzer {
             analyses: readings,
             lexical,
             ..
-        } = self.readings(original, start, end)?;
+        } = analyzer.readings(original, start, end)?;
         let mut lemmas = IndexMap::<_, Vec<_>>::new();
         for r in &readings {
             lemmas.entry(&r.lemma).or_default().push(r);
@@ -422,6 +474,7 @@ fn grammar(readings: &[Analysis]) -> String {
         };
         for step in steps.split(['+', '|', '→']).skip(1) {
             let (surface, id) = step.split_once(':').unwrap_or(("", step));
+            let id = id.strip_suffix("_Informal").unwrap_or(id);
             if matches!(
                 id,
                 "Root"
@@ -482,6 +535,8 @@ fn grammar(readings: &[Analysis]) -> String {
                 "Pass" => "passive",
                 "Caus" => "causative",
                 "Able" => "ability",
+                "Unable" => "inability",
+                "QuesSuffix" => "question",
                 "Cop" => "copula",
                 "Rel" => "relative",
                 "Opt" => "optative",

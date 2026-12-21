@@ -200,6 +200,32 @@ class TurkishNativeTests(unittest.TestCase):
         self.assertTrue(recovered[0]["inflection"][0].startswith("güzel · "))
         self.assertEqual(results[-1]["entries"][0]["term"], "güzel")
 
+    def test_accent_and_informal_fallback(self):
+        words = ["güzel", "güzellik", "kitap", "kitaplık", "yapmak", "gelmek", "demek",
+                 "köfte pişirmek", "pişirmek", "köfte", "iş", "ise"]
+        rows = [term(word, [word]) for word in words]
+        rows += [term("güzelliğinden", [["güzel", ["form"]]]), term("işe", [["iş", ["dative"]]])]
+        cases = [("guzellıgınden", "güzellik"), ("kitapliginizdakilerden", "kitaplık"),
+                 ("yapmaycam", "yapmak"), ("geliyom", "gelmek"), ("diycem", "demek"),
+                 ("kofte pisiriyordu", "köfte pişirmek"), ("işe", "iş")]
+        with TemporaryDirectory() as temp:
+            with patch("fixtures.PACKS", [("Turkish", "tr", "en", rows)]):
+                create_library(Path(temp))
+            requests = [search(word) for word, _ in cases]
+            requests.append(dict(kind="pointed", text="kofte pisiriyordu", language="tr", offset=8,
+                                 limit=25, morphology=True, vertical=False))
+            requests.append(search("guzellıgınden", morphology=False))
+            results = run([READER, "--library", temp], requests)
+        for (word, expected), result in zip(cases, results[:len(cases)], strict=True):
+            with self.subTest(word=word):
+                self.assertEqual(result["entries"][0]["term"], expected)
+        self.assertIn("future", results[2]["entries"][0]["inflection"][0])
+        self.assertIn("progressive", results[3]["entries"][0]["inflection"][0])
+        hit, result = results[-2]
+        self.assertEqual(result["entries"][0]["term"], "köfte pişirmek")
+        self.assertEqual((hit["start"], hit["end"]), (0, len("kofte pisiriyordu")))
+        self.assertEqual(results[-1]["entries"][0]["term"], "güzel")
+
 
 if __name__ == "__main__":
     unittest.main()
