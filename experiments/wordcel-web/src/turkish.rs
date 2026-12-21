@@ -55,6 +55,7 @@ struct CachedSentence {
 struct Readings {
     analyses: Vec<Analysis>,
     lexical: Option<String>,
+    has_context: bool,
 }
 
 fn lexical_derivation(analysis: &WordAnalysis) -> Option<String> {
@@ -144,8 +145,14 @@ impl Analyzer {
                 .position(|w| w.start == start && w.end == end)?;
             Some((s, i))
         });
-        let (best, alternatives, lexical) = if let Some((cached, i)) = matched {
+        let (best, alternatives, lexical, has_context) = if let Some((cached, i)) = matched {
             let found = &cached.sentence.words[i];
+            let has_context = cached
+                .sentence
+                .words
+                .iter()
+                .enumerate()
+                .any(|(j, word)| j != i && word.word.chars().any(char::is_alphanumeric));
             let lexical = if found.best.formatted.contains('|') {
                 if cached.lexical.is_none() {
                     let tokens: Vec<_> = cached
@@ -166,7 +173,12 @@ impl Analyzer {
             } else {
                 None
             };
-            (Some(found.best.clone()), found.analyses.clone(), lexical)
+            (
+                Some(found.best.clone()),
+                found.analyses.clone(),
+                lexical,
+                has_context,
+            )
         } else {
             // Some OCR word boundaries differ from the upstream tokenizer.
             let best = self
@@ -186,7 +198,7 @@ impl Analyzer {
             } else {
                 None
             };
-            (best, self.engine.analyze_word(&word)?, lexical)
+            (best, self.engine.analyze_word(&word)?, lexical, false)
         };
         let mut readings = Vec::new();
         for parse in best.into_iter().chain(alternatives) {
@@ -201,6 +213,7 @@ impl Analyzer {
         Ok(Readings {
             analyses: readings,
             lexical,
+            has_context,
         })
     }
 
@@ -235,7 +248,6 @@ impl Analyzer {
         let Ok(readings) = self.readings(sentence, end - last.chars().count(), end) else {
             return Ok(());
         };
-        let mut lemmas = IndexSet::new();
         let term = |lemma: &str| {
             if prefix.is_empty() {
                 lemma.to_owned()
@@ -244,26 +256,29 @@ impl Analyzer {
             }
         };
         let lexical = readings.lexical.as_deref().map(term);
-        if let Some(lemma) = &lexical {
-            lemmas.insert(lemma.clone());
-        }
-        for reading in &readings.analyses {
-            lemmas.insert(term(&reading.lemma));
-        }
         let route = first.route.clone();
-        let keys: Vec<_> = lemmas.iter().map(|lemma| key(lemma, "tr")).collect();
-        entries.sort_by_cached_key(|e| {
-            if e.route != route {
-                return usize::MAX;
+        if readings.has_context {
+            let mut lemmas = IndexSet::new();
+            if let Some(lemma) = &lexical {
+                lemmas.insert(lemma.clone());
             }
-            lemmas
-                .get_index_of(&e.term)
-                .or_else(|| {
-                    let term = key(&e.term, "tr");
-                    keys.iter().position(|k| k == &term)
-                })
-                .unwrap_or(lemmas.len())
-        });
+            for reading in &readings.analyses {
+                lemmas.insert(term(&reading.lemma));
+            }
+            let keys: Vec<_> = lemmas.iter().map(|lemma| key(lemma, "tr")).collect();
+            entries.sort_by_cached_key(|e| {
+                if e.route != route {
+                    return usize::MAX;
+                }
+                lemmas
+                    .get_index_of(&e.term)
+                    .or_else(|| {
+                        let term = key(&e.term, "tr");
+                        keys.iter().position(|k| k == &term)
+                    })
+                    .unwrap_or(lemmas.len())
+            });
+        }
         if let (Some(lemma), Some(best)) = (lexical, readings.analyses.first()) {
             let linked = |lemma: &str| {
                 entries
@@ -324,6 +339,7 @@ impl Analyzer {
         let Readings {
             analyses: readings,
             lexical,
+            ..
         } = self.readings(original, start, end)?;
         let mut lemmas = IndexMap::<_, Vec<_>>::new();
         for r in &readings {

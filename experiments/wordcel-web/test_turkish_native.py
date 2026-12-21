@@ -101,8 +101,8 @@ class TurkishNativeTests(unittest.TestCase):
             with patch("fixtures.PACKS", [("Turkish", "tr", "en", rows)]):
                 create_library(Path(temp))
             requests = [search("bekler", "Beni bekler misin?"), search("Bekler", "Bekler geldi."),
-                        search("bekler", "Beni bekler misin?", morphology=False), search("bestecidir"),
-                        search("güzelliğinden"), search("yedi", "O elmayı yedi."),
+                        search("bekler", "Beni bekler misin?", morphology=False), search("bestecidir", "O bestecidir."),
+                        search("Güzelliğinden", "Güzelliğinden bahsetti."), search("yedi", "O elmayı yedi."),
                         search("kitabımızdan", "Bu kitabımızdan."), search("yazdım", "Dün yazdım."),
                         search("dalga geçiyordu"), search("kitabımızdan", source=None),
                         search("kitabımızdan", context=("başka", 0, 5)), search("qzz"),
@@ -135,6 +135,33 @@ class TurkishNativeTests(unittest.TestCase):
             if expected == "dalga geçmek":
                 self.assertEqual(hit["start"], 0)
                 self.assertEqual(hit["end"], len("dalga geçiyordu"))
+
+    def test_isolated_forms_preserve_dictionary_order_and_recover_lemmas(self):
+        words = ["bek", "beklemek", "beste", "besteci", "güzel", "güzellik", "oyun", "oyuncu"]
+        rows = [term(word, [word]) for word in words]
+        rows += [term("bekler", [["beklemek", ["aorist"]], ["bek", ["plural"]]]),
+                 term("bestecidir", [["beste", ["form"]], ["besteci", ["form"]]]),
+                 term("güzelliğinden", [["güzel", ["form"]]]),
+                 term("oyuncuydu", [["oyun", ["form"]]])]
+        cases = [("bekler", "bekler", ["beklemek", "bek"]),
+                 ("Bekler!", "Bekler", ["beklemek", "bek"]),
+                 ("Bekler. Sonra gitti.", "Bekler", ["beklemek", "bek"]),
+                 ("Bekler geldi.", "Bekler", ["bek", "beklemek"]),
+                 ("Beni bekler", "bekler", ["beklemek", "bek"]),
+                 ("bestecidir", "bestecidir", ["beste", "besteci"]),
+                 ("güzelliğinden", "güzelliğinden", ["güzellik", "güzel"]),
+                 ("oyuncuydu", "oyuncuydu", ["oyuncu", "oyun"])]
+        with TemporaryDirectory() as temp:
+            with patch("fixtures.PACKS", [("Turkish", "tr", "en", rows)]):
+                create_library(Path(temp))
+            requests = [search(word, sentence if sentence != word else None) for sentence, word, _ in cases]
+            requests += [dict(kind="pointed", text=sentence, language="tr", offset=sentence.index(word),
+                              limit=25, morphology=True, vertical=False) for sentence, word, _ in cases]
+            results = run([READER, "--library", temp], requests)
+        for i, (sentence, word, expected) in enumerate(cases):
+            with self.subTest(sentence=sentence, word=word):
+                for result in (results[i], results[len(cases) + i][1]):
+                    self.assertEqual(list(dict.fromkeys(e["term"] for e in result["entries"])), expected)
 
     def test_lexical_derivations_recover_existing_dictionary_entries(self):
         words = ["güzel", "güzellik", "oyun", "oyuncu", "çocuk", "çocuklaşmak", "bilmek", "bildik", "bek", "beklemek", "kitap", "kitaplık"]
