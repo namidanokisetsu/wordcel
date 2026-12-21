@@ -1,4 +1,6 @@
 use super::area::Region;
+#[cfg(windows)]
+use super::platform::CaptureSource;
 pub use super::platform::{exclude, visible};
 use super::{
     platform::{left_button, pressed, Display},
@@ -425,6 +427,8 @@ impl Session {
             engine.stopped = Some(stop.clone());
             let mut frozen = None;
             let mut previous_ticket = None;
+            #[cfg(windows)]
+            let mut desktop_ticket = None;
             for (ticket, screen, regional, moved) in rx {
                 if stop.load(SeqCst) {
                     break;
@@ -465,7 +469,14 @@ impl Session {
                         .map(Some);
                     }
                     #[cfg(windows)]
-                    let (image, allow_desktop_fallback) = screen.capture_for_scan()?;
+                    let (image, source) = if desktop_ticket == Some(ticket) {
+                        screen
+                            .desktop_pixels()
+                            .map(|pixels| (pixels, CaptureSource::Desktop))
+                            .or_else(|_| screen.capture_for_scan())?
+                    } else {
+                        screen.capture_for_scan()?
+                    };
                     #[cfg(target_os = "macos")]
                     let image = screen.capture()?;
                     // Paddle retains the pixels for crop expansion. A refresh of the
@@ -495,22 +506,35 @@ impl Session {
                     let primary = recognize(image)?;
                     // A fullscreen video overlay can be absent from an otherwise valid DXGI frame.
                     #[cfg(windows)]
-                    let primary = if let Some(p) = point.filter(|p| {
-                        allow_desktop_fallback
+                    let (primary, source) = if let Some(p) = point.filter(|p| {
+                        source == CaptureSource::Duplicated
                             && primary.0.select(*p, &provider.language).is_none()
                             && !stop.load(SeqCst)
                             && token.load(SeqCst) == ticket
                             && Display::pointer().is_ok_and(|(current, _)| current == screen)
                     }) {
-                        screen
+                        let fallback = screen
                             .desktop_pixels()
                             .and_then(recognize)
                             .ok()
-                            .filter(|(scan, _)| scan.select(p, &provider.language).is_some())
-                            .unwrap_or(primary)
+                            .filter(|(scan, _)| scan.select(p, &provider.language).is_some());
+                        match fallback {
+                            Some(scan) => (scan, CaptureSource::Desktop),
+                            None => (primary, source),
+                        }
                     } else {
-                        primary
+                        (primary, source)
                     };
+                    #[cfg(windows)]
+                    {
+                        // Keep a working desktop capture for this scan, including when a subtitle clears.
+                        desktop_ticket = (source == CaptureSource::Desktop
+                            && (desktop_ticket == Some(ticket)
+                                || point.is_some_and(|p| {
+                                    primary.0.hit(p, &provider.language).is_some()
+                                })))
+                        .then_some(ticket);
+                    }
                     frozen = primary.1;
                     previous_ticket = Some(ticket);
                     Ok(Some(primary.0))

@@ -21,6 +21,13 @@ pub struct Display {
     pub scale: f64,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum CaptureSource {
+    Desktop,
+    Duplicated,
+    MaskedDuplication,
+}
+
 pub fn fullscreen_owner() -> Option<isize> {
     use windows::Win32::UI::WindowsAndMessaging::{
         GetDesktopWindow, GetForegroundWindow, GetShellWindow, GetWindowRect,
@@ -141,14 +148,15 @@ impl Display {
     pub fn capture(&self) -> Result<DynamicImage> {
         self.capture_for_scan().map(|(image, _)| image)
     }
-    pub(super) fn capture_for_scan(&self) -> Result<(DynamicImage, bool)> {
+    pub(super) fn capture_for_scan(&self) -> Result<(DynamicImage, CaptureSource)> {
         if self.fullscreen.is_some() {
             match duplication::capture(self.bounds) {
-                Ok(frame) => return Ok(frame),
+                Ok((image, true)) => return Ok((image, CaptureSource::Duplicated)),
+                Ok((image, false)) => return Ok((image, CaptureSource::MaskedDuplication)),
                 Err(error) => eprintln!("Desktop duplication unavailable: {error}"),
             }
         }
-        Ok((self.capture_rect(self.bounds)?, false))
+        Ok((self.capture_rect(self.bounds)?, CaptureSource::Desktop))
     }
     pub(super) fn desktop_pixels(&self) -> Result<DynamicImage> {
         self.capture_rect(self.bounds)
