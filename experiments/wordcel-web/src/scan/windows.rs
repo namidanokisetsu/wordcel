@@ -144,8 +144,7 @@ impl Display {
     pub(super) fn capture_for_scan(&self) -> Result<(DynamicImage, bool)> {
         if self.fullscreen.is_some() {
             match duplication::capture(self.bounds) {
-                Ok(Some(image)) => return Ok((image, true)),
-                Ok(None) => return Err("Protected content cannot be captured.".into()),
+                Ok(frame) => return Ok(frame),
                 Err(error) => eprintln!("Desktop duplication unavailable: {error}"),
             }
         }

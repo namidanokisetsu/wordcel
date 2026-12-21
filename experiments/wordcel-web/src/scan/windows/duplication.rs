@@ -36,7 +36,7 @@ fn output(bounds: [i32; 4]) -> Result<(IDXGIAdapter1, IDXGIOutput1)> {
     Err("Display disconnected.".into())
 }
 
-pub(super) fn capture(bounds: [i32; 4]) -> Result<Option<DynamicImage>> {
+pub(super) fn capture(bounds: [i32; 4]) -> Result<(DynamicImage, bool)> {
     let (adapter, display) = output(bounds)?;
     unsafe {
         let (mut device, mut context) = (None, None);
@@ -58,13 +58,7 @@ pub(super) fn capture(bounds: [i32; 4]) -> Result<Option<DynamicImage>> {
         let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
         let mut resource = None;
         desktop.AcquireNextFrame(300, &mut info, &mut resource)?;
-        let result = if info.ProtectedContentMaskedOut.as_bool() {
-            Ok(None)
-        } else if info.LastPresentTime == 0 {
-            Err("Only the cursor changed.".into())
-        } else {
-            read_frame(&device, &context, resource, rotation, bounds).map(Some)
-        };
+        let result = read_frame(&device, &context, resource, rotation, bounds, info);
         desktop.ReleaseFrame()?;
         result
     }
@@ -76,7 +70,12 @@ fn read_frame(
     resource: Option<IDXGIResource>,
     rotation: DXGI_MODE_ROTATION,
     bounds: [i32; 4],
-) -> Result<DynamicImage> {
+    info: DXGI_OUTDUPL_FRAME_INFO,
+) -> Result<(DynamicImage, bool)> {
+    let masked = info.ProtectedContentMaskedOut.as_bool();
+    if info.LastPresentTime == 0 && !masked {
+        return Err("Only the cursor changed.".into());
+    }
     let texture: ID3D11Texture2D = resource.ok_or("Missing display texture")?.cast()?;
     let mut desc = D3D11_TEXTURE2D_DESC::default();
     unsafe { texture.GetDesc(&mut desc) };
@@ -122,7 +121,9 @@ fn read_frame(
     if frame.width() != bounds[2] as u32 || frame.height() != bounds[3] as u32 {
         return Err("Display changed.".into());
     }
-    Ok(frame)
+    // DXGI already blacks out protected pixels. Keep the visible content and
+    // use this frame alone when the compositor reports masked content.
+    Ok((frame, !masked))
 }
 
 #[cfg(test)]
@@ -161,7 +162,7 @@ mod tests {
             ..Default::default()
         };
         let pixels: [u8; 32] = [
-            1, 2, 3, 0, 4, 5, 6, 0, 7, 8, 9, 0, 0, 0, 0, 0, 10, 11, 12, 0, 13, 14, 15, 0, 16, 17,
+            1, 2, 3, 0, 0, 0, 0, 0, 7, 8, 9, 0, 0, 0, 0, 0, 10, 11, 12, 0, 13, 14, 15, 0, 16, 17,
             18, 0, 0, 0, 0, 0,
         ];
         let input = D3D11_SUBRESOURCE_DATA {
@@ -178,16 +179,35 @@ mod tests {
             (DXGI_MODE_ROTATION_ROTATE180, 3, 2, [18, 17, 16, 255]),
             (DXGI_MODE_ROTATION_ROTATE270, 2, 3, [9, 8, 7, 255]),
         ] {
-            let frame = read_frame(
+            let (frame, fallback) = read_frame(
                 &device,
                 &context,
                 Some(texture.cast()?),
                 rotation,
                 [-800, 0, w, h],
-            )?
-            .into_rgba8();
-            assert_eq!(frame[(0, 0)].0, top_left);
+                DXGI_OUTDUPL_FRAME_INFO {
+                    LastPresentTime: 1,
+                    ..Default::default()
+                },
+            )?;
+            assert!(fallback);
+            assert_eq!(frame.into_rgba8()[(0, 0)].0, top_left);
         }
+        let (masked, fallback) = read_frame(
+            &device,
+            &context,
+            Some(texture.cast()?),
+            DXGI_MODE_ROTATION_IDENTITY,
+            [0, 0, 3, 2],
+            DXGI_OUTDUPL_FRAME_INFO {
+                ProtectedContentMaskedOut: true.into(),
+                ..Default::default()
+            },
+        )?;
+        let masked = masked.into_rgba8();
+        assert_eq!(masked[(0, 0)].0, [3, 2, 1, 255]);
+        assert_eq!(masked[(1, 0)].0, [0, 0, 0, 255]);
+        assert!(!fallback);
         Ok(())
     }
 }

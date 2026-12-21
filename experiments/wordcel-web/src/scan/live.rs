@@ -465,7 +465,7 @@ impl Session {
                         .map(Some);
                     }
                     #[cfg(windows)]
-                    let (image, duplicated) = screen.capture_for_scan()?;
+                    let (image, allow_desktop_fallback) = screen.capture_for_scan()?;
                     #[cfg(target_os = "macos")]
                     let image = screen.capture()?;
                     // Paddle retains the pixels for crop expansion. A refresh of the
@@ -496,7 +496,7 @@ impl Session {
                     // A fullscreen video overlay can be absent from an otherwise valid DXGI frame.
                     #[cfg(windows)]
                     let primary = if let Some(p) = point.filter(|p| {
-                        duplicated
+                        allow_desktop_fallback
                             && primary.0.select(*p, &provider.language).is_none()
                             && !stop.load(SeqCst)
                             && token.load(SeqCst) == ticket
