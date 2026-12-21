@@ -78,7 +78,8 @@ jobs:
       - id: compiler
         shell: bash
         run: echo "version=$(rustc --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: rust_cache
         with:
           key: wordcel-deps-${{ matrix.os }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('experiments/wordcel-web/Cargo.lock') }}
           restore-keys: |
@@ -93,6 +94,19 @@ jobs:
             !experiments/wordcel-web/target/release/build/wordcel-web-*
             !experiments/wordcel-web/target/release/deps/*wordcel*
       - run: cargo build --locked --release --manifest-path experiments/wordcel-web/Cargo.toml
+      - uses: actions/cache/save@v4
+        if: steps.rust_cache.outputs.cache-hit != 'true'
+        with:
+          key: ${{ steps.rust_cache.outputs.cache-primary-key }}
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            experiments/wordcel-web/target/release/.fingerprint
+            experiments/wordcel-web/target/release/build
+            experiments/wordcel-web/target/release/deps
+            !experiments/wordcel-web/target/release/.fingerprint/wordcel-web-*
+            !experiments/wordcel-web/target/release/build/wordcel-web-*
+            !experiments/wordcel-web/target/release/deps/*wordcel*
       - run: cargo test --locked --release --manifest-path experiments/wordcel-web/Cargo.toml
         id: rust_tests
         continue-on-error: true
