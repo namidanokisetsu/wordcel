@@ -94,6 +94,8 @@ jobs:
             !experiments/wordcel-web/target/release/deps/*wordcel*
       - run: cargo build --locked --release --manifest-path experiments/wordcel-web/Cargo.toml
       - run: cargo test --locked --release --manifest-path experiments/wordcel-web/Cargo.toml
+        id: rust_tests
+        continue-on-error: true
       - run: python -m unittest discover -s experiments/wordcel-web -p "test_*.py"
       - name: Install reference Windows OCR bindings
         if: runner.os == 'Windows'
@@ -154,7 +156,11 @@ jobs:
         if: ${{ !cancelled() && runner.os == 'Windows' && steps.paddle.conclusion == 'success' }}
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          WORDCEL_TIMING: '1'
         run: python -X utf8 experiments/wordcel-web/smoke_fullscreen.py --turkish --video
+      - name: Require Rust tests to pass
+        if: ${{ !cancelled() && steps.rust_tests.outcome == 'failure' }}
+        run: exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: wordcel-rust-dev-${{ matrix.os }}
