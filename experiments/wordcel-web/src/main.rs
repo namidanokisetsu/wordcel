@@ -773,7 +773,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         if let Err(e) = scan::macos::permissions() {
                             window.set_visible(true);
                             let _ = view.evaluate_script(&format!(
-                                "window.endScan({})",
+                                "window.endScan({},true)",
                                 serde_json::json!(e.to_string())
                             ));
                             return;
@@ -892,13 +892,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let restore = live.take().is_some_and(|s| s.restore_search);
                         shown = 0;
                         popup.end_scan(&window);
-                        let _ = view.evaluate_script(&format!(
-                            "window.endScan({})",
-                            serde_json::json!(error)
-                        ));
-                        if restore || error.is_some() {
+                        let restore_search = restore || error.is_some();
+                        if restore_search {
                             window.set_visible(true);
                         }
+                        let _ = view.evaluate_script(&format!(
+                            "window.endScan({},{restore_search})",
+                            serde_json::json!(error)
+                        ));
                     }
                 }
             }

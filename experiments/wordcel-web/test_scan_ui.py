@@ -634,6 +634,15 @@ window.onload = () => {
         window.pinScan(false);
         const keyPin = sent.filter(s => s.action === "pin").at(-1);
         check(pinned && keyPin.pinned && keyPin.focus === false, "keyboard pin preserves source focus");
+        let scanFocus = 0;
+        const focusQuery = query.focus.bind(query);
+        query.focus = () => { ++scanFocus; focusQuery(); };
+        endScan();
+        check(scanFocus === 0, "ending a background scan does not focus Search");
+        window.beginHover();
+        endScan(null, true);
+        check(scanFocus === 1, "ending a manual scan restores Search focus");
+        query.focus = focusQuery;
         const grammarBox = document.createElement("article");
         grammarBox.style.cssText = "width:360px;height:auto;flex:none";
         grammarBox.append(content('<header class="headword"><details class="metadata grammar tr-grammar"><summary><span class="tr-chain"><span class="tr-grammar-tag"><b>-lar</b> plural</span><span class="tr-grammar-tag"><b>-ı</b> 3sg possessive</span><span class="tr-grammar-tag"><b>-nı</b> accusative</span></span><span class="tr-readings">+2 readings</span></summary><ol class="tr-alternatives"><li class="tr-chain"><span class="tr-grammar-tag">-ları 3pl possessive</span></li><li class="tr-chain"><span class="tr-grammar-tag">-ın 2sg possessive</span></li></ol></details></header>'));

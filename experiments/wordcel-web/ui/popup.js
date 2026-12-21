@@ -1180,7 +1180,7 @@ function startScan(automatic) {
     beforeScan = {current, played:automatic ? new Set() : null, history: history.slice(), text: query.value, scroll: current?.article.scrollTop};
     send("scan", {language: language.value, automatic});
 }
-window.endScan = error => {
+window.endScan = (error, restoreFocus = false) => {
     if (!beforeScan) return;
     visits.reset();
     ++revision; pending = null;
@@ -1199,7 +1199,7 @@ window.endScan = error => {
     if (refresh && !error) edited();
     statusText.textContent = error || "";
     controls();
-    query.focus();
+    if (restoreFocus) query.focus();
 };
 function snapping(box) {
     return box?.classList.contains("snap") && !current.preview && !current.kanjiPanel;
