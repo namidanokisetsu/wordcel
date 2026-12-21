@@ -4,10 +4,11 @@ function historyBrowser(element, send, open) {
     const panel = element("history-panel"), list = element("history-list");
     const search = element("history-query"), filter = element("history-language");
     const more = element("history-more"), count = element("history-count");
-    let settings, identity, claimed, timer, revision = 0, offset = 0;
+    let settings, identity, claimed, token, timer = null, revision = 0, offset = 0;
 
     function reset() {
         clearTimeout(timer);
+        timer = null;
         identity = null;
         claimed = false;
     }
@@ -20,14 +21,19 @@ function historyBrowser(element, send, open) {
             identity = key;
             claimed = !settings?.enabled || restored;
         }
+        token = data.token;
         if (claimed || !settings?.[mode]) return;
-        clearTimeout(timer);
         const record = () => {
+            timer = null;
             claimed = true;
-            send("record", {token:data.token, mode});
+            send("record", {token, mode});
         };
-        if (mode === "hover") timer = setTimeout(record, settings.delay * 1000);
-        else record();
+        if (mode === "hover") {
+            if (timer === null) timer = setTimeout(record, settings.delay * 1000);
+        } else {
+            clearTimeout(timer);
+            record();
+        }
     }
     function browse(append = false) {
         offset = append ? list.childElementCount : 0;
@@ -45,6 +51,7 @@ function historyBrowser(element, send, open) {
             field.onchange = () => {
                 if (!field.checkValidity()) { field.reportValidity(); return; }
                 clearTimeout(timer);
+                timer = null;
                 claimed = true;
                 settings = {...settings, [key]:field.type === "checkbox" ? field.checked : Number(field.value)};
                 send("historysettings", {settings});

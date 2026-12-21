@@ -151,8 +151,22 @@ impl History {
         self.prune();
     }
     pub fn prepare(&mut self, visit: impl FnOnce() -> Visit) -> u64 {
-        self.token += 1;
-        self.visit = self.settings.enabled.then(visit);
+        let visit = self.settings.enabled.then(visit);
+        let same_encounter = self
+            .visit
+            .as_ref()
+            .zip(visit.as_ref())
+            .is_some_and(|(old, new)| {
+                old.language == new.language
+                    && old.form == new.form
+                    && old.context == new.context
+                    && old.start == new.start
+                    && old.end == new.end
+            });
+        if !same_encounter {
+            self.token += 1;
+        }
+        self.visit = visit;
         self.token
     }
     pub fn claim(&mut self, token: u64, mode: &str) {
@@ -172,4 +186,20 @@ impl History {
             self.send(Job::Add(v, s.retention));
         }
     }
+}
+
+#[test]
+fn refresh_keeps_unclaimed_encounter_token() {
+    let mut history = History::new(&json!({"history":{"enabled":true,"pinned":true}}));
+    let visit = || Visit::new("tr", "kitap", "bir kitap", 4, 9, &[]);
+    let token = history.prepare(visit);
+    assert_eq!(token, history.prepare(visit));
+    history.claim(token, "pinned");
+    assert!(history.visit.is_none());
+    let next = history.prepare(visit);
+    assert_ne!(token, next);
+    assert_ne!(
+        next,
+        history.prepare(|| Visit::new("tr", "kitap", "kitap", 0, 5, &[]))
+    );
 }

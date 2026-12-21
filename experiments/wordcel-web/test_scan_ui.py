@@ -656,6 +656,24 @@ window.onload = () => {
         grammarBox.classList.add("hideInflections");
         check(!grammarDetails.offsetHeight, "grammar tags respect inflection visibility");
         grammarBox.remove();
+        visits.reset();
+        visits.preferences({enabled:true,hover:true,pinned:true,delay:0.6});
+        const realSetTimeout = window.setTimeout, realClearTimeout = window.clearTimeout;
+        const timers = new Map();
+        let nextTimer = 0;
+        window.setTimeout = callback => { timers.set(++nextTimer, callback); return nextTimer; };
+        window.clearTimeout = id => timers.delete(id);
+        const encounter = {source:"tr",text:"kitap",context:"kitap",span:[0,5]};
+        visits.display({data:{...encounter,token:20}}, "hover");
+        visits.display({data:{...encounter,token:21}}, "hover");
+        check(nextTimer === 1 && timers.size === 1, "refresh preserves the hover dwell timer");
+        timers.get(1)(); timers.delete(1);
+        check(sent.at(-1).action === "record" && sent.at(-1).token === 21, "record latest visible result");
+        visits.reset();
+        visits.display({data:{...encounter,token:22}}, "hover");
+        visits.display({data:{...encounter,token:23}}, "pinned");
+        check(timers.size === 0 && sent.at(-1).token === 23 && sent.at(-1).mode === "pinned", "pin claims the pending encounter once");
+        window.setTimeout = realSetTimeout; window.clearTimeout = realClearTimeout;
         document.body.textContent = "passed";
     } catch (error) { document.body.textContent = error.stack; }
 };
