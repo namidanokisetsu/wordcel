@@ -227,9 +227,12 @@ def main(turkish=False, video=False):
                         assert wait(lambda: recorded((*visits, ("kitap",))), 1), "Click after Shift release did not pin"
                         print("Released Shift, entered preview and pinned with one click", flush=True)
                     if attempt:
-                        assert focused() and visible(), "Turkish pin"
+                        if video:
+                            assert wait(lambda: visible() and user.GetForegroundWindow() == hwnd.value), "Turkish mouse pin did not focus the popup"
+                        else:
+                            assert focused() and visible(), "Turkish keyboard pin took source focus"
                         user.SetCursorPos(rect.left + 2, rect.top + 2)
-                    assert wait(lambda: not visible()) and focused(), "Turkish preview dismissal"
+                    assert wait(lambda: not visible() and focused()), "Turkish preview dismissal"
                 print("Turkish Shift, repeated hold, pin and cursor exit passed", flush=True)
                 return
             def reserved():
