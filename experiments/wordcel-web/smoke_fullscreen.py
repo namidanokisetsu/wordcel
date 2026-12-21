@@ -4,6 +4,7 @@ from ctypes import wintypes
 import json
 import os
 from pathlib import Path
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -39,8 +40,14 @@ def fullscreen_video(root, user, wait):
     video.srcObject = canvas.captureStream(30);
     video.onplaying = () => document.title = "Wordcel playing";
     onkeydown = async e => {
-        if (e.code === "KeyS" && !e.repeat) subtitle = subtitle === "kitap" ? "yazmak" : "";
-        if (e.code === "KeyK") subtitle = "kitap";
+        if (e.code === "KeyS" && !e.repeat) {
+            subtitle = subtitle === "kitap" ? "yazmak" : "";
+            document.title = "Wordcel subtitle " + (subtitle || "empty");
+        }
+        if (e.code === "KeyK") {
+            subtitle = "kitap";
+            document.title = "Wordcel subtitle kitap";
+        }
         if (e.key === "f") {
             await video.requestFullscreen();
             video.requestVideoFrameCallback(() => document.title = "Wordcel fullscreen");
@@ -119,7 +126,7 @@ def main(turkish=False, video=False):
         assert (exe.parent / "resources/paddle/onnxruntime.dll").is_file()
     else:
         exe, = Path("dist/rust-dev").glob("*-windows-x64.exe")
-    with TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+    with TemporaryDirectory(delete=False) as temp:
         root = Path(temp)
         if video:
             browser, target = fullscreen_video(root, user, wait)
@@ -194,6 +201,11 @@ def main(turkish=False, video=False):
 
             def recorded(expected=(("run",),)):
                 return history_rows() == list(expected)
+
+            def subtitle_changed(text):
+                title = ctypes.create_unicode_buffer(256)
+                user.GetWindowTextW(wintypes.HWND(target), title, len(title))
+                return title.value.startswith("Wordcel subtitle " + text)
             if turkish:
                 def registered():
                     if user.RegisterHotKey(None, 1, 6, 0x44):
@@ -220,13 +232,16 @@ def main(turkish=False, video=False):
                             assert wait(lambda: recorded(visits[:1])), ("Missing initial subtitle", history_rows(), preview_state())
                             key(0x53, True)
                             key(0x53, False)
-                            assert wait(lambda: recorded(visits)), "Held Shift kept the old subtitle"
+                            assert wait(lambda: subtitle_changed("yazmak")), "Video did not change subtitle"
+                            assert wait(lambda: recorded(visits)), ("Held Shift kept the old subtitle", history_rows(), preview_state())
                             assert visible() and focused()
                             key(0x53, True)
                             key(0x53, False)
+                            assert wait(lambda: subtitle_changed("empty")), "Video did not clear subtitle"
                             assert wait(lambda: not visible()), "Cleared subtitle left a stale preview"
                             key(0x4B, True)
                             key(0x4B, False)
+                            assert wait(lambda: subtitle_changed("kitap")), "Video did not restore subtitle"
                             assert wait(visible), "Subtitle did not return"
                         if attempt and not video:
                             key(0x78, True)
@@ -408,6 +423,7 @@ def main(turkish=False, video=False):
                 if not wait(lambda: browser.poll() is not None, 4):
                     browser.terminate()
             fixture.close()
+            shutil.rmtree(root, ignore_errors=True)
 
 
 if __name__ == "__main__":
