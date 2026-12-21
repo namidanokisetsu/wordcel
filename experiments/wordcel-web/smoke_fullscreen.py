@@ -165,6 +165,21 @@ def main(turkish=False, video=False):
             hwnd = wait(ready)[0]
             visible = lambda: user.IsWindowVisible(hwnd)
             assert not visible() and focused()
+
+            def preview_state():
+                foreground = user.GetForegroundWindow()
+                title = ctypes.create_unicode_buffer(256)
+                user.GetWindowTextW(wintypes.HWND(foreground), title, len(title))
+                point = wintypes.POINT()
+                user.GetCursorPos(ctypes.byref(point))
+                bounds = wintypes.RECT()
+                user.GetWindowRect(hwnd, ctypes.byref(bounds))
+                return {"visible": bool(visible()), "sourceFocused": focused(),
+                        "popupFocused": foreground == hwnd.value, "foreground": title.value,
+                        "cursor": (point.x, point.y),
+                        "popup": (bounds.left, bounds.top, bounds.right, bounds.bottom),
+                        "process": proc.poll()}
+
             def recorded(expected=(("run",),)):
                 db = root / "history.sqlite3"
                 if not db.exists():
@@ -315,7 +330,7 @@ def main(turkish=False, video=False):
             assert app.clipboard().text().strip().lower() == "run"
             print("Grab text cancellation, reverse drag, OCR and clipboard passed", flush=True)
             drag(grab(0x74))
-            assert wait(lambda: visible() and focused()), "Hover area did not preview"
+            assert wait(lambda: visible() and focused()), ("Hover area did not preview", preview_state())
             saved = json.loads((root / "settings.json").read_bytes())["hoverRegion"]
             assert saved["crop"] == [x - rect.left - 160, y - rect.top - 90, 320, 180], saved
             visits = (("run",), ("ran",), ("run",))
@@ -342,7 +357,7 @@ def main(turkish=False, video=False):
             user.SetCursorPos(x,y)
             key(0x77, True)
             try:
-                assert wait(visible) and focused(), "Hold from tray did not preview"
+                assert wait(visible) and focused(), ("Hold from tray did not preview", preview_state())
             finally:
                 user.keybd_event(0x77, 0, 2, 0)
             assert wait(lambda: not visible() and not reserved()) and focused(), "Release did not return to tray"
