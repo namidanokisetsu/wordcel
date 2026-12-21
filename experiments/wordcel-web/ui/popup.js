@@ -1280,7 +1280,7 @@ window.scrollScan = code => {
     scrollEntry(current.article, code);
 };
 window.unpinScan = () => { if (pinned && beforeScan) togglePin(); };
-window.pinScan = () => { if (!pinned && current?.fromHover) togglePin(); };
+window.pinScan = (focus = true) => { if (!pinned && current?.fromHover) togglePin(focus); };
 window.receive = data => {
     if (data.version !== 1) return;
     if (data.type === "sample") return popupPreview.receive(data);
@@ -1538,7 +1538,7 @@ language.onchange = () => {
     ++revision; pending = null;
     if (query.value.trim()) lookup(query.value);
 };
-function togglePin() {
+function togglePin(focus = true) {
     if (!current) return;
     ++revision; pending = null;
     if (pinned) closeKanji();
@@ -1555,7 +1555,7 @@ function togglePin() {
         visits.display(current, "pinned");
         if (current.fromHover && !probe) recordings.autoplay(current, "pin", beforeScan?.played);
     }
-    send("pin", {pinned});
+    send("pin", {pinned, focus});
     controls();
     if (top !== null && anchor.isConnected && anchor.getClientRects().length)
         article.scrollTop += anchor.getBoundingClientRect().top - top;

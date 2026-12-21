@@ -334,6 +334,7 @@ enum Action {
     },
     Pin {
         pinned: bool,
+        focus: Option<bool>,
     },
     Fit {
         generation: Option<u64>,
@@ -365,7 +366,10 @@ enum Message {
     PickAudio,
     PickArchives(String, Option<String>),
     Result(Value),
-    Pin(bool),
+    Pin {
+        pinned: bool,
+        focus: bool,
+    },
     Fit(Option<u32>, Option<HoverAnchor>, Option<u64>),
     Close,
 }
@@ -433,8 +437,11 @@ fn build_view(
                 Action::Settings { open } => {
                     let _ = actions.send_event(Message::Settings(open));
                 }
-                Action::Pin { pinned } => {
-                    let _ = actions.send_event(Message::Pin(pinned));
+                Action::Pin { pinned, focus } => {
+                    let _ = actions.send_event(Message::Pin {
+                        pinned,
+                        focus: focus.unwrap_or(true),
+                    });
                 }
                 Action::BundlePick { export } if writable => {
                     let _ = actions.send_event(Message::PickBundle(export));
@@ -845,7 +852,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     window.set_focus();
                                     let _ = view.focus();
                                 }
-                                let _ = view.evaluate_script("window.pinScan()");
+                                let _ = view.evaluate_script(&format!("window.pinScan({focus})"));
                             } else {
                                 session.pinned.store(false, SeqCst);
                             }
@@ -1236,7 +1243,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             Event::UserEvent(Message::Close) => *control = ControlFlow::Exit,
-            Event::UserEvent(Message::Pin(pinned)) => {
+            Event::UserEvent(Message::Pin { pinned, focus }) => {
+                #[cfg(not(windows))]
+                let _ = focus;
                 #[cfg(any(windows, target_os = "macos"))]
                 if let Some(session) = &live {
                     session
@@ -1246,11 +1255,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         scan::live::exclude(&window, !pinned);
                     }
                     #[cfg(windows)]
-                    if pinned && !window.is_focused() {
-                        window.set_visible(true);
-                        window.set_focusable(true);
-                        window.set_focus();
-                        let _ = view.focus();
+                    if pinned {
+                        if focus && !window.is_focused() {
+                            window.set_visible(true);
+                            window.set_focusable(true);
+                            window.set_focus();
+                            let _ = view.focus();
+                        } else if !focus {
+                            // Keyboard pinning keeps the source active, while later clicks can focus the popup.
+                            window.set_focusable(true);
+                            scan::live::visible(&window, true);
+                        }
                     }
                     if !pinned {
                         session

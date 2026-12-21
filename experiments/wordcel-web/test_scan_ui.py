@@ -408,6 +408,7 @@ window.onload = () => {
         check(!sent.some(s => s.action === "play"), "no sound before pin");
         text.parentNode.click();
         check(pinned && !current.preview, "click preview to pin");
+        check(sent.filter(s => s.action === "pin").at(-1).focus === true, "click pin requests focus");
         current.data.display.pinnedGrammar = true;
         controls();
         check(!chain.offsetHeight, "saved grammar labels do not enable chains");
@@ -628,6 +629,11 @@ window.onload = () => {
         check(current.data.text !== "older" && sent.at(-1).text === "latest", "discard superseded search");
         receive({version:1,type:"result",id:inFlight,error:"Lookup failed"});
         check(!current && !pages.childElementCount && statusText.textContent === "Lookup failed", "clear stale definition on error");
+        window.beginHold();
+        receive({version:1,type:"scan",profile:"ja",source:"ja",text:"猫",context:"猫",target:"en",generation:124,full:"cat"});
+        window.pinScan(false);
+        const keyPin = sent.filter(s => s.action === "pin").at(-1);
+        check(pinned && keyPin.pinned && keyPin.focus === false, "keyboard pin preserves source focus");
         document.body.textContent = "passed";
     } catch (error) { document.body.textContent = error.stack; }
 };

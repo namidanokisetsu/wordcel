@@ -621,7 +621,8 @@ impl Session {
                 // Pin what was visible at the click, even when a refresh just arrived.
                 if !changed && clicked && cursor == Some(point) && last.is_some() {
                     pinned.store(true, SeqCst);
-                    if !send(Event::Pin { focus: false }) {
+                    let focus = cfg!(windows) && keys.pin == "Click";
+                    if !send(Event::Pin { focus }) {
                         break;
                     }
                     continue;
