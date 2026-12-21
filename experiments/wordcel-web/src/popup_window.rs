@@ -57,6 +57,8 @@ impl HoverAnchor {
 
 #[derive(Default)]
 pub struct PopupWindow {
+    #[cfg(windows)]
+    source_focus: Option<isize>,
     #[cfg(target_os = "macos")]
     saved_behavior: Option<(
         objc2_app_kit::NSWindowCollectionBehavior,
@@ -175,6 +177,32 @@ impl PopupWindow {
     pub fn is_search(&self) -> bool {
         self.search.is_none()
     }
+    #[cfg(windows)]
+    pub fn remember_source_focus(&mut self, window: &Window) {
+        use tao::platform::windows::WindowExtWindows;
+        use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+        let foreground = unsafe { GetForegroundWindow().0 as isize };
+        if foreground != 0 && foreground != window.hwnd() {
+            self.source_focus = Some(foreground);
+        }
+    }
+    #[cfg(windows)]
+    pub fn restore_source_focus(&mut self, window: &Window) {
+        use tao::platform::windows::WindowExtWindows;
+        use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
+        if let Some(source) = self.source_focus.take() {
+            let source = HWND(source as _);
+            unsafe {
+                if GetForegroundWindow().0 as isize == window.hwnd()
+                    && IsWindow(Some(source)).as_bool()
+                    && IsWindowVisible(source).as_bool()
+                    && !IsIconic(source).as_bool()
+                {
+                    let _ = SetForegroundWindow(source);
+                }
+            }
+        }
+    }
     #[cfg(any(windows, target_os = "macos"))]
     pub fn begin_scan(&mut self, window: &Window) {
         window.set_visible(false);
@@ -189,6 +217,10 @@ impl PopupWindow {
     }
     #[cfg(any(windows, target_os = "macos"))]
     pub fn end_scan(&mut self, window: &Window) {
+        #[cfg(windows)]
+        {
+            self.source_focus = None;
+        }
         crate::scan::live::visible(window, false);
         #[cfg(windows)]
         window.set_visible(false);

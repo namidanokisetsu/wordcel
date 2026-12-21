@@ -846,6 +846,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         if let Some(session) = &live {
                             use std::sync::atomic::Ordering::SeqCst;
                             if shown != 0 && shown == session.generation.load(SeqCst) {
+                                #[cfg(windows)]
+                                popup.remember_source_focus(&window);
                                 if focus {
                                     window.set_visible(true);
                                     window.set_focusable(true);
@@ -891,8 +893,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                         let restore = live.take().is_some_and(|s| s.restore_search);
                         shown = 0;
-                        popup.end_scan(&window);
                         let restore_search = restore || error.is_some();
+                        #[cfg(windows)]
+                        if !restore_search {
+                            popup.restore_source_focus(&window);
+                        }
+                        popup.end_scan(&window);
                         if restore_search {
                             window.set_visible(true);
                         }
@@ -1257,6 +1263,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     #[cfg(windows)]
                     if pinned {
+                        popup.remember_source_focus(&window);
                         if focus && !window.is_focused() {
                             window.set_visible(true);
                             window.set_focusable(true);
@@ -1269,6 +1276,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                     if !pinned {
+                        #[cfg(windows)]
+                        popup.restore_source_focus(&window);
                         session
                             .generation
                             .store(0, std::sync::atomic::Ordering::SeqCst);

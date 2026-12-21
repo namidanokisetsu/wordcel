@@ -267,7 +267,7 @@ def main(turkish=False, video=False):
                         else:
                             assert focused() and visible(), "Turkish keyboard pin took source focus"
                         user.SetCursorPos(rect.left + 2, rect.top + 2)
-                    assert wait(lambda: not visible() and focused()), "Turkish preview dismissal"
+                    assert wait(lambda: not visible() and focused()), ("Turkish preview dismissal", preview_state())
                 print("Turkish Shift, repeated hold, pin and cursor exit passed", flush=True)
                 return
             def reserved():
