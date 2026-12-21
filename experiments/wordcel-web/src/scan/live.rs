@@ -429,6 +429,8 @@ impl Session {
             let mut previous_ticket = None;
             #[cfg(windows)]
             let mut desktop_ticket = None;
+            #[cfg(windows)]
+            let timing = std::env::var("WORDCEL_TIMING").as_deref() == Ok("1");
             for (ticket, screen, regional, moved) in rx {
                 if stop.load(SeqCst) {
                     break;
@@ -469,6 +471,8 @@ impl Session {
                         .map(Some);
                     }
                     #[cfg(windows)]
+                    let started = std::time::Instant::now();
+                    #[cfg(windows)]
                     let (image, source) = if desktop_ticket == Some(ticket) {
                         screen
                             .desktop_pixels()
@@ -482,6 +486,13 @@ impl Session {
                     // Paddle retains the pixels for crop expansion. A refresh of the
                     // same capture needs no inference while still inside that crop.
                     if previous_ticket == Some(ticket) && frozen.as_deref() == Some(&image) {
+                        #[cfg(windows)]
+                        if timing {
+                            eprintln!(
+                                "scan source={source:?} unchanged elapsed_ms={}",
+                                started.elapsed().as_millis()
+                            );
+                        }
                         return Ok(None);
                     }
                     let point = Display::pointer()
@@ -528,6 +539,14 @@ impl Session {
                     #[cfg(windows)]
                     {
                         // Keep a working desktop capture for this scan, including when a subtitle clears.
+                        if timing {
+                            let hit = point
+                                .is_some_and(|p| primary.0.hit(p, &provider.language).is_some());
+                            eprintln!(
+                                "scan source={source:?} hit={hit} elapsed_ms={}",
+                                started.elapsed().as_millis()
+                            );
+                        }
                         desktop_ticket = (source == CaptureSource::Desktop
                             && (desktop_ticket == Some(ticket)
                                 || point.is_some_and(|p| {

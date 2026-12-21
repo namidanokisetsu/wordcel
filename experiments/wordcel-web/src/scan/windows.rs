@@ -21,7 +21,7 @@ pub struct Display {
     pub scale: f64,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum CaptureSource {
     Desktop,
     Duplicated,
