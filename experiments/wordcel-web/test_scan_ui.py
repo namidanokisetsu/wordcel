@@ -194,7 +194,7 @@ window.onload = () => {
             '<span class="grammar-label">[figurative · dated]</span><div class="sense"><div class="reading-heading"><span class="gloss">there is</span></div><div lang="tr">Meaning</div>' +
             '<div class="example example-card" style="border-color:#429e93"><span class="example-keyword">Bir</span><div class="example-translation">One</div></div>' +
             '<div class="example example-card">Two</div></div></div></div>').join("");
-        display(enhanced, '<section class="dictionary" data-dictionary="turkdict Enhanced - Bilingual - All labels (EN)">' +
+        display(enhanced, '<section class="dictionary" data-dictionary="turkdict">' +
             '<div class="entry-senses"><div class="sense"><div class="overview">Overview</div></div></div>' + rows + '</section>',
             {data:{source:"tr",display:{examplesPerMeaning:1}}});
         check([...enhanced.querySelectorAll(".part-of-speech")].map(t=>t.textContent).join() === "adjective,noun,adjective", "adjacent POS");

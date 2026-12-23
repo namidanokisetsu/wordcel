@@ -535,8 +535,10 @@ function display(article, html, page = current) {
     body.append(content(html, page.data.images));
     for (const block of body.querySelectorAll("[data-dictionary]")) {
         const name = block.dataset.dictionary;
-        if (name.startsWith("turkdict Enhanced - ")) enhancedEntries(block);
-        if (name === "turkdict") groupHomonyms(block, block.closest("[data-group]")?.querySelector("h2")?.textContent.trim());
+        const enhanced = name.startsWith("turkdict Enhanced - ") ||
+            (name === "turkdict" && block.querySelector(".reading-heading, .overview, .gloss, .example-card"));
+        if (enhanced) enhancedEntries(block);
+        else if (name === "turkdict") groupHomonyms(block, block.closest("[data-group]")?.querySelector("h2")?.textContent.trim());
         if (page.data.source !== "ja") {
             groupExamples(block);
             groupEntryLabels(block);
