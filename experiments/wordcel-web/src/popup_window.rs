@@ -252,9 +252,7 @@ impl PopupWindow {
         let frame_h = (outer.height - inner.height).round() as i64;
         let width = inner.width.round() as i64 + frame_w;
         let requested = [width, i64::from(target) + frame_h];
-        self.peek = if let Some(mut anchor) = anchor {
-            // Reserve the pinned footprint above the source before showing the preview.
-            anchor.expand_down = true;
+        self.peek = if let Some(anchor) = anchor {
             self.entered = false;
             let expanded = [width, 340 + frame_h];
             anchor
@@ -269,8 +267,10 @@ impl PopupWindow {
                 {
                     return None;
                 }
-                let rect = anchor.placement().resized(previous, requested);
-                Some((anchor, rect))
+                let [x, y, w, _] = previous;
+                let [_, top, _, screen_height] = anchor.area;
+                let available = (top + screen_height - y).max(1);
+                Some((anchor, [x, y, w, requested[1].min(available)]))
             })
         };
         if let Some((anchor, [x, y, w, h])) = &self.peek {

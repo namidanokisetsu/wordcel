@@ -1170,6 +1170,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if pinned {
                         #[cfg(windows)]
                         popup.remember_source_focus(&window);
+                        if !window.is_visible() {
+                            scan::live::visible(&window, true);
+                        }
                         window.set_focusable(true);
                         if focus && !window.is_focused() {
                             window.set_focus();
