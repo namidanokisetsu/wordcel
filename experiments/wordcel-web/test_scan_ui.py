@@ -419,7 +419,7 @@ window.onload = () => {
         check(!sent.some(s => s.action === "play"), "no sound before pin");
         text.parentNode.click();
         check(pinned && !current.preview, "click preview to pin");
-        check(sent.at(-1).action === "pin" && sent.at(-1).focus && sent.at(-1).height >= 190, "click pin sends size with focus");
+        check(sent.filter(s => s.action === "pin").at(-1).focus === true, "click pin requests focus");
         current.data.display.pinnedGrammar = true;
         controls();
         check(!sent.some(s => s.action === "play"), "pin is silent");

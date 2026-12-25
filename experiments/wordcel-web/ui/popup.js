@@ -180,14 +180,12 @@ async function fit(placeAtSource = false) {
     const {preview, data} = page;
     if (preview) await document.fonts.ready;
     if (page !== current || page.preview !== preview || page.data !== data || !page.fromHover) return;
-    send("fit", {height:popupHeight(page), anchor:placeAtSource && preview ? data.anchor : null,
-        generation:data.generation || undefined});
-}
-
-function popupHeight(page) {
     const chrome = document.body.getBoundingClientRect().height - pages.getBoundingClientRect().height;
     const height = Math.ceil(page.article.firstElementChild.getBoundingClientRect().height + chrome);
-    return Math.min(page.data.anchor?.area[3] ?? screen.availHeight, 340, Math.max(page.preview ? 72 : 190, height));
+    // Use the same compact and pinned bounds as QuickLookupWindow.
+    const anchor = page.data.anchor;
+    send("fit", {height: Math.min(anchor?.area[3] ?? screen.availHeight, 340, Math.max(page.preview ? 72 : 190, height)),
+        anchor: placeAtSource && page.preview ? anchor : null, generation: page.data.generation || undefined});
 }
 
 function closeKanji(page = current) {
@@ -1600,13 +1598,12 @@ function togglePin(focus = true) {
     if (current.fromHover && (!beforeScan || !history.length)) {
         current.preview = !pinned;
     }
+    send("pin", {pinned, focus});
     if (trace && pinned) send("trace", {phase:"pinned",text:current.data.text});
     controls();
     if (top !== null && anchor.isConnected && anchor.getClientRects().length)
         article.scrollTop += anchor.getBoundingClientRect().top - top;
-    const height = pinned && beforeScan && current.fromHover ? popupHeight(current) : undefined;
-    send("pin", {pinned, focus, height});
-    if (!beforeScan) fit();
+    if (pinned || !beforeScan) fit();
 };
 function openSearch() {
     if (beforeScan) {
