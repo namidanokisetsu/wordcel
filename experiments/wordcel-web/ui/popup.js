@@ -440,10 +440,22 @@ function inlineRelatedWords(block) {
         const items = [...list.children];
         if (!items.length || items.some(item =>
             !item.matches("li") || item.querySelector("ul,ol,div,p,details,table,br"))) continue;
-        list.classList.add("inline-related");
         const heading = list.previousElementSibling;
-        if (heading?.matches(".source") && !heading.textContent.trimEnd().endsWith(":")) heading.append(":");
-        for (const item of items.slice(0,-1)) item.append(", ");
+        const line = document.createElement("span");
+        line.className = "inline-related";
+        if (heading?.matches(".source")) {
+            const label = document.createElement("span");
+            label.className = heading.className;
+            label.append(...heading.childNodes);
+            if (!label.textContent.trimEnd().endsWith(":")) label.append(":");
+            line.append(label, " ");
+            heading.remove();
+        }
+        items.forEach((item,index) => {
+            if (index) line.append(", ");
+            line.append(...item.childNodes);
+        });
+        list.replaceWith(line);
     }
 }
 

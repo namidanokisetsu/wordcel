@@ -179,10 +179,9 @@ window.onload = () => {
         wiki.innerHTML = '<div class="related"><p class="source">Synonyms</p><ul><li><i>karıştırmak</i></li><li>katmak</li></ul>' +
             '<ul><li>other<ul><li>nested</li></ul></li></ul></div>';
         inlineRelatedWords(wiki);
-        check(wiki.querySelector("ul.inline-related").textContent === "karıştırmak, katmak" &&
-            wiki.querySelector(".related > .source").textContent === "Synonyms:" &&
-            wiki.querySelector("ul.inline-related i").textContent === "karıştırmak" &&
-            wiki.querySelectorAll("ul.inline-related").length === 1, "only flatten simple related lists");
+        check(wiki.querySelector(".inline-related").textContent === "Synonyms: karıştırmak, katmak" &&
+            wiki.querySelector(".inline-related i").textContent === "karıştırmak" &&
+            wiki.querySelectorAll(".inline-related").length === 1, "only flatten simple related lists");
         const tabResult = document.createElement("article");
         tabResult.lang = "tr";
         pages.append(tabResult);
