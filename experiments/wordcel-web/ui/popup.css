@@ -193,7 +193,7 @@ article :is(.part-of-speech, .grammar-label, .grammar, .source) { font-size:.8em
 .short-gloss { font-weight:650 }
 article:lang(tr) details.examples-section[open] > summary { display:none }
 article .example, rt { color:var(--muted) }
-article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.related:not(.related .related)) {
+article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.related:not(.related .related, :has(.inline-related))) {
   border-inline-start:max(2px,.13em) solid color-mix(in srgb,currentColor 46%,transparent);
   padding-inline-start:.6em; margin-block:.3em
 }

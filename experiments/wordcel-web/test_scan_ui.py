@@ -180,6 +180,7 @@ window.onload = () => {
             '<ul><li>other<ul><li>nested</li></ul></li></ul></div>';
         inlineRelatedWords(wiki);
         check(wiki.querySelector("ul.inline-related").textContent === "karıştırmak, katmak" &&
+            wiki.querySelector(".related > .source").textContent === "Synonyms:" &&
             wiki.querySelector("ul.inline-related i").textContent === "karıştırmak" &&
             wiki.querySelectorAll("ul.inline-related").length === 1, "only flatten simple related lists");
         const tabResult = document.createElement("article");

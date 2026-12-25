@@ -441,6 +441,8 @@ function inlineRelatedWords(block) {
         if (!items.length || items.some(item =>
             !item.matches("li") || item.querySelector("ul,ol,div,p,details,table,br"))) continue;
         list.classList.add("inline-related");
+        const heading = list.previousElementSibling;
+        if (heading?.matches(".source") && !heading.textContent.trimEnd().endsWith(":")) heading.append(":");
         for (const item of items.slice(0,-1)) item.append(", ");
     }
 }
