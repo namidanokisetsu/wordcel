@@ -35,14 +35,14 @@ impl Capture {
         let busy = self.busy.clone();
         #[cfg(windows)]
         let owner = tao::platform::windows::WindowExtWindows::hwnd(_window);
-        let timeout = if cfg!(windows) && !passive { 2000 } else { 450 };
+        let timeout = if cfg!(windows) && !passive { 250 } else { 450 };
         #[cfg(windows)]
         let source =
             unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow().0 as isize };
         let started = std::time::Instant::now();
         std::thread::spawn(move || {
             #[cfg(windows)]
-            let result = selected()
+            let result = selected(windows::Win32::Foundation::HWND(source as _))
                 .or_else(|| {
                     if passive {
                         return None;
@@ -50,7 +50,7 @@ impl Capture {
                     copy::read(
                         windows::Win32::Foundation::HWND(source as _),
                         owner,
-                        started + Duration::from_millis(1500),
+                        started + Duration::from_millis(timeout),
                     )
                 })
                 .unwrap_or_default();
@@ -119,14 +119,13 @@ fn edit_selection(field: windows::Win32::Foundation::HWND) -> Option<String> {
 }
 
 #[cfg(windows)]
-fn selected() -> Option<String> {
+fn selected(source: windows::Win32::Foundation::HWND) -> Option<String> {
     use windows::Win32::{
         System::Com::*,
         UI::{Accessibility::*, WindowsAndMessaging::*},
     };
     unsafe {
-        let source = GetForegroundWindow();
-        if source.is_invalid() {
+        if source.is_invalid() || GetForegroundWindow() != source {
             return None;
         }
         let mut info = GUITHREADINFO {
@@ -150,11 +149,12 @@ fn selected() -> Option<String> {
             let pattern: IUIAutomationTextPattern =
                 focused.GetCurrentPatternAs(UIA_TextPatternId).ok()?;
             let ranges = pattern.GetSelection().ok()?;
-            if ranges.Length().ok()? == 0 {
-                return None;
-            }
-            let text = ranges.GetElement(0).ok()?.GetText(4000).ok()?.to_string();
-            (GetForegroundWindow() == source && !text.trim().is_empty()).then_some(text)
+            let text = if ranges.Length().ok()? == 0 {
+                String::new()
+            } else {
+                ranges.GetElement(0).ok()?.GetText(4000).ok()?.to_string()
+            };
+            (GetForegroundWindow() == source).then_some(text)
         })();
         CoUninitialize();
         text

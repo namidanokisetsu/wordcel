@@ -86,9 +86,9 @@ pub(super) fn read(source: HWND, owner: isize, deadline: Instant) -> Option<Stri
     if unsafe { SendInput(&keys, std::mem::size_of::<INPUT>() as i32) } != 4 {
         return None;
     }
-    let end = Instant::now() + Duration::from_millis(450);
-    while Instant::now() < end {
-        std::thread::sleep(Duration::from_millis(10));
+    while Instant::now() < deadline {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        std::thread::sleep(Duration::from_millis(10).min(remaining));
         if raw::seq_num() == sequence {
             continue;
         }

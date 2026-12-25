@@ -895,6 +895,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let _ = view.evaluate_script("window.toggleSearch()");
                     } else if action == "search" && !window.is_focused() {
                         selection.start(&window, activation.clone(), false);
+                        #[cfg(windows)]
+                        if live.is_none() && !window.is_visible() && !area.busy() {
+                            if let Some(icon) = &tray {
+                                icon.place(&window, corner_size);
+                            }
+                            let _ = view.evaluate_script("window.activateSearch('',true)");
+                            // Copy-only apps need to retain focus until selection capture finishes.
+                            scan::live::visible(&window, true);
+                        }
                     } else if action == "search" && live.is_none() && window.is_visible() {
                         let _ = view.evaluate_script("window.toggleSearch()");
                     } else if let Some(session) = live.as_ref().filter(|_| action == "scan") {
