@@ -8,7 +8,7 @@ from urllib.request import urlopen
 WTY = "https://huggingface.co/datasets/daxida/wty-release/resolve/5b99342dc0c3e05f1efb7ea1d6c78004a600096d/latest/dict"
 EMA = "https://raw.githubusercontent.com/umutdeveloper/ema-lightning-onnx/23d865dd0d7db5ab6320a8848311184da71b0d9c"
 FILES = {
-    "dictionaries/wty-tr-en.zip": (f"{WTY}/tr/en/wty-tr-en.zip", "328771fc57853342f23ead2fe0f0da7f9281641e542ef8928aab1c4cedaea68"),
+    "dictionaries/wty-tr-en.zip": (f"{WTY}/tr/en/wty-tr-en.zip", "328771fc57853342f23ead2fef0daad7f9281641e542ef8928aab1c4cedaea68"),
     "dictionaries/wty-ja-en.zip": (f"{WTY}/ja/en/wty-ja-en.zip", "241d5bfe46273cb6d88e1376448388de1c55512b46b8f849203348d81582f4dd"),
     "ema/LICENSE": (f"{EMA}/LICENSE", "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"),
     "ema/NOTICE": (f"{EMA}/NOTICE", "cc25cbae29c6d1f466834f4f1c7a305af6f03ea3d932c9b28b9a9193cf951773"),
