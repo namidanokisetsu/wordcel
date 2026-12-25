@@ -28,8 +28,8 @@ window.onload = () => {
     try {
         receive({version:1,type:"init",tray:true,scan:true,login:false,catalogLanguages:["ru","tr","ja","ady","en","es"],shortcutPreset:{anki:"Shift+KeyA",back:"Alt+ArrowLeft",next:"Control+PageDown"},scrollKeys:true,language:"ja",languages:["ja","en"],
             profiles:{ja:{language:"ja",target:"en",recommendations:[{id:"jmdict",title:"JMdict"}]},en:{language:"en",target:"ja"}}});
-        check(element("more").hidden, "settings in tray");
-        window.openPanel("more");
+        check(!element("more") && !element("copy") && !!element("dismiss"), "only close and Back in lookup footer");
+        navigation.open();
         check(tools.open && tools.dataset.page === "popup" && element("profile-editor").open, "open popup settings");
         check(element("caption").querySelector("mark").textContent === "出発", "Japanese preview");
         check(popupPreview.page().preview && !current, "preview independent of lookup");
@@ -355,8 +355,10 @@ window.onload = () => {
         check(element("read-voices").querySelectorAll("button").length === 2, "definition voice choices");
         element("read-voices").lastElementChild.click();
         check(spoken.voice === englishTwo, "definition uses its own language");
-        element("copy").click();
-        check(sent.at(-1).action === "copy" && sent.at(-1).text === current.data.context, "copy sentence");
+        current.sentence.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}));
+        element("read-copy").click();
+        check(sent.at(-1).action === "copy" && sent.at(-1).text === current.data.context, "copy sentence from its context menu");
+        check(getComputedStyle(head).textDecorationLine === "none", "playback does not underline the headword");
         getSelection().setBaseAndExtent(text,0,text,4);
         const previousPlay = sent.filter(s => s.action === "play").length;
         head.click();

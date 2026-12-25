@@ -116,7 +116,6 @@ function settingsNavigation(tools, element, send) {
     }, true);
     tools.oncancel = event => { event.preventDefault(); close(); };
     element("tools-close").onclick = close;
-    element("more").onclick = open;
     window.closeSettings = close;
-    return {present,close,refresh,storage};
+    return {open,present,close,refresh,storage};
 }

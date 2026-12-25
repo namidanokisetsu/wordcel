@@ -22,11 +22,6 @@ let inFlight = null, composing = false;
 let timing = false, probe = false, trace = false, smokeSetup, smokeVoice;
 const history = [];
 const tools = element("tools");
-const copy = element("copy");
-copy.onclick = () => {
-    const text = current?.data.context || query.value;
-    if (text) send("copy", {text});
-};
 const navigation = settingsNavigation(tools,element,send);
 const recordings = localAudio(element, send, () => current, statusText);
 const appearance = profileAppearance(element);
@@ -138,9 +133,6 @@ function controls() {
     matchTabs();
     if (current?.sentence) current.sentence.hidden = !pinned || !current.fromHover;
     element("scan").disabled = pinned || Boolean(dictionaries.dataset.busy);
-    copy.hidden = !current?.data.context || Boolean(current.kanjiPanel);
-    copy.disabled = !current;
-    copy.title = current ? "Copy sentence\n\n" + (current.data.context || current.data.text) : "Copy sentence";
     back.hidden = !history.length && !current?.kanjiPanel;
     document.body.classList.toggle("from-hover", Boolean(current?.fromHover));
     displayMode(document.body, current);
@@ -1197,7 +1189,6 @@ window.receive = data => {
     if (data.version !== 1) return;
     if (data.type === "sample") return popupPreview.receive(data);
     if (data.type === "init") {
-        element("more").hidden = !!data.tray;
         recordings.configure(data.audio);
         shortcutSettings(data);
         hoverStartup = Boolean(data.hoverStartup);
@@ -1211,7 +1202,7 @@ window.receive = data => {
 
         element("profile").hidden = !data.profiles;
         populate(data);
-        if (data.settingsOnly) { element("more").click(); return; }
+        if (data.settingsOnly) { navigation.open(); return; }
         timing = data.timing;
         probe = data.probe;
         trace = Boolean(data.trace);
@@ -1390,9 +1381,6 @@ window.receive = data => {
         dispatch();
     }
 };
-window.openPanel = id => {
-    if (!document.querySelector("dialog[open]")) element(id).click();
-};
 window.activateSearch = (text, passive = false) => {
     if (document.querySelector("dialog[open]")) return;
     if (pinned) togglePin();
@@ -1522,6 +1510,11 @@ function chordModifiers(event) {
 document.onkeydown = event => {
     if (event.isComposing || document.querySelector("dialog[open]")) return;
     if (event.key === "Escape") send("close");
+    if (event.code === "Comma" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
+        event.preventDefault();
+        navigation.open();
+        return;
+    }
     if (event.code === "KeyC" && (event.ctrlKey || event.metaKey) && !event.altKey &&
         !event.shiftKey && !event.target.closest?.("input,textarea,select,[contenteditable]")) {
         const selected = getSelection();

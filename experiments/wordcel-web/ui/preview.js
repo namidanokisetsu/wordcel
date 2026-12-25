@@ -59,7 +59,6 @@ function settingsPreview(element, send) {
         pages = document.createElement("main");
         pages.id = "pages";
         actions = element("actions").cloneNode(true);
-        actions.querySelector("#more").remove();
         actions.querySelector("#dismiss").onclick = () => mode(false);
         frame.append(pages, actions);
         shadow.append(sheet,style,frame);
