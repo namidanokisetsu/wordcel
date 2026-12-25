@@ -252,7 +252,7 @@ article .context { font-size:var(--sentence-size,15px) }
 article .context:not([hidden]) { display:var(--captured-sentence,none); white-space:pre-wrap; text-align:start; overflow-wrap:anywhere;
   color:var(--muted); background:transparent; padding:0; margin-bottom:.25em; opacity:1 }
 body:not(.preview) article [data-speak] { cursor:pointer }
-article [data-speak].speaking { background:var(--hover) }
+::highlight(spoken-text) { color:var(--headword,currentColor) }
 #read-menu { position:fixed; z-index:5; max-width:100%; max-height:100%; overflow:auto;
   background:var(--background,black); border:1px solid var(--border); border-radius:.35em; padding:.25em }
 #read-menu button { display:block; width:100%; text-align:start; background:transparent }

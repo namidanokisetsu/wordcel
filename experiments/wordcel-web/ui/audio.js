@@ -60,11 +60,16 @@ function localAudio(element, send, page, status) {
             playback:{volume:Number(volume.value),voice:voice.value}});
     };
 
-    function spokenText(block, painted = true) {
+    function spokenText(block, painted = true, highlights) {
         const pieces = [];
         function visit(node) {
             if (node.nodeType === Node.TEXT_NODE) {
                 pieces.push(node.data);
+                if (highlights && node.data.trim()) {
+                    const range = new Range();
+                    range.selectNodeContents(node);
+                    highlights.add(range);
+                }
             } else if (node.nodeType === Node.ELEMENT_NODE) {
                 if (node !== block && (node.matches(excluded + ",[data-speak],[hidden]") ||
                     (painted && (node.closest("details:not([open])") ||
@@ -109,6 +114,7 @@ function localAudio(element, send, page, status) {
         if (active !== job) return;
         active = null;
         job.block.classList.remove("speaking");
+        CSS.highlights?.delete("spoken-text");
         job.report?.(result);
     }
     function stop() {
@@ -161,7 +167,9 @@ function localAudio(element, send, page, status) {
             return true;
         }
         const [term, reading] = target.pair || [];
-        const text = reading || term || spokenText(block);
+        const highlights = CSS.highlights && typeof Highlight === "function" ? new Highlight() : null;
+        const visibleText = spokenText(block, true, highlights);
+        const text = reading || term || visibleText;
         if (!text) return false;
         stop();
         status.textContent = "";
@@ -170,6 +178,7 @@ function localAudio(element, send, page, status) {
         const job = {id:++sequence, block, target, text, report, volume:(options?.playback?.volume ?? 80)/100};
         active = job;
         block.classList.add("speaking");
+        if (highlights?.size) CSS.highlights.set("spoken-text", highlights);
         if (term && options?.file && !chosen) {
             job.fallback = !source && !report;
             request(job, {kind:"recording",term,reading,source});

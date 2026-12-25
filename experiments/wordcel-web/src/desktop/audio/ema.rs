@@ -390,8 +390,57 @@ fn wav(samples: &[f32]) -> Vec<u8> {
     output.extend((RATE as u32 * 2).to_le_bytes());
     output.extend(b"\x02\x00\x10\x00data");
     output.extend(bytes.to_le_bytes());
+    let gain = speech_gain(samples);
     for &sample in samples {
-        output.extend(((sample.clamp(-1., 1.) * i16::MAX as f32) as i16).to_le_bytes());
+        let sample = if sample.is_finite() {
+            sample * gain
+        } else {
+            0.
+        };
+        let magnitude = sample.abs();
+        let level = if magnitude > 0.7 {
+            let excess = magnitude - 0.7;
+            (0.7 + 0.25 * (excess / (0.25 + excess))).copysign(sample)
+        } else {
+            sample
+        };
+        output.extend(((level * i16::MAX as f32) as i16).to_le_bytes());
     }
     output
+}
+
+fn speech_gain(samples: &[f32]) -> f32 {
+    // Match Android's active-speech target without amplifying pauses.
+    let frames: Vec<_> = samples
+        .chunks(RATE / 50)
+        .map(|frame| {
+            frame
+                .iter()
+                .filter(|s| s.is_finite())
+                .map(|s| s * s)
+                .sum::<f32>()
+                / frame.len() as f32
+        })
+        .collect();
+    let peak = frames.iter().copied().fold(0., f32::max);
+    let gate = (peak * 0.01).max(0.000001);
+    let (energy, count) = frames
+        .into_iter()
+        .filter(|power| *power >= gate)
+        .fold((0., 0), |(sum, count), power| (sum + power, count + 1));
+    if count == 0 {
+        1.
+    } else {
+        (0.16 / (energy / count as f32).sqrt()).min(8.)
+    }
+}
+
+#[test]
+fn speech_gain_ignores_pauses_and_caps_boost() {
+    let mut signal = vec![0.05; RATE / 50];
+    signal.resize(RATE, 0.);
+    assert!((speech_gain(&signal) - 3.2).abs() < 0.01);
+    assert_eq!(speech_gain(&[0.005]), 8.);
+    assert_eq!(speech_gain(&[0.; 240]), 1.);
+    assert!(speech_gain(&[0.5]) < 1.);
 }

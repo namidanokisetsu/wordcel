@@ -432,6 +432,11 @@ window.onload = () => {
         check(element("read-voices").querySelectorAll("button").length === 2, "definition voice choices");
         element("read-voices").lastElementChild.click();
         check(spoken.voice === englishTwo && spoken.text === "Preview", "definition uses its own language and skips the reference");
+        if (CSS.highlights) {
+            const spokenRanges = CSS.highlights.get("spoken-text");
+            check([...spokenRanges].map(range=>range.toString()).join("").trim() === "Preview",
+                "playback colors the spoken text without the reference");
+        }
         const reference = definition.querySelector('a[role="link"]');
         check(reference.textContent === "► Look here" && !reference.hasAttribute("href") &&
             getComputedStyle(reference).textDecorationLine === "none" && getComputedStyle(reference).color === getComputedStyle(definition).color,
