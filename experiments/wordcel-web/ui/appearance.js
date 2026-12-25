@@ -2,7 +2,7 @@
 function profileAppearance(element) {
     const themes = ["Dark","Light"];
     const theme = element("theme"), scale = element("scale");
-    for (const name of themes) theme.add(new Option(name,name));
+    for (const name of themes) theme.add(new Option(name === "Dark" ? "Dark Blue" : name,name));
     const managed = document.createElement("style"), custom = document.createElement("style");
     document.head.append(managed,custom);
     return {

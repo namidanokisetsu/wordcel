@@ -195,10 +195,12 @@ article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.rela
 .turkdict .entry-senses + .entry-senses { border:0; margin-block-start:.4em; padding:0 }
 .turkdict .continued > .reading-heading { display:none }
 .turkdict .sense-number { display:none }
-.turkdict.numbered .entry-senses > .sense { padding-inline-start:1.75em; position:relative }
+.turkdict.numbered .sense:has(> .sense-number) {
+  display:grid; grid-template-columns:max-content minmax(0,1fr); column-gap:.25em; align-items:baseline
+}
+.turkdict.numbered .sense:has(> .sense-number) > :not(.sense-number) { grid-column:2 }
 .turkdict.numbered .sense-number {
-  display:block; position:absolute; inset-inline-start:0; width:1.45em;
-  color:var(--muted); text-align:start; font-variant-numeric:tabular-nums
+  display:block; grid-column:1; color:var(--muted); font-variant-numeric:tabular-nums
 }
 article :is(.turkdict,[data-dictionary^="wty-tr-"]) .usage {
   display:inline-block; padding:.14em .38em; line-height:1.15; border-radius:.25em;
