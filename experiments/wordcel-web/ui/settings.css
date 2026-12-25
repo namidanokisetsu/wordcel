@@ -11,7 +11,7 @@
   border:1px solid var(--border); border-radius:4px; padding:.35em .55em; min-width:0; max-width:100%;
 }
 #tools :focus-visible { outline:2px solid var(--accent); outline-offset:1px }
-#tools input[type=checkbox] { accent-color:var(--accent); min-width:0; margin:0; vertical-align:middle }
+#tools input[type=checkbox] { accent-color:var(--accent); flex:none; min-width:0; margin:0; vertical-align:middle }
 #tools button:enabled:hover { background:var(--hover) }
 #scope { display:grid; grid-template-columns:1fr 1fr; gap:.4em; margin-bottom:1em }
 #scope label,#scope select { grid-column:1/-1; width:100%; margin:0 }
@@ -32,7 +32,7 @@
 #settings-page label:has(> input[type=checkbox]):not([hidden]) { display:flex; gap:.55em; align-items:baseline }
 #settings-page summary { color:inherit; padding:.35em 0; cursor:pointer }
 #tools #profile-editor label:not([hidden]) { display:flex; align-items:center; justify-content:space-between; gap:.8em; min-height:1.8em }
-#tools #profile-editor input[type=checkbox] { flex:none; order:1 }
+#tools #profile-editor label:has(> input[type=checkbox]):not([hidden]) { justify-content:flex-start }
 #tools #profile-editor select { width:min(48%,11em) }
 #tools #profile-editor input[type=number] { width:4.6em }
 #tools #profile-editor input:is([type=text],:not([type])) { max-width:60% }
@@ -49,12 +49,15 @@
 #tools:not([data-page=switching]) #profile-editor label.switching:not([hidden]),
 #tools:not([data-page=lookup]) #profile-editor label.lookup:not([hidden]) { display:none }
 #tools-close { grid-column:2; grid-row:2; margin:.65em 1.4em .85em; justify-self:end }
-#shortcut-options { margin-block:.8em }
-.shortcut-row { display:grid; grid-template-columns:minmax(6em,1fr) minmax(7em,auto) 2em;
-  gap:.35em; align-items:center; margin-block:.25em; max-width:27em }
-.shortcut-row > button { text-align:center }
-.shortcut-row > button:last-child { padding-inline:.3em }
-#shortcut-options > .buttons { margin-block:.8em }
+#settings-page > #key-editor { max-inline-size:29em }
+#key-editor h3 { margin:1em 0 .35em }
+#key-editor > h3:first-child { margin-block-start:0 }
+.shortcut-row { display:grid; grid-template-columns:minmax(6em,1fr) minmax(7em,10em) 2em;
+  gap:.35em; align-items:center; margin-block:.25em }
+.shortcut-row > button { text-align:center; overflow-wrap:anywhere }
+.shortcut-row > button[aria-pressed=true] { border-color:var(--accent) }
+.shortcut-row > button:nth-child(3) { padding-inline:.3em }
+#key-error { margin-block:.45em }
 #storage { border-top:1px solid var(--border); margin-top:1em; padding-top:.4em }
 #storage-list p { padding:.35em 0; display:flex; justify-content:space-between; gap:.8em }
 #storage-list span { white-space:nowrap; color:var(--secondary); font-variant-numeric:tabular-nums }

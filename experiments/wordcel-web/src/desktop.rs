@@ -631,7 +631,7 @@ pub fn serve(
                     .map(|error| error.to_string())
                 });
                 json!({"version":1,"type":"setup","error":error,"audio":app.recordings(),
-                    "shortcuts":app.settings["shortcuts"][&app.active],"language":app.active,
+                    "shortcuts":app.shortcut_bindings(),"language":app.active,
                     "preload":app.settings["preload"]!=false,"startup":app.settings["startup"],
                     "profiles":app.descriptions(),"languages":app.profiles.iter().collect::<Vec<_>>(),
                     "packs":app.dictionaries(),"scanKeys":app.settings["scanKeys"]})
@@ -735,7 +735,7 @@ pub fn serve(
                     app.settings = next;
                     None
                 };
-                json!({"version":1,"type":"shortcuts","shortcuts":app.settings["shortcuts"][&app.active],"error":error})
+                json!({"version":1,"type":"shortcuts","shortcuts":app.shortcut_bindings(),"error":error})
             }
             #[cfg(any(windows, target_os = "macos"))]
             Action::RememberSize(size) => {
@@ -875,9 +875,9 @@ pub fn serve(
                     }
                     reply
                 } else if operation == "lookup" {
-                    json!({"version":1,"type":"lookupSettings","language":app.active,"profiles":app.descriptions(),"scanKeys":app.settings["scanKeys"],"shortcuts":app.settings["shortcuts"][&app.active],"error":error})
+                    json!({"version":1,"type":"lookupSettings","language":app.active,"profiles":app.descriptions(),"scanKeys":app.settings["scanKeys"],"shortcuts":app.shortcut_bindings(),"error":error})
                 } else {
-                    json!({"version":1,"type":"profile","operation":operation,"audio":app.recordings(),"shortcuts":app.settings["shortcuts"][&app.active],"error":error,"language":app.active,"preload":app.settings["preload"]!=false,"startup":app.settings["startup"],"profiles":app.descriptions(),
+                    json!({"version":1,"type":"profile","operation":operation,"audio":app.recordings(),"shortcuts":app.shortcut_bindings(),"error":error,"language":app.active,"preload":app.settings["preload"]!=false,"startup":app.settings["startup"],"profiles":app.descriptions(),
                     "languages":app.profiles.iter().collect::<Vec<_>>(),"packs":app.dictionaries(),"scanKeys":app.settings["scanKeys"]})
                 }
             }
@@ -905,9 +905,9 @@ pub fn serve(
                     && !options.hover
                     && options.query.is_empty()
                     && options.report.is_none();
-                json!({"version":1,"type":"init","settingsOnly":settings_only,"trace":trace,"smokeSetup":smoke_setup,"smokeVoice":smoke_voice,"quickSetup":options.writable && !settings_only && !options.background && !importing && !options.scan && !options.hover && options.report.is_none() && options.query.is_empty() && app.search.library.packs.is_empty() && !app.settings_path.exists(),"catalogLanguages":include_str!("dictionary_languages.txt").split_whitespace().collect::<Vec<_>>(),"login":login::available(&options).then(||login::registration(None).unwrap_or(false)),"startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"shortcuts":app.settings["shortcuts"][&app.active],"startScan":options.scan,"scrollKeys":cfg!(windows),"preload":app.settings["preload"]!=false,"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
+                json!({"version":1,"type":"init","settingsOnly":settings_only,"trace":trace,"smokeSetup":smoke_setup,"smokeVoice":smoke_voice,"quickSetup":options.writable && !settings_only && !options.background && !importing && !options.scan && !options.hover && options.report.is_none() && options.query.is_empty() && app.search.library.packs.is_empty() && !app.settings_path.exists(),"catalogLanguages":include_str!("dictionary_languages.txt").split_whitespace().collect::<Vec<_>>(),"login":login::available(&options).then(||login::registration(None).unwrap_or(false)),"startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"shortcuts":app.shortcut_bindings(),"startScan":options.scan,"scrollKeys":cfg!(windows),"preload":app.settings["preload"]!=false,"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"], "initial":options.query,"hover":options.hover,"offset":options.offset,
-                "cornerSize":app.settings["cornerSize"],"shortcutPreset":profiles::shortcut_preset(),"vertical":options.vertical,"probe":options.report.is_some(),
+                "cornerSize":app.settings["cornerSize"],"vertical":options.vertical,"probe":options.report.is_some(),
                 "timing":options.report.is_some() || timing})
             }
             Action::Sample { id, profile, word } => {

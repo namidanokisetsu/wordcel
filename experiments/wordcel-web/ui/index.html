@@ -105,19 +105,18 @@
 <div class="buttons"><button id="delete-profile">Delete</button>
 <button id="duplicate-profile">Duplicate</button><button data-reset="profile">Reset profile settings</button><button id="cancel-profile">Close</button></div>
 </dialog>
-<dialog id="key-editor" aria-label="Scan keys">
-<div class="shortcut-row"><span>Hold to scan</span><button id="hold-key" aria-label="Record hold-to-scan key"></button><button id="add-hold" title="Add alternative" aria-label="Add alternative scan key">+</button></div>
+<dialog id="key-editor" aria-label="Shortcuts">
+<h3>Screen scan</h3>
+<div class="shortcut-row"><span>Hold to scan</span><button id="hold-key" aria-label="Record hold-to-scan key"></button><button id="add-hold" title="Add another hold key" aria-label="Add another hold key">+</button></div>
 <div class="shortcut-row"><span>Pin</span><button id="pin-key" aria-label="Record pin key"></button></div>
 <div class="shortcut-row"><span>Dismiss</span><button id="dismiss-key" aria-label="Record dismiss key"></button></div>
 <label id="reserve-option" hidden><input type="checkbox" id="reserve-keys" title="Applies to standalone function keys only. Games using raw input may still receive them."> Reserve function keys in fullscreen</label>
 <label id="scroll-option" hidden><input type="checkbox" id="scroll-keys" title="Up, Down, Page Up, Page Down, Home and End"> Scroll pinned entries with keys</label>
 <section id="shortcut-options" hidden>
 <div id="shortcut-list"></div>
-<div id="popup-keys"></div>
-<div class="buttons"><button id="shortcut-preset">Preset</button><button data-reset="shortcuts">Reset shortcuts</button></div></section>
+<div id="popup-keys"></div></section>
 <p id="key-error" role="status"></p>
-<div class="buttons"><button id="default-keys">Default bindings</button><button id="middle-key">Middle</button><button id="game-keys">F8–F10</button>
-<button id="cancel-keys">Close</button></div>
+<button id="cancel-keys">Close</button>
 </dialog>
 <dialog id="confirm-remove" aria-label="Remove dictionary">
 <p id="remove-title"></p>

@@ -292,6 +292,11 @@ fn build_view(
     settings: bool,
 ) -> wry::Result<wry::WebView> {
     let view = WebViewBuilder::new_with_web_context(context);
+    #[cfg(windows)]
+    let view = {
+        use wry::WebViewBuilderExtWindows;
+        view.with_browser_accelerator_keys(!settings)
+    };
     view.with_autoplay(true)
         .with_initialization_script(if settings {
             "window.wordcelSettings=true"
@@ -509,6 +514,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     event_loop.run(move |event, target, control| {
         *control = ControlFlow::Wait;
         #[cfg(any(windows, target_os = "macos"))]
+        let focused_settings = settings_window
+            .as_ref()
+            .filter(|(_, panel)| panel.is_focused());
+        #[cfg(any(windows, target_os = "macos"))]
         if (trigger.is_some() && live.is_none() && !window.is_visible()) || gestures.is_some() {
             *control = ControlFlow::WaitUntil(
                 std::time::Instant::now() + std::time::Duration::from_millis(12),
@@ -562,7 +571,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Some(keys) = &trigger {
             if matches!(event, Event::NewEvents(_)) && live.is_none() && !window.is_visible() {
                 let down = keys.down();
-                if down && !held && keys.background() && !area.busy() && tray.is_some() {
+                if down
+                    && !held
+                    && keys.background()
+                    && !area.busy()
+                    && tray.is_some()
+                    && focused_settings.is_none()
+                {
                     let _ = view.evaluate_script("window.beginHold()");
                 }
                 held = down;
@@ -574,6 +589,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let action = listener.poll(|| {
                     live.is_none()
                         && !area.busy()
+                        && focused_settings.is_none()
                         && (!window.is_visible()
                             || (!window.is_focused() && !popup_window::contains_cursor(&window)))
                 });
@@ -857,6 +873,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(Message::Shortcut(id)) => {
+                if let Some((page, _)) = focused_settings {
+                    if let Some(chord) = shortcuts.chord(id) {
+                        let chord = serde_json::json!(chord);
+                        let _ = page
+                            .evaluate_script(&format!("window.recordRegisteredShortcut({chord})"));
+                    }
+                    return;
+                }
                 if let Some(action) = shortcuts.command(id) {
                     if let Some(id) = action.strip_prefix("select:") {
                         indicator.pending = Some(id.to_owned());
@@ -1336,8 +1360,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             gestures = None;
                         }
                     }
-                    if let Err(error) = shortcuts.restore(&data) {
-                        data["shortcutError"] = error.into();
+                    if enable_tray {
+                        if let Err(error) = shortcuts.restore(&data) {
+                            data["shortcutError"] = error.into();
+                        }
                     }
                     data
                 } else {

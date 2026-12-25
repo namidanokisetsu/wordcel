@@ -7,6 +7,13 @@ use tao::event_loop::EventLoopProxy;
 pub type Bindings = BTreeMap<String, String>;
 type Map = BTreeMap<u32, (HotKey, String)>;
 
+pub fn uses_chord<'a>(bindings: impl Iterator<Item = &'a str>, chord: &str) -> bool {
+    let key = chord.parse::<HotKey>().unwrap();
+    bindings
+        .filter_map(|value| value.parse::<HotKey>().ok())
+        .any(|binding| binding.id == key.id)
+}
+
 fn parse(bindings: &Bindings) -> Result<Map, &'static str> {
     let mut map = Map::new();
     let mut ids = std::collections::BTreeSet::new();
@@ -85,6 +92,9 @@ impl Owner {
             _ => Some(action.into()),
         }
     }
+    pub fn chord(&self, id: u32) -> Option<String> {
+        self.active.get(&id).map(|(key, _)| key.to_string())
+    }
     pub fn restore(&mut self, data: &Value) -> Result<(), &'static str> {
         if let Some(names) = data["languages"].as_array() {
             self.profiles = names
@@ -97,6 +107,13 @@ impl Owner {
         let result = self.apply(&bindings);
         if result.is_err() {
             let _ = self.apply(&Bindings::new());
+            let mut available = Bindings::new();
+            for (name, chord) in bindings {
+                available.insert(name.clone(), chord);
+                if self.apply(&available).is_err() {
+                    available.remove(&name);
+                }
+            }
         }
         result
     }

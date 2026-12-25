@@ -988,50 +988,57 @@ element("duplicate-profile").onclick = () => changeProfile("duplicate");
 const keyEditor = element("key-editor");
 const standardKeys = {hold:"Shift,Middle", pin:"Click", dismiss:"Escape"};
 let scanKeys = {}, draftKeys, recording, hoverStartup = false;
+const keyNames = {Control:"Ctrl", Meta:"Cmd", Middle:"Middle click"};
 const keyLabel = code => code.split(",").map(group => group.split("+").map(key =>
-    key.replace(/^Key/, "").replace(/(Left|Right)$/, " $1")).join("+")).join(" / ");
+    keyNames[key] || key.replace(/^Key/, "").replace(/(Left|Right)$/, " $1")).join("+")).join(" / ");
 let shortcuts = {}, draftShortcuts = {}, shortcutKey = null;
 const shortcutLabels = {search:"Search", grab:"Grab text", hover:"Hover scan", copyHover:"Copy hover area", scan:"Toggle scan", next:"Next profile", previous:"Previous profile"};
 const popupLabels = {back:"Back", replay:"Replay"};
-let shortcutPreset = {};
+const shortcutButtons = new Map();
 function shortcutSettings(data) {
     element("shortcut-options").hidden = !Object.hasOwn(data,"shortcuts");
-    if (data.shortcutPreset) shortcutPreset = data.shortcutPreset;
-    shortcuts = {back:shortcutPreset.back,...data.shortcuts};
+    shortcuts = {...data.shortcuts};
     if (data.shortcutError) statusText.textContent = data.shortcutError;
+}
+for (const [id, caption, labels] of [["shortcut-list","Global",shortcutLabels],["popup-keys","Popup",popupLabels]]) {
+    const list = element(id);
+    const heading = document.createElement("h3");
+    heading.textContent = caption;
+    list.append(heading);
+    for (const [name, label] of Object.entries(labels)) {
+        const row = document.createElement("div"), title = document.createElement("span");
+        row.className = "shortcut-row";
+        title.textContent = label;
+        const record = document.createElement("button"), clear = document.createElement("button");
+        record.dataset.shortcut = name;
+        record.onclick = () => {
+            if (recording) showKeys(draftKeys);
+            element("key-error").textContent = "";
+            shortcutRows(shortcutKey === name ? null : name);
+            record.focus();
+        };
+        clear.textContent = "×";
+        clear.title = "Disable " + label;
+        clear.setAttribute("aria-label", "Disable " + label + " shortcut");
+        clear.onclick = () => {
+            draftShortcuts[name] = "";
+            record.focus();
+            saveShortcuts();
+        };
+        shortcutButtons.set(name, {record,clear,label});
+        row.append(title, record, clear);
+        list.append(row);
+    }
 }
 function shortcutRows(active = null) {
     shortcutKey = active;
-    for (const [id, title, labels] of [["shortcut-list","Global",shortcutLabels],["popup-keys","Popup",popupLabels]]) {
-        const list = element(id);
-        const heading = document.createElement("h3");
-        heading.textContent = title;
-        list.replaceChildren(heading);
-        for (const [name, label] of Object.entries(labels)) {
-            const row = document.createElement("div"), title = document.createElement("span");
-            row.className = "shortcut-row";
-            title.textContent = label;
-            const record = document.createElement("button"), clear = document.createElement("button");
-            record.textContent = active === name ? "Press keys" : keyLabel(draftShortcuts[name] || "Off");
-            record.setAttribute("aria-label", label + " shortcut: " + record.textContent);
-            record.onclick = () => {
-                showKeys(draftKeys);
-                shortcutRows(active === name ? null : name);
-            };
-            clear.textContent = "×";
-            clear.title = "Disable " + label;
-            clear.setAttribute("aria-label", "Disable " + label + " shortcut");
-            clear.hidden = !draftShortcuts[name];
-            clear.onclick = () => { draftShortcuts[name] = ""; saveShortcuts(); };
-            row.append(title, record, clear);
-            list.append(row);
-        }
+    for (const [name, {record,clear,label}] of shortcutButtons) {
+        record.textContent = active === name ? "Press keys" : keyLabel(draftShortcuts[name] || "Off");
+        record.setAttribute("aria-label", label + " shortcut, " + record.textContent);
+        record.setAttribute("aria-pressed", String(active === name));
+        clear.hidden = !draftShortcuts[name];
     }
 }
-element("shortcut-preset").onclick = () => {
-    draftShortcuts = {...shortcutPreset};
-    saveShortcuts();
-};
 function saveShortcuts() {
     shortcutRows();
     send("shortcuts",{owner:activeProfile,bindings:draftShortcuts});
@@ -1052,7 +1059,11 @@ function showKeys(keys, active = null) {
     for (const name of Object.keys(standardKeys)) {
         const button = element(name + "-key");
         button.textContent = name === active ? "Press a key" : keyLabel(keys[name]);
-        button.onclick = () => showKeys(draftKeys, name === recording ? null : name);
+        button.setAttribute("aria-pressed", String(name === active));
+        button.onclick = () => {
+            showKeys(draftKeys, name === recording ? null : name);
+            button.focus();
+        };
     }
 }
 element("keys").onclick = () => {
@@ -1064,6 +1075,7 @@ element("keys").onclick = () => {
 element("add-hold").onclick = () => {
     showKeys(draftKeys, "hold");
     alternative = true;
+    element("hold-key").focus();
 };
 function captureKey(code) {
     const value = alternative ? [...new Set([...draftKeys.hold.split(","), code])].join(",") : code;
@@ -1080,21 +1092,38 @@ keyEditor.onkeyup = event => {
         captureKey(modifiers.join("+"));
     }
 };
+function captureShortcut(mods, code) {
+    if ((!Object.hasOwn(popupLabels,shortcutKey) && !mods.length && !/^F\d+$/.test(code)) ||
+        !/^(Key[A-Z]|Digit\d|Arrow(Left|Right|Up|Down)|PageUp|PageDown|Space|F([1-9]|1[0-2]))$/.test(code)) {
+        element("key-error").textContent = "Use a modifier or a function key.";
+        return;
+    }
+    draftShortcuts[shortcutKey] = [...mods,code].join("+");
+    element("key-error").textContent = "";
+    saveShortcuts();
+}
+const modifierNames = ["Control","Shift","Alt","Meta"];
+function shortcutCode({code, key}) {
+    if (code && code !== "Unidentified") return code;
+    if (/^[a-z]$/i.test(key)) return "Key" + key.toUpperCase();
+    if (/^\d$/.test(key)) return "Digit" + key;
+    return key === " " ? "Space" : key;
+}
+window.recordRegisteredShortcut = chord => {
+    if (!keyEditor.open || !shortcutKey) return;
+    const parts = chord.split("+");
+    const code = parts.pop();
+    captureShortcut(modifierNames.filter(key=>parts.includes(key.toLowerCase())),code);
+};
 keyEditor.onkeydown = event => {
     if (shortcutKey) {
+        if (event.key === "Tab") { shortcutRows(); return; }
         event.preventDefault();
         event.stopPropagation();
         if (event.key === "Escape") { shortcutRows(); return; }
-        if (/^(Control|Shift|Meta|Alt)/.test(event.code)) return;
-        const mods = chordModifiers(event);
-        if ((!Object.hasOwn(popupLabels,shortcutKey) && !mods.length && !/^F\d+$/.test(event.code)) ||
-            !/^(Key[A-Z]|Digit\d|Arrow(Left|Right|Up|Down)|PageUp|PageDown|Space|F([1-9]|1[0-2]))$/.test(event.code)) {
-            element("key-error").textContent = "Use a modifier or a function key.";
-            return;
-        }
-        draftShortcuts[shortcutKey] = [...mods,event.code].join("+");
-        element("key-error").textContent = "";
-        saveShortcuts();
+        const code = shortcutCode(event);
+        if (event.repeat || /^(Control|Shift|Meta|Alt)/.test(code)) return;
+        captureShortcut(chordModifiers(event),code);
         return;
     }
     if (!recording) return;
@@ -1118,9 +1147,6 @@ function saveKeys(keys) {
     send("scankeys", {language:activeProfile, keys:draftKeys, startup:hoverStartup});
 }
 keyEditor.onchange = () => saveKeys();
-element("default-keys").onclick = () => saveKeys({...draftKeys,...standardKeys});
-element("middle-key").onclick = () => saveKeys({...draftKeys, hold:"Middle"});
-element("game-keys").onclick = () => saveKeys({...draftKeys, hold:"F8", pin:"F9", dismiss:"F10"});
 element("cancel-keys").onclick = () => keyEditor.close();
 let beforeScan = null, resumeScan = false;
 window.switchProfile = id => {
@@ -1359,6 +1385,8 @@ window.receive = data => {
     } else if (data.type === "shortcuts") {
         element("key-error").textContent = data.error || data.shortcutError || "";
         if (!data.error) shortcutSettings(data);
+        draftShortcuts = {...shortcuts};
+        shortcutRows(shortcutKey);
     } else if (data.type === "keys") {
         if (data.error) element(keyEditor.open ? "key-error" : "profile-error").textContent = data.error;
         else {
@@ -1547,7 +1575,7 @@ window.dismissInactive = () => {
 window.stopPlayback = () => recordings.stop();
 element("dismiss").onclick = () => beforeScan && pinned ? togglePin() : send("close");
 function chordModifiers(event) {
-    return ["Control","Shift","Alt","Meta"].filter(key => event.getModifierState(key));
+    return modifierNames.filter(key => event.getModifierState(key));
 }
 document.onkeydown = event => {
     if (event.isComposing || document.querySelector("dialog[open]")) return;

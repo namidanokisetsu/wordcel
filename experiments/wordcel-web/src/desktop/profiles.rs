@@ -44,24 +44,53 @@ impl Default for Appearance {
         }
     }
 }
-pub(super) fn shortcut_preset() -> Value {
+const SEARCH_SHORTCUT: &str = if cfg!(target_os = "macos") {
+    "Meta+Shift+KeyD"
+} else {
+    "Control+Shift+KeyD"
+};
+
+fn shortcut_defaults() -> Value {
     let primary = if cfg!(target_os = "macos") {
         "Meta"
     } else {
         "Control"
     };
-    let mut preset = json!({"replay":"KeyR","back":"Alt+ArrowLeft",
+    let mut defaults = json!({"replay":"KeyR","back":"Alt+ArrowLeft","search":SEARCH_SHORTCUT,
         "next":format!("{primary}+Alt+PageDown"),"previous":format!("{primary}+Alt+PageUp")});
     for (name, key) in [
-        ("search", "D"),
         ("grab", "X"),
         ("hover", "H"),
         ("copyHover", "Y"),
         ("scan", "S"),
     ] {
-        preset[name] = format!("{primary}+Shift+Key{key}").into();
+        defaults[name] = format!("{primary}+Shift+Key{key}").into();
     }
-    preset
+    defaults
+}
+
+fn effective_shortcuts(settings: &Value, id: &str) -> Value {
+    let mut bindings = settings["shortcuts"][id]
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    if !bindings.contains_key("search") {
+        #[cfg(any(windows, target_os = "macos"))]
+        let taken = crate::shortcuts::uses_chord(
+            bindings.values().filter_map(Value::as_str),
+            SEARCH_SHORTCUT,
+        );
+        #[cfg(not(any(windows, target_os = "macos")))]
+        let taken = false;
+        bindings.insert(
+            "search".into(),
+            json!(if taken { "" } else { SEARCH_SHORTCUT }),
+        );
+    }
+    bindings
+        .entry("back")
+        .or_insert_with(|| json!("Alt+ArrowLeft"));
+    Value::Object(bindings)
 }
 
 fn reset(settings: &mut Value, id: &str, scope: &str) -> Result<()> {
@@ -99,7 +128,7 @@ fn reset(settings: &mut Value, id: &str, scope: &str) -> Result<()> {
         }
     }
     if applies("shortcuts") {
-        let preset = shortcut_preset();
+        let preset = shortcut_defaults();
         if let Some(bindings) = scoped(settings, "shortcuts", id) {
             for (name, value) in bindings {
                 if value.as_str().is_some_and(|s| !s.is_empty()) && preset.get(name).is_some() {
@@ -132,6 +161,10 @@ fn reset(settings: &mut Value, id: &str, scope: &str) -> Result<()> {
 }
 
 impl Desktop {
+    pub(super) fn shortcut_bindings(&self) -> Value {
+        effective_shortcuts(&self.settings, &self.active)
+    }
+
     pub(super) fn display_prefs(&self, id: &str) -> DisplayPrefs {
         serde_json::from_value(self.settings["profiles"][id]["display"].clone()).unwrap_or_default()
     }
@@ -353,4 +386,24 @@ fn scoped_defaults_preserve_assignments_and_disabled_inputs() -> Result<()> {
     reset(&mut empty, "ja", "profile")?;
     assert_eq!(empty, json!({}));
     Ok(())
+}
+
+#[test]
+fn search_default_respects_saved_and_conflicting_shortcuts() {
+    let settings = json!({"shortcuts":{
+        "disabled":{"search":""},
+        "custom":{"search":"Alt+KeyS"},
+        "conflict":{"grab":SEARCH_SHORTCUT}
+    }});
+    assert_eq!(
+        effective_shortcuts(&settings, "new")["search"],
+        SEARCH_SHORTCUT
+    );
+    assert_eq!(effective_shortcuts(&settings, "disabled")["search"], "");
+    assert_eq!(
+        effective_shortcuts(&settings, "custom")["search"],
+        "Alt+KeyS"
+    );
+    #[cfg(any(windows, target_os = "macos"))]
+    assert_eq!(effective_shortcuts(&settings, "conflict")["search"], "");
 }

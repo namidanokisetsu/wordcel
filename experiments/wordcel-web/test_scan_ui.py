@@ -26,7 +26,7 @@ window.onload = () => {
     const check = (condition, name) => {if (!condition) throw Error(name)};
     const change = field => field.dispatchEvent(new Event("change",{bubbles:true}));
     try {
-        receive({version:1,type:"init",tray:true,scan:true,login:false,catalogLanguages:["ru","tr","ja","ady","en","es"],shortcutPreset:{anki:"Shift+KeyA",back:"Alt+ArrowLeft",next:"Control+PageDown"},scrollKeys:true,language:"ja",languages:["ja","en"],
+        receive({version:1,type:"init",tray:true,scan:true,login:false,catalogLanguages:["ru","tr","ja","ady","en","es"],shortcuts:{back:"Alt+ArrowLeft"},scrollKeys:true,language:"ja",languages:["ja","en"],
             profiles:{ja:{language:"ja",target:"en",recommendations:[{id:"jmdict",title:"JMdict"}]},en:{language:"en",target:"ja"}}});
         check(!element("more") && !element("copy") && !!element("dismiss"), "only close and Back in lookup footer");
         navigation.open();
@@ -258,10 +258,31 @@ window.onload = () => {
         change(element("preferred-source"));
         check(sent.at(-1).preferred === "A", "save preferred recording");
         element("audio-close").click();
+        const defaults = {search:"Control+Shift+KeyD",back:"Alt+ArrowLeft",next:"Control+PageDown",previous:"Control+PageUp"};
+        receive({version:1,type:"shortcuts",shortcuts:defaults});
         element("keys").click();
-        element("shortcut-preset").click();
-        element("shortcut-list").querySelector("button").click();
-        keyEditor.dispatchEvent(new KeyboardEvent("keydown",{code:"KeyS",ctrlKey:true,bubbles:true}));
+        check(!keyEditor.querySelector("#shortcut-preset,#default-keys,#game-keys,#middle-key,[data-reset]"), "no preset controls in Shortcuts");
+        for (const id of ["reserve-option","scroll-option"]) {
+            const label = element(id), toggle = label.firstElementChild;
+            const text = document.createRange();
+            text.selectNode(label.lastChild);
+            const gap = text.getBoundingClientRect().left - toggle.getBoundingClientRect().right;
+            check(gap >= 0 && gap <= 16, "checkbox next to its label");
+        }
+        const searchBinding = element("shortcut-list").querySelector("button");
+        check(searchBinding.textContent === "Ctrl+Shift+D", "default Search label");
+        searchBinding.click();
+        check(document.activeElement === searchBinding && searchBinding.textContent === "Press keys", "shortcut recorder retains focus");
+        document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"s",ctrlKey:true,bubbles:true}));
+        check(sent.at(-1).bindings.search === "Control+KeyS", "capture from the focused recorder");
+        receive({version:1,type:"shortcuts",error:"Shortcut already in use."});
+        check(searchBinding.textContent === "Ctrl+Shift+D" && element("key-error").textContent, "rejected shortcut shows saved binding");
+        searchBinding.click();
+        window.recordRegisteredShortcut("shift+control+KeyD");
+        check(sent.at(-1).bindings.search === defaults.search, "record a shortcut already registered by Wordcel");
+        searchBinding.click();
+        document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{code:"KeyS",ctrlKey:true,bubbles:true}));
+        receive({version:1,type:"shortcuts",shortcuts:sent.at(-1).bindings});
         element("shortcut-list").querySelector(".shortcut-row:last-child button:last-child").click();
         const bindings = sent.at(-1).bindings;
         check(bindings.search === "Control+KeyS" && bindings.previous === "" && bindings.next === "Control+PageDown", "shortcuts");
@@ -273,7 +294,10 @@ window.onload = () => {
         element("add-hold").click();
         keyEditor.dispatchEvent(new MouseEvent("mousedown",{button:1,bubbles:true}));
         check(draftKeys.hold === "Control+Shift,Middle", "alternative binding");
-        element("game-keys").click();
+        for (const [id,code] of [["pin-key","F9"],["dismiss-key","F10"]]) {
+            element(id).click();
+            document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:code,code,bubbles:true}));
+        }
         element("scroll-keys").click();
         element("reserve-keys").click();
         element("hold-key").click();

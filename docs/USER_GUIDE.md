@@ -13,8 +13,9 @@ for each profile. For Turkish, choose the OCR model in **Screen OCR**.
 
 ## Look up words
 
-Open **Search** from the tray or menu bar and type or paste a word. Enable
-the **Search** shortcut in **Shortcuts** to look up selected text in another app.
+Open **Search** from the tray or menu bar and type or paste a word. To look up
+selected text in another app, press **Ctrl+Shift+D** on Windows or
+**Cmd+Shift+D** on macOS. Change or disable the binding in **Shortcuts**.
 
 For text in a game, image or video, hold **Shift** and point at a word.
 Point at the first character of Japanese or Chinese words. The lookup follows
