@@ -18,6 +18,13 @@ NAME = "Wordcel Rust Dev"
 VERSION = "0.1.0"
 
 
+def bundle_resources(destination):
+    prepared = ROOT / "build/bundled-resources"
+    if prepared.is_dir():
+        copytree(prepared, destination, dirs_exist_ok=True)
+    stage_resources(destination)
+
+
 def check_linkage(binary):
     if platform.system() == "Windows":
         installer = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
@@ -60,7 +67,7 @@ def macos(output, stage, revision):
     binary.parent.mkdir(parents=True)
     copy2(source, binary)
     copytree(HERE / "resources/licenses", contents / "Resources/licenses")
-    stage_resources(contents / "Resources")
+    bundle_resources(contents / "Resources")
     if models := os.getenv("WORDCEL_PADDLE_MODELS"):
         bundle_paddle(contents, Path(models), Path(os.environ["WORDCEL_PADDLE_RUNTIME"]))
     info = dict(CFBundleIdentifier="org.wordcel.rust-dev", CFBundleName=NAME, CFBundleDisplayName=NAME,
@@ -89,7 +96,7 @@ def main(output):
     revision = subprocess.check_output(["git", "-C", ROOT, "rev-parse", "--short=12", "HEAD"], text=True).strip()
     if platform.system() == "Windows":
         stage = ROOT / "build/package"
-        stage_resources(stage / "resources")
+        bundle_resources(stage / "resources")
         path = output / f"wordcel-rust-dev-{revision}-windows-x64.exe"
         copy2(HERE / "target/release/wordcel-web.exe", path)
         check_linkage(path)

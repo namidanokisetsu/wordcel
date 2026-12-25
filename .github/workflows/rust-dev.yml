@@ -21,6 +21,17 @@ jobs:
         with:
           python-version: '3.12'
       - uses: actions/cache@v4
+        with:
+          path: build/bundled-resources
+          key: wordcel-resources-${{ hashFiles('experiments/wordcel-web/prepare_resources.py', 'experiments/wordcel-web/resources/licenses/wiktionary.txt') }}
+      - run: python experiments/wordcel-web/prepare_resources.py build/bundled-resources
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundled-resources
+          path: build/bundled-resources
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/cache@v4
         id: converted
         with:
           path: build/paddle-models
@@ -46,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, windows-latest]
+        os: [macos-15, windows-latest]
     runs-on: ${{ matrix.os }}
     concurrency:
       group: rust-dev-${{ github.ref }}-${{ matrix.os }}
@@ -121,6 +132,10 @@ jobs:
         with:
           name: paddle-models
           path: build/paddle-models
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundled-resources
+          path: build/bundled-resources
       - name: Verify the universal Intel and Apple silicon OCR runtime
         if: runner.os == 'macOS'
         working-directory: build

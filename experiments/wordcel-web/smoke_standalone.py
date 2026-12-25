@@ -16,18 +16,23 @@ from fixtures import create_library, import_yomitan
 from parity.reference import HERE, REFERENCE_DIR
 
 
-def native_ocr_cases(root):
-    if sys.platform not in ("win32", "darwin"):
-        return
-    from PIL import Image, ImageDraw, ImageFont
+def system_languages():
     if sys.platform == "darwin":
         from wordcel.ocr.macos_vision import supported_languages, supports_language
     else:
         from wordcel.ocr.windows_native import supported_languages, supports_language
-    fonts = HERE / "resources/fonts"
     supported = supported_languages()
+    return lambda language: supports_language(language, supported)
+
+
+def native_ocr_cases(root):
+    if sys.platform not in ("win32", "darwin"):
+        return
+    from PIL import Image, ImageDraw, ImageFont
+    fonts = HERE / "resources/fonts"
+    supported = system_languages()
     for language, text, visible in [("en", "run", "Move quickly"), ("tr", "kitap", "Ciltli veya ciltsiz sayfalar."), ("ja", "日本", "Japan")]:
-        system = supports_language(language, supported)
+        system = supported(language)
         paddle = language == "tr" and os.getenv("WORDCEL_PADDLE_MODELS")
         if not (system or paddle):
             continue
@@ -195,14 +200,18 @@ def bundled_smoke(app):
             font = ImageFont.truetype(HERE / "resources/fonts/NotoSans.ttf", 58)
             settings = directory / "settings.json"
             config = json.loads(settings.read_bytes())
+            supports_system = system_languages()
             for word, paddle in [("su", False), ("kitap", True)]:
+                if not paddle and not supports_system("tr"):
+                    print("Turkish system OCR is unavailable on this host", flush=True)
+                    continue
                 image = root / f"{word}.png"
                 pixels = Image.new("RGB", (380, 150), "white")
                 ImageDraw.Draw(pixels).text((40, 20), word, fill="black", font=font)
                 pixels.save(image)
                 config.setdefault("profiles", {}).setdefault("tr", {})["paddle"] = paddle
                 settings.write_text(json.dumps(config), encoding="utf-8")
-                env = dict(os.environ, WORDCEL_SMOKE_VOICE="wordcel:ema")
+                env = dict(os.environ, WORDCEL_SMOKE_VOICE="default")
                 report.unlink(missing_ok=True)
                 subprocess.run([*args, "--ocr-image", image, "55", "70"], cwd=root, env=env, check=True, timeout=90)
                 page = json.loads(report.read_bytes())

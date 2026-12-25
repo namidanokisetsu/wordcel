@@ -3,7 +3,9 @@ import hashlib
 from pathlib import Path
 import shutil
 from tempfile import NamedTemporaryFile
-from urllib.request import urlopen
+from time import sleep
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 WTY = "https://huggingface.co/datasets/daxida/wty-release/resolve/5b99342dc0c3e05f1efb7ea1d6c78004a600096d/latest/dict"
 EMA = "https://raw.githubusercontent.com/umutdeveloper/ema-lightning-onnx/23d865dd0d7db5ab6320a8848311184da71b0d9c"
@@ -23,6 +25,20 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def download(url, destination):
+    request = Request(url, headers={"User-Agent": "Wordcel developer packaging"})
+    delays = (2, 5, 12, 25)
+    for attempt in range(len(delays) + 1):
+        try:
+            with urlopen(request, timeout=120) as response, destination.open("wb") as output:
+                shutil.copyfileobj(response, output)
+            return
+        except (URLError, TimeoutError) as error:
+            if attempt == len(delays) or isinstance(error, HTTPError) and error.code not in (408, 429, 500, 502, 503, 504):
+                raise
+            sleep(delays[attempt])
+
+
 def stage(destination):
     for name, (url, expected) in FILES.items():
         path = destination / name
@@ -32,8 +48,7 @@ def stage(destination):
         with NamedTemporaryFile(dir=path.parent, delete=False) as temporary:
             staged = Path(temporary.name)
         try:
-            with urlopen(url, timeout=120) as response, staged.open("wb") as output:
-                shutil.copyfileobj(response, output)
+            download(url, staged)
             if digest(staged) != expected:
                 raise ValueError(f"Unexpected checksum for {name}")
             staged.replace(path)
