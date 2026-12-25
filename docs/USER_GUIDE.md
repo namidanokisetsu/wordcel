@@ -39,10 +39,9 @@ Closing Search leaves Wordcel running. Choose **Quit** in the menu to exit.
 
 ## Listen to results
 
-In non-Japanese results, right-click a word, definition, example or selection
-and choose **Read aloud**. In Japanese results, click the text to play or
-stop. Tab to a block and press **Enter** or **Space** to play. The right-click
-menu offers recording sources and voices when available.
+Right-click a word, definition, example or selection and choose **Read aloud**.
+Tab to a block and press **Enter** or **Space** to play. In Japanese results,
+you can also click the text to play or stop. Choose a voice in **Audio**.
 
 In **Audio**, choose **Open audio database**, set the volume, and pick a voice.
 Wordcel searches all sources in the database and uses speech when it finds no

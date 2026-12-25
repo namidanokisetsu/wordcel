@@ -3,7 +3,7 @@ function localAudio(element, send, page, status, lookupSelection) {
     const panel = element("audio-panel"), volume = element("audio-volume");
     const preferred = element("preferred-source"), voice = element("voice");
     const synth = window.speechSynthesis;
-    const menu = element("read-menu"), voiceChoices = element("read-voices"), recordingChoices = element("read-recordings");
+    const menu = element("read-menu"), recordingChoices = element("read-recordings");
     const copy = element("read-copy"), lookup = element("read-lookup"), read = element("read-play");
     const targets = new WeakMap();
     const examples = ".example-original,.example-translation,.example-sentence,.example";
@@ -199,47 +199,42 @@ function localAudio(element, send, page, status, lookupSelection) {
         menu.style.left = Math.max(0, Math.min(popup.x, innerWidth - menu.offsetWidth)) + "px";
         menu.style.top = Math.max(0, Math.min(popup.y, innerHeight - menu.offsetHeight)) + "px";
     }
-    function choices(host, values, action) {
-        host.replaceChildren(...values.map(([value, title]) => {
+    function sources(values) {
+        recordingChoices.replaceChildren(...values.map(source => {
             const button = document.createElement("button");
-            button.textContent = title;
+            button.textContent = source;
             button.onclick = () => {
-                const {block, selection} = popup;
+                const {block} = popup;
                 closeMenu(true);
-                action(block, value, selection);
+                play(block, {source});
             };
             return button;
         }));
-        host.hidden = !values.length;
+        recordingChoices.hidden = !values.length;
     }
     function context(item, block, x, y) {
         const selected = getSelection();
         const text = item.article.contains(selected.anchorNode) && item.article.contains(selected.focusNode)
             ? selected.toString().trim() : "";
-        const japanese = item.data.source === "ja";
-        const selection = !japanese && text ? {
+        const selection = text ? {
             text, language:selected.anchorNode.parentElement?.closest("[lang]")?.lang || item.data.source
         } : undefined;
         if (item.preview || (!selection && (!block || !ready(block, item)))) return false;
         block ||= item.article;
         const target = targets.get(block);
         const options = config(item);
-        popup = {id:++sequence,block,x,y,selection};
+        popup = {id:++sequence,block,x,y};
         copy.onclick = () => {
             const copied = text || spokenText(block);
             if (copied) send("copy", {text:copied});
             closeMenu(true);
         };
-        lookup.hidden = !selection || Array.from(text).length > 2000;
+        lookup.hidden = item.data.source === "ja" || !selection || Array.from(text).length > 2000;
         lookup.onclick = () => { closeMenu(true); lookupSelection(text); };
-        read.hidden = japanese;
         read.textContent = playing(block, selection) ? "Stop reading" : "Read aloud";
         read.onclick = () => { closeMenu(true); play(block, {selection}); };
-        choices(recordingChoices, [], () => {});
+        sources([]);
         const pair = !selection && target?.pair;
-        const list = available(selection?.language || target?.language, options);
-        choices(voiceChoices, pair || list.length > 1 ? list.map(v => [v.voiceURI, v.name]) : [],
-            (block, voice, selection) => play(block, {voice, selection}));
         menu.hidden = false;
         placeMenu();
         menu.querySelector("button:not([hidden])").focus({preventScroll:true});
@@ -328,8 +323,7 @@ function localAudio(element, send, page, status, lookupSelection) {
             }
             if (data.type === "audioChoices") {
                 if (popup?.id === data.request) {
-                    choices(recordingChoices, (data.data.sources || []).map(source => [source,source]),
-                        (block, source) => play(block, {source}));
+                    sources(data.data.sources || []);
                     placeMenu();
                 }
                 return;

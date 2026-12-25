@@ -258,7 +258,6 @@ body:not(.preview) article:lang(ja) [data-speak] { cursor:pointer }
   background:var(--background,black); border:1px solid var(--border); border-radius:.35em; padding:.25em }
 #read-menu button:not([hidden]) { display:block; width:100%; text-align:start; background:transparent }
 #read-menu button:hover, #read-menu button:focus-visible { background:var(--hover) }
-#read-menu [aria-label="Read with"]:not([hidden])::before { content:"Read with"; display:block; padding:.2em .35em; color:var(--muted) }
 article .pitch-reading { display:none }
 #status:empty { display: none }
 #pages { contain: paint }

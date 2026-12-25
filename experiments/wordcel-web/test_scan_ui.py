@@ -478,9 +478,9 @@ window.onload = () => {
         check(sent.at(-1).audio.source === "B", "recording menu picks source for one play");
         const definition = current.article.querySelector(".sense");
         definition.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}));
-        check(element("read-voices").querySelectorAll("button").length === 2, "definition voice choices");
-        element("read-voices").lastElementChild.click();
-        check(spoken.voice === englishTwo && spoken.text === "Preview", "definition uses its own language and skips the reference");
+        check(!element("read-voices"), "voice choice stays in Audio settings");
+        element("read-play").click();
+        check(spoken.voice === english && spoken.text === "Preview", "read aloud uses the definition language and skips the reference");
         if (CSS.highlights) {
             const spokenRanges = CSS.highlights.get("spoken-text");
             check([...spokenRanges].map(range=>range.toString()).join("").trim() === "Preview",
