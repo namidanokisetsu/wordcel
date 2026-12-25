@@ -125,19 +125,18 @@ window.onload = () => {
             {sample:true, data:{source:"tr"}});
         const enhanced = document.createElement("article");
         pages.append(enhanced);
-        const rows = ["adjective","adjective","noun","adjective","adjective","adjective"].map(part =>
+        const rows = ["adjective","adjective","noun","adjective","adjective","adjective"].map((part,i) =>
             '<div class="entry-senses"><div class="part-of-speech">' + part + '</div><div class="sense">' +
-            '<span class="grammar-label">[figurative · dated]</span><div class="sense"><div class="reading-heading"><span class="gloss">there is</span></div><div lang="tr">Meaning</div>' +
+            '<span class="grammar-label">[figurative · dated]</span><div class="sense"><span class="sense-number">' + (i+1) + '.</span><div class="reading-heading"><span class="gloss">there is</span></div><div lang="tr"><span class="usage">figurative</span><span class="usage">dated</span>Meaning</div>' +
             '<div class="example example-card" style="border-color:#429e93"><span class="example-keyword">Bir</span><div class="example-translation">One</div></div>' +
             '<div class="example example-card">Two</div></div></div></div>').join("");
         display(enhanced, '<section class="dictionary" data-dictionary="turkdict">' +
             '<div class="entry-senses"><div class="sense"><div class="overview">Overview</div></div></div>' + rows + '</section>',
             {data:{source:"tr",display:{}}});
-        check([...enhanced.querySelectorAll(".part-of-speech")].map(t=>t.textContent).join() === "adjective,noun,adjective", "adjacent POS");
-        check(enhanced.querySelectorAll(".gloss + span.part-of-speech").length === 3, "POS stays beside the first gloss of each group");
+        check([...enhanced.querySelectorAll(".part-of-speech")].map(t=>t.textContent).join() === "adjective,adjective,noun,adjective,adjective,adjective", "preserve repeated source POS");
         check([...enhanced.querySelectorAll(".sense-number")].map(t=>t.textContent).join() === "1.,2.,3.,4.,5.,6.", "overview and numbering");
         const taggedDefinition = enhanced.querySelector('div[lang="tr"]');
-        check(taggedDefinition.textContent === "figurative dated Meaning" && taggedDefinition.children.length === 2, "inline sense badges");
+        check(taggedDefinition.textContent === "figurativedatedMeaning" && taggedDefinition.children.length === 2, "inline sense badges");
         const meaningRange = document.createRange();
         meaningRange.selectNodeContents(taggedDefinition.lastChild);
         const firstLine = meaningRange.getBoundingClientRect();
@@ -153,13 +152,12 @@ window.onload = () => {
         }
         display(enhanced, '<section data-dictionary="turkdict"><details open><summary class="source"><small>turkdict</small></summary>' +
             '<div class="entry-senses"><div class="part-of-speech">noun</div><div class="sense">' +
-            '<div><span class="gloss" lang="en">memory</span></div><div lang="tr">bellek</div></div></div></details></section>',
+            '<div><span class="gloss" lang="en">memory</span></div><div lang="tr"><span class="part-of-speech inline-pos">(n.)</span>bellek</div></div></div></details></section>',
             {sample:true,data:{source:"tr"}});
-        const noun = enhanced.querySelector(".gloss + span.part-of-speech");
-        check(noun && !noun.offsetWidth && enhanced.querySelector("summary.source").textContent === "turkdict", "POS stays out of the source");
+        const noun = enhanced.querySelector('div[lang="tr"] > .inline-pos');
+        check(noun && enhanced.querySelectorAll(".part-of-speech").length === 1 && !noun.offsetWidth && enhanced.querySelector("summary.source").textContent === "turkdict", "POS stays out of the source");
         enhanced.style.setProperty("--part-of-speech","inline");
-        const nounLine = noun.getBoundingClientRect(), glossLine = noun.previousElementSibling.getBoundingClientRect();
-        check(nounLine.width && nounLine.top < glossLine.bottom && nounLine.bottom > glossLine.top, "POS appears on the gloss line");
+        check(noun.offsetWidth && noun.nextSibling.textContent === "bellek", "POS appears on the supplied definition line");
         enhanced.remove();
         const wiki = document.createElement("section");
         wiki.dataset.dictionary = "wty-tr-en";
@@ -211,26 +209,13 @@ window.onload = () => {
         check(labels[0].offsetWidth && labels[1].offsetWidth && !labels[2].offsetWidth &&
             getComputedStyle(labels[0]).marginBlockStart === "0px", "only show source labels where they distinguish dictionaries");
         tabResult.remove();
-        const turkdictBlocks = sample.querySelectorAll("details.example"), turkdictExamples = turkdictBlocks[0];
-        check(turkdictBlocks.length === 2 && turkdictExamples.firstElementChild.textContent === "Examples" &&
-            turkdictExamples.children.length === 3 && turkdictExamples.open && turkdictBlocks[1].open,
-            "one open Turkdict disclosure per meaning");
-        appearance.apply(["", '.dictionary[data-dictionary="turkdict"] .example-item:nth-child(n+2 of .example-item) { display:none }']);
-        check(turkdictExamples.children[1].offsetHeight && !turkdictExamples.lastElementChild.offsetHeight, "Turkdict CSS limit");
-        appearance.apply();
+        const turkdictBlocks = [...sample.querySelectorAll("details.example")];
+        check(turkdictBlocks.length === 3 && turkdictBlocks.every(block=>block.open && block.children.length === 2),
+            "keep source example boundaries");
         sample.innerHTML = '<section data-group><header class="headword"><h2>went</h2></header></section><section data-group>GO</section><section data-group>go</section>';
         linkEnglishForm(sample,{article:sample,data:{source:"en",entries:[{route:"exact"},...["GO","go","wend"].map(term=>({term,reading:"",route:"form",inflection:["past simple"]}))],recordings:[["went",""],["GO",""],["go",""]]}});
         check(sample.querySelector(".form-link").textContent === "→ go","link the lower-case verb");
         sample.remove();
-        const homonyms = document.createElement("section");
-        homonyms.className = "dictionary";
-        homonyms.innerHTML = '<details open><div class="entry-senses"><div class="sense"><div class="explanation"><div><div><div style="font-weight:bold">hal</div><div>1. <i>eskimiş</i> Çözme</div><div>2. çözüm</div></div><div><div style="font-weight:bold">hal</div><div>Pazar</div></div></div></div></div></div></details>';
-        groupHomonyms(homonyms, "hâl");
-        check(!homonyms.querySelector("ol"), "preserve distinct spelling");
-        groupHomonyms(homonyms, "hal");
-        markPreviewMeanings(homonyms);
-        check(homonyms.querySelectorAll("li").length === 3 && homonyms.querySelector("i").textContent === "eskimiş"
-            && homonyms.querySelector('li[data-preview-meaning="3"]').textContent === "Pazar" && !homonyms.textContent.includes("hal"), "group repeated homonyms");
         const popup = tools.querySelector('button[data-page="popup"]');
         popup.click();
         check(tools.dataset.page === "popup", "popup settings");

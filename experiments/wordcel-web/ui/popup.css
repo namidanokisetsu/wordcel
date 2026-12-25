@@ -143,6 +143,7 @@ article:not(:lang(ja)) li .sense-tags { display:contents }
 article:not(:lang(ja)) li .sense-tags > .grammar-label {
   display:inline; margin-inline-start:.35em; line-height:inherit
 }
+article:lang(tr) li .sense-tags:first-child > .grammar-label { margin-inline:0 .35em }
 article:not(:lang(ja)) .entry-senses li > :is(ul,ol) {
   padding-inline-start:1.35em
 }
@@ -194,6 +195,7 @@ article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.rela
 /* Map the Enhanced structured-content vocabulary to the active popup palette. */
 .turkdict .entry-senses + .entry-senses { border:0; margin-block-start:.4em; padding:0 }
 .turkdict .gloss, .turkdict .reading-heading { font-weight:700 }
+.turkdict .continued > .reading-heading { display:none }
 .turkdict .sense-number { display:none }
 .turkdict.numbered .entry-senses > .sense { padding-inline-start:1.75em; position:relative }
 .turkdict.numbered .sense-number {
@@ -202,11 +204,9 @@ article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.rela
 }
 article .turkdict .usage {
   display:inline-block; padding:.14em .38em; line-height:1.15; border-radius:.25em;
-  background:rgba(104,145,204,.19); font-size:.76em; color:inherit; margin-bottom:.2em
+  background:rgba(104,145,204,.19); font-size:.76em; color:inherit
 }
-.turkdict span.part-of-speech { font-weight:400 }
-.turkdict .gloss + .part-of-speech { margin-inline-start:.5em }
-.turkdict div[lang="tr"] > .part-of-speech:first-child { margin-inline-end:.5em }
+article .inline-pos { font-size:.86em; font-weight:400; text-transform:none; white-space:nowrap }
 :is(.turkdict,[data-dictionary^="wty-tr-"]) .example-card {
   margin-block-start:.3em; padding:.16em .4em; border-inline-start:.175em solid;
   /* Override the dictionary's inline border color with the active theme. */

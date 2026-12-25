@@ -134,6 +134,22 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
         Value::String(s) => out.push_str(&escape(s)),
         Value::Array(children) => children_html(children, &[], out, owner, images),
         Value::Object(_) => {
+            for (field, class) in [
+                ("posLabel", "part-of-speech inline-pos"),
+                ("senseLabel", "usage"),
+            ] {
+                if let Some(label) = node["data"][field]
+                    .as_str()
+                    .filter(|label| !label.is_empty())
+                {
+                    write!(out, r#"<span class="{class}""#).unwrap();
+                    if let Some(title) = node["title"].as_str() {
+                        write!(out, r#" title="{}""#, escape(title)).unwrap();
+                    }
+                    write!(out, ">{}</span> ", escape(label)).unwrap();
+                    return;
+                }
+            }
             if node["type"] == "image" || node["tag"] == "img" {
                 let uri = node["path"].as_str().unwrap_or("");
                 let alt = escape(node["alt"].as_str().unwrap_or(""));
@@ -246,6 +262,14 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
                     _ => {}
                 }
                 out.push('>');
+                if kind == "sense" {
+                    if let Some(number) = node["data"]["number"]
+                        .as_str()
+                        .and_then(|value| value.parse::<u16>().ok())
+                    {
+                        write!(out, r#"<span class="sense-number">{number}.</span>"#).unwrap();
+                    }
+                }
             }
             if matches!(kind, "synonyms" | "antonyms") {
                 let label = if kind == "synonyms" {
@@ -601,6 +625,21 @@ fn structured_references_preserve_only_dictionary_lookup_targets() {
         html,
         r#"► <a href="?query=g%C3%B6z+%C3%B6n%C3%BCnde&amp;mode=exact">göz önünde</a>external"#
     );
+}
+
+#[test]
+fn inline_dictionary_labels_stay_in_source_order() {
+    let source = serde_json::json!({"tag":"div","data":{"content":"sense","number":"7"},"content":[
+        {"tag":"div","lang":"tr","content":[
+            {"tag":"span","content":"","data":{"posLabel":"(n.)"}},
+            {"tag":"span","content":"","data":{"senseLabel":"grammar"}},
+            "cümle"
+        ]}
+    ]});
+    let mut html = String::new();
+    content(&source, &mut html, "", &mut HashSet::new());
+    assert!(html.contains(r#"<span class="sense-number">7.</span>"#));
+    assert!(html.contains(r#"<div lang="tr"><span class="part-of-speech inline-pos">(n.)</span> <span class="usage">grammar</span> cümle</div>"#));
 }
 
 #[test]

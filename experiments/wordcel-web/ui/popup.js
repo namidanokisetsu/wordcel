@@ -106,7 +106,8 @@ function content(html, images = {}) {
         if (["rtl", "ltr", "auto"].includes(node.dir)) result.dir = node.dir;
         if (/^[a-z0-9-]{1,35}$/i.test(node.lang)) result.lang = node.lang;
         if (node.className && typeof node.className === "string") result.className = node.className;
-        if (tag === "span" && ["frequency","tr-grammar-tag"].includes(node.className)) result.title = node.title;
+        if (tag === "span" && (["frequency","tr-grammar-tag"].includes(node.className) ||
+            node.classList.contains("inline-pos"))) result.title = node.title;
         if (tag === "details") result.open = node.open;
         if (tag === "ol" && node.hasAttribute("start")) result.start = node.start;
         for (const key of styles) {
@@ -346,38 +347,6 @@ pages.addEventListener("click", event => {
     if (button && current?.article.contains(button)) showKanji(button.closest("h2"), button.textContent);
 });
 
-// turkdict embeds homonyms and literal sense numbers inside a single explanation.
-function groupHomonyms(block, word) {
-    for (const explanation of block.querySelectorAll(".entry-senses > .sense .explanation")) {
-        let container = explanation;
-        while (container.childNodes.length === 1 && container.firstElementChild?.localName === "div")
-            container = container.firstElementChild;
-        const groups = [...container.children];
-        if (groups.length < 2 || groups.length !== container.childNodes.length || !groups.every(group => {
-            const heading = group.firstElementChild;
-            return group.children.length > 1 && heading?.style.fontWeight === "bold"
-                && !heading.childElementCount && heading.textContent.trim() === word;
-        })) continue;
-        const list = document.createElement("ol");
-        for (const group of groups) {
-            group.firstElementChild.remove();
-            const numbers = [...group.querySelectorAll("div")].filter(node =>
-                !node.closest("details:not(.dictionary > details)") && node.firstChild?.nodeType === Node.TEXT_NODE
-                && /^\d+\.\s+/.test(node.firstChild.data));
-            const senses = numbers.length && numbers.map(node => node.textContent).join("").trim() === group.textContent.trim()
-                ? numbers : [group];
-            for (const sense of senses) {
-                if (sense !== group) sense.firstChild.data = sense.firstChild.data.replace(/^\d+\.\s+/, "");
-                const item = document.createElement("li");
-                item.append(...sense.childNodes);
-                list.append(item);
-            }
-        }
-        explanation.replaceChildren(list);
-        explanation.closest(".sense")?.classList.remove("sense");
-    }
-}
-
 function markPreviewMeanings(block) {
     let index = 0;
     for (const item of block.querySelectorAll("li,.sense")) {
@@ -409,60 +378,16 @@ function groupEntryLabels(block) {
     }
 }
 
-// Keep source order. A shared bilingual heading can span multiple tagged rows.
 function enhancedEntries(block) {
     block.classList.add("turkdict");
-    const rows = [...block.querySelectorAll(".entry-senses")];
-    let lastPart = "", number = 0;
-    for (const row of rows) {
+    block.classList.toggle("numbered", Boolean(block.querySelector(".sense-number")));
+    for (const row of block.querySelectorAll(".entry-senses")) {
         const sense = row.querySelector(":scope > .sense");
         if (!sense) continue;
-        if (sense.querySelector(".overview")) {
-            sense.classList.remove("sense");
-            lastPart = "";
-            continue;
-        }
-        const part = row.querySelector(":scope > .part-of-speech");
-        const label = part?.textContent || "";
-        const showPart = part && label !== lastPart;
-        if (part && !showPart) part.remove();
-        lastPart = label;
-        const heading = sense.querySelector(".reading-heading");
-        const continued = heading?.parentElement.classList.contains("continued") && number > 0;
-        if (continued) heading.remove();
-        else {
-            const marker = document.createElement("span");
-            marker.className = "sense-number";
-            marker.textContent = ++number + ".";
-            sense.prepend(marker);
-        }
-        const definition = sense.querySelector('div[lang="tr"]:not(.example *)');
-        const usage = sense.querySelector(":scope > .grammar-label");
-        if (usage) {
-            const badges = document.createDocumentFragment();
-            for (const text of usage.textContent.replace(/^\[|\]$/g, "").split(" \u00b7 ")) {
-                const tag = document.createElement("span");
-                tag.className = "usage";
-                tag.textContent = text;
-                badges.append(tag, " ");
-            }
-            if (definition) {
-                usage.remove();
-                definition.prepend(badges);
-            } else usage.replaceWith(badges);
-        }
-        if (showPart) {
-            const gloss = sense.querySelector(".gloss");
-            if (!gloss && !definition) continue;
-            const inline = document.createElement("span");
-            inline.className = part.className;
-            inline.textContent = label;
-            if (gloss) gloss.after(inline);
-            else definition.prepend(inline);
-            part.remove();
-        }
+        if (sense.querySelector(".overview")) sense.classList.remove("sense");
+        if (sense.querySelector(".inline-pos")) row.querySelector(":scope > .part-of-speech")?.remove();
+        if (sense.querySelector(".usage")) sense.querySelector(":scope > .grammar-label")?.remove();
     }
-    block.classList.toggle("numbered", number > 1);
 }
 
 function groupExamples(block) {
@@ -482,17 +407,8 @@ function groupExamples(block) {
             section.replaceWith(...pairs);
         }
     }
-    for (const examples of block.querySelectorAll(".entry-senses details.example:not(.examples-section)")) {
-        const previous = examples.previousSibling;
-        if (block.dataset.dictionary === "turkdict" && previous?.matches?.("details.examples-section") &&
-            previous.firstElementChild?.localName === "summary" && examples.firstElementChild?.localName === "summary") {
-            previous.firstElementChild.textContent = "Examples";
-            examples.firstElementChild.remove();
-            previous.append(...examples.childNodes);
-            examples.remove();
-        } else {
-            examples.classList.add("examples-section");
-        }
+    for (const examples of block.querySelectorAll(".entry-senses details.example")) {
+        examples.classList.add("examples-section");
     }
     for (const section of block.querySelectorAll("details.examples-section")) {
         section.open = true;
@@ -506,7 +422,8 @@ function groupExamples(block) {
 function wiktionaryGlosses(block) {
     const shortPhrase = /^[\p{L}\p{M}’'-]+(?:\s+[\p{L}\p{M}’'-]+){0,2}$/u;
     for (const definition of block.querySelectorAll(".entry-senses > div > ol > li > div:first-child")) {
-        const text = definition.firstChild;
+        const text = definition.firstElementChild?.classList.contains("sense-tags") && definition.firstChild === definition.firstElementChild
+            ? definition.firstElementChild.nextSibling : definition.firstChild;
         if (text?.nodeType !== Node.TEXT_NODE) continue;
         const gloss = text.data.split("(", 1)[0].trimEnd();
         if (!gloss.split(/\s*[,;/]\s*/).every(phrase => shortPhrase.test(phrase.trim()))) continue;
@@ -644,12 +561,11 @@ function display(article, html, page = current) {
         const enhanced = /^turkdict(?:$| (?:Modern|Enhanced) - )/i.test(name) &&
             block.querySelector(".reading-heading, .overview, .gloss, .example-card");
         if (enhanced) enhancedEntries(block);
-        else if (name === "turkdict") groupHomonyms(block, block.closest("[data-group]")?.querySelector("h2")?.textContent.trim());
         groupExamples(block);
         markPreviewMeanings(block);
-        if (page.data.source !== "ja") {
+        if (name.startsWith("wty-tr-")) wiktionaryGlosses(block);
+        if (!["ja","tr"].includes(page.data.source) && !enhanced) {
             groupEntryLabels(block);
-            if (name.startsWith("wty-tr-")) wiktionaryGlosses(block);
             for (const tag of block.querySelectorAll("li .sense-tags > .part-of-speech")) {
                 const label = tag.textContent.trim().toLowerCase();
                 if (["vt","vi","vdt","transitive verb","intransitive verb","ditransitive verb"].includes(label)) {
