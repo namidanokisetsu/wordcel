@@ -317,9 +317,16 @@ pub struct StableText {
 
 impl StableText {
     pub fn observe(&mut self, text: Option<String>, copy: impl FnOnce(&str) -> bool) {
-        let text = text.unwrap_or_default();
-        if !text.trim().is_empty() && text == self.candidate && text != self.copied && copy(&text) {
-            self.copied.clone_from(&text);
+        let Some(text) = text else {
+            self.candidate.clear();
+            return;
+        };
+        if text == self.candidate {
+            if text.trim().is_empty() {
+                self.copied.clear();
+            } else if text != self.copied && copy(&text) {
+                self.copied.clone_from(&text);
+            }
         }
         self.candidate = text;
     }
@@ -329,13 +336,25 @@ impl StableText {
 fn automatic_copy_requires_stable_new_text() {
     let mut state = StableText::default();
     let mut writes = Vec::new();
-    for text in ["one", " ", "two", "two", "", "two", "two", "one", "one"] {
-        state.observe(Some(text.into()), |text| {
+    for text in [
+        Some("one"),
+        Some(" "),
+        Some("two"),
+        Some("two"),
+        None,
+        Some("two"),
+        Some("two"),
+        Some(""),
+        Some(""),
+        Some("two"),
+        Some("two"),
+    ] {
+        state.observe(text.map(String::from), |text| {
             writes.push(text.to_string());
             true
         });
     }
-    assert_eq!(writes, ["two", "one"]);
+    assert_eq!(writes, ["two", "two"]);
 }
 
 pub enum Event {
@@ -669,7 +688,8 @@ impl Session {
             let mut ticket = 0;
             let mut cursor = None;
             let mut escape = is_pressed(&keys.dismiss);
-            let mut last_copy = std::time::Instant::now();
+            let copy_interval = Duration::from_millis(500);
+            let mut next_copy = std::time::Instant::now();
             while !stopped.load(SeqCst) {
                 std::thread::sleep(Duration::from_millis(16));
                 #[cfg(windows)]
@@ -699,9 +719,9 @@ impl Session {
                 }
                 if region.is_some()
                     && copying.load(SeqCst)
-                    && last_copy.elapsed() >= Duration::from_millis(500)
+                    && std::time::Instant::now() >= next_copy
                 {
-                    last_copy = std::time::Instant::now();
+                    next_copy = std::time::Instant::now() + copy_interval;
                     if !pending_copy.swap(true, SeqCst) && !send(Event::AutoCapture) {
                         break;
                     }
