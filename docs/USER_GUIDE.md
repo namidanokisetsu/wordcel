@@ -37,9 +37,10 @@ Closing Search leaves Wordcel running. Choose **Quit** in the menu to exit.
 
 ## Listen to results
 
-In Search or a pinned popup, click the headword, definition, example or captured
-sentence. Click the same text again to stop. Tab to a block and press **Enter**
-or **Space** to play. Right-click for recording sources or **Read with**.
+In Search or a pinned popup, click the headword, definition or example. Click
+the same text again to stop. Tab to a block and press **Enter** or **Space** to
+play. Right-click for recording sources or **Read with**. Use the CSS below
+to show the captured sentence in pinned results and click it to play.
 
 In **Audio**, choose **Open audio database**, set the volume, and pick a voice.
 Wordcel searches all sources in the database and uses speech when it finds no
@@ -81,6 +82,9 @@ article .dictionary .part-of-speech { display: none; }
 /* Set font sizes for this profile. */
 :root { --body-size: 17px; --heading-size: 23px; }
 article { line-height: 1.45; }
+
+/* Show the captured sentence in pinned results. */
+:root { --captured-sentence: block; }
 
 /* Show one example in each example group. */
 article .example-item:nth-child(n+2 of .example-item) { display: none; }

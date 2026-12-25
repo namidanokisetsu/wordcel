@@ -347,6 +347,9 @@ window.onload = () => {
         check(cancelled === 1 && !head.classList.contains("speaking"), "second click stops speech");
         head.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
         const pendingClip = sent.at(-1);
+        check(!current.sentence.offsetHeight, "pinned sentence is hidden by default");
+        current.article.style.setProperty("--captured-sentence", "block");
+        check(current.sentence.offsetHeight, "CSS can show the pinned sentence");
         current.sentence.click();
         check(spoken.text === current.data.context && spoken.voice === voice, "sentence switches playback");
         let player;

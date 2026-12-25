@@ -227,7 +227,7 @@ rt { font-size: var(--ruby,50%) }
 .headword :is(.reading,.pitch-reading,.pitch) { font-size: var(--reading-size,16px) }
 .headword :is(.reading,.pitch-reading) { color:var(--reading,var(--muted)) }
 article .context { font-size:var(--sentence-size,15px) }
-article .context:not([hidden]) { display:block; white-space:pre-wrap; text-align:start; overflow-wrap:anywhere;
+article .context:not([hidden]) { display:var(--captured-sentence,none); white-space:pre-wrap; text-align:start; overflow-wrap:anywhere;
   color:var(--muted); background:transparent; padding:0; margin-bottom:.25em; opacity:1 }
 body:not(.preview) article [data-speak] { cursor:pointer }
 article [data-speak].speaking { background:var(--hover) }
