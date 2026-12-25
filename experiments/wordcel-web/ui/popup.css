@@ -28,11 +28,9 @@ article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Word
 .suggestion { border-radius:.25em; margin-block:.15em; overflow-wrap:anywhere; max-width:100% }
 #query { font:inherit; font-family:var(--font,Wordcel), Wordcel, Japanese, Arabic, sans-serif;
   font-size:var(--body-size,15px); line-height:1.4; background:transparent; border:0; padding: .25em .33em }
-#actions { display:flex; align-items:center; gap:2px }
-#actions { margin-top:3px }
-.spacer { flex:1 }
+#actions:not([hidden]) { display:flex; flex:none; align-items:center; gap:.3em; margin-top:3px }
 .headword { display:flow-root }
-#actions button { width:25px; height:25px; padding:4px; background:transparent;
+#actions > button { width:25px; flex:none; height:25px; padding:4px; background:transparent;
   border-radius:4px; line-height:1; vertical-align:middle }
 #actions button:hover { background:var(--hover) }
 #actions svg { width:100%; height:100%; stroke:currentColor; stroke-width:1.5;
@@ -54,19 +52,12 @@ button:hover:enabled, button[aria-pressed=true], summary:hover { background: var
 main { flex: 1; min-height: 0; margin-top: 3px }
 article > section { display:flow-root }
 .lookup-entries { display:flow-root; min-width:0 }
-.lookup-frame.with-dictionary-tabs {
-  display:grid; grid-template-areas:"sources entries";
-  grid-template-columns:var(--dictionary-tabs-width,minmax(0,min(27%,8em))) minmax(0,1fr);
-  column-gap:var(--dictionary-tabs-gap,.65em)
-}
-.with-dictionary-tabs > .lookup-entries { grid-area:entries }
 .dictionary-tabs:not([hidden]) {
-  grid-area:sources; position:sticky; top:0; align-self:start; display:flex;
-  flex-direction:column; min-width:0; gap:.15em
+  display:flex; min-width:0; gap:.15em; overflow-x:auto; scrollbar-width:thin
 }
 .dictionary-tabs > button {
   background:transparent; border-radius:.25em; padding:.3em .4em; text-align:start;
-  font-size:.84em; overflow-wrap:anywhere
+  font-size:.84em; white-space:nowrap
 }
 .dictionary-tabs > button[aria-pressed=true] { background:var(--hover) }
 :where(.lookup-frame:is(.single-dictionary,.with-dictionary-tabs) .dictionary > details > summary.source) { display:none }
@@ -75,7 +66,7 @@ article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-gutte
 .from-hover #search { display:none }
 .from-hover main { margin:0 }
 .from-hover #actions { margin-inline-end:var(--scrollbar) }
-.preview #actions { display:none }
+.preview #actions:not([hidden]) { display:none }
 /* Keep the first three top-level meanings per dictionary in the preview. */
 :where(.preview) :where([data-preview-meaning],[data-preview-group]):not(
   :where([data-preview-meaning="1"],[data-preview-meaning="2"],[data-preview-meaning="3"],
@@ -102,7 +93,7 @@ article:lang(ar) { font-family: var(--font, Wordcel), Arabic, Wordcel, sans-seri
 .compact article .dictionary > details details,
 .compact article .definitions > li:has(> .meaning > details:only-child) { display:none }
 .compact article ol > li:only-child { list-style:none }
-.compact article .definitions > li { margin-block: .25em }
+.compact article:lang(ja) .definitions > li { margin-block: .25em }
 .compact article .definitions:not(:has(> li > .meaning > .sense > .explanation)) > li { list-style:none }
 .pitch { display: inline-block; white-space: nowrap }
 .mora { display: inline-block; position: relative; line-height: 1.15; border-top: .07em solid transparent }
@@ -156,12 +147,12 @@ li::marker, summary, .source, .metadata, .part-of-speech { color: var(--muted) }
 /* Each sense can have a different writing direction from its list. */
 li { margin-block: 1px; list-style-position: inside }
 li > div:first-child:not(.example,.meaning) { display:inline }
-:is(body,.sample-body):not(.compact) .definitions { display:grid; grid-template-columns:max-content minmax(0,1fr);
+:is(body,.sample-body):not(.compact) .definitions, .from-hover article:not(:lang(ja)) .definitions { display:grid; grid-template-columns:max-content minmax(0,1fr);
   column-gap:.25em; counter-reset:definition }
-:is(body,.sample-body):not(.compact) .definitions > li { display:grid; grid-column:1/-1; grid-template-columns:subgrid;
+:is(body,.sample-body):not(.compact) .definitions > li, .from-hover article:not(:lang(ja)) .definitions > li { display:grid; grid-column:1/-1; grid-template-columns:subgrid;
   align-items:baseline; margin-block-start:0; counter-increment:definition }
-:is(body,.sample-body):not(.compact) .definitions > li[dir=rtl] { display:flex; gap:inherit }
-:is(body,.sample-body):not(.compact) .definitions > li::before { content:counter(definition) "."; direction:ltr;
+:is(body,.sample-body):not(.compact) .definitions > li[dir=rtl], .from-hover article:not(:lang(ja)) .definitions > li[dir=rtl] { display:flex; gap:inherit }
+:is(body,.sample-body):not(.compact) .definitions > li::before, .from-hover article:not(:lang(ja)) .definitions > li::before { content:counter(definition) "."; direction:ltr;
   text-align:right; color:var(--muted) }
 .meaning { min-width:0 }
 /* Keep bilingual explanations and examples flush with the dictionary heading. */
@@ -224,6 +215,7 @@ article .pitch { color:var(--pitch, #f8b457) }
 article .frequency { font-size: .93em }
 article .headword:has(h2[dir="rtl"]) { text-align:right }
 :is(.compact article, article.hideSources) .dictionary > details > summary { display:none }
+.from-hover article:not(:lang(ja)) .word-group:first-of-type .dictionary:first-child > details > summary.source { display:none }
 .compact article :is(.word-group ~ .word-group, .dictionary ~ .dictionary) { display:none }
 .source::marker { font-size: .65em }
 .source { margin: 4px 0 1px }
@@ -254,11 +246,11 @@ rt { font-size: var(--ruby,50%) }
 article .context { font-size:var(--sentence-size,15px) }
 article .context:not([hidden]) { display:var(--captured-sentence,none); white-space:pre-wrap; text-align:start; overflow-wrap:anywhere;
   color:var(--muted); background:transparent; padding:0; margin-bottom:.25em; opacity:1 }
-body:not(.preview) article [data-speak] { cursor:pointer }
+body:not(.preview) article:lang(ja) [data-speak] { cursor:pointer }
 ::highlight(spoken-text) { color:var(--headword,currentColor) }
 #read-menu { position:fixed; z-index:5; max-width:100%; max-height:100%; overflow:auto;
   background:var(--background,black); border:1px solid var(--border); border-radius:.35em; padding:.25em }
-#read-menu button { display:block; width:100%; text-align:start; background:transparent }
+#read-menu button:not([hidden]) { display:block; width:100%; text-align:start; background:transparent }
 #read-menu button:hover, #read-menu button:focus-visible { background:var(--hover) }
 #read-menu [aria-label="Read with"]:not([hidden])::before { content:"Read with"; display:block; padding:.2em .35em; color:var(--muted) }
 article .pitch-reading { display:none }

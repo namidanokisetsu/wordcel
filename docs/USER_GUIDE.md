@@ -19,29 +19,30 @@ selected text in another app, press **Ctrl+Shift+D** on Windows or
 
 For text in a game, image or video, hold **Shift** and point at a word.
 Point at the first character of Japanese or Chinese words. The lookup follows
-changing text by default. For one screenshot per hold, enable **Freeze while held**
-in **Settings > Screen OCR**.
+changing text by default. For one screenshot per hold, choose **Keep one
+screenshot per hold** in **Screen OCR > Scan options**.
 
 Click while holding **Shift** to pin the popup and read the full definitions.
 Press **Escape** to close it. Select text and use the **Search** shortcut for a
-nested lookup. **Back** restores the earlier result, scroll position and
-selection. Open kanji details from the kanji cards.
+nested lookup. In non-Japanese results, you can also right-click the selection
+and choose **Look up**. **Back** restores the earlier result, scroll position
+and selection. Open kanji details from the kanji cards.
 
 For subtitles, enable **Hover scan** in the tray menu, select an area, then
 hover over words. Use **Copy hover area** from the tray or assign it a shortcut
 in **Shortcuts** to copy the current text in that area. For a one-off area,
-choose **Grab text** and drag over it. Enable **Auto-copy hover text** in
-**Screen OCR** to copy each stable change in the area as it appears.
+choose **Grab text** and drag over it. In **Screen OCR**, enable **Copy text
+from the hover area automatically** to copy each stable change in that area.
 
 Click the tray/menu-bar icon to open Search; right-click for the menu.
 Closing Search leaves Wordcel running. Choose **Quit** in the menu to exit.
 
 ## Listen to results
 
-In Search or a pinned popup, click the headword, definition or example. Click
-the same text again to stop. Tab to a block and press **Enter** or **Space** to
-play. Right-click for recording sources or **Read with**. Use the CSS below
-to show the captured sentence in pinned results and click it to play.
+In non-Japanese results, right-click a word, definition, example or selection
+and choose **Read aloud**. In Japanese results, click the text to play or
+stop. Tab to a block and press **Enter** or **Space** to play. The right-click
+menu offers recording sources and voices when available.
 
 In **Audio**, choose **Open audio database**, set the volume, and pick a voice.
 Wordcel searches all sources in the database and uses speech when it finds no
@@ -55,8 +56,8 @@ Use **Active profile** in Settings to switch profiles. Changes save automaticall
 
 | Setting | Where |
 | --- | --- |
-| OCR and frozen frames | **Screen OCR** |
-| Selected text and cross-profile search | **Text lookup** |
+| OCR model and hover-area copying | **Screen OCR** |
+| Selected text and cross-profile search | **Shortcuts > Text lookup options** |
 | Import one or more ZIPs, remove dictionaries, or check their sizes | **Dictionaries** |
 | Keyboard and mouse shortcuts | **Shortcuts** |
 | Theme, text size and cursor grace area | **Popup** |
@@ -65,15 +66,15 @@ Use **Active profile** in Settings to switch profiles. Changes save automaticall
 | Dictionary backups | **Dictionaries > Backup and restore** |
 
 Popups stay open when the cursor leaves unless you enable **Close popup when
-cursor leaves**. Set **Cursor grace area** in the same panel.
+cursor leaves**. Set **Cursor grace area** under **Advanced**.
 Turn on **Show parts of speech** to see grammar labels beside the entries they describe.
 Choose **Dictionary layout** in **Popup** to see dictionaries in a list or
-switch between them with vertical tabs.
+switch between them with tabs along the bottom.
 
 ## Popup CSS
 
-Choose **Popup > Open popup.css** to override the popup’s appearance. Save your
-changes, then return to Settings. Use `body.preview` for the hover preview,
+Choose **Popup > Advanced > Open popup.css** to override the popup’s
+appearance. Save your changes, then return to Settings. Use `body.preview` for the hover preview,
 `body.from-hover:not(.preview)` for the pinned popup, and
 `body:not(.from-hover)` for Search. Back restores the previous lookup in the
 current popup or Search layout.

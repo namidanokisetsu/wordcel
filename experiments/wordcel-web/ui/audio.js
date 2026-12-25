@@ -1,9 +1,10 @@
 "use strict";
-function localAudio(element, send, page, status) {
+function localAudio(element, send, page, status, lookupSelection) {
     const panel = element("audio-panel"), volume = element("audio-volume");
     const preferred = element("preferred-source"), voice = element("voice");
     const synth = window.speechSynthesis;
     const menu = element("read-menu"), voiceChoices = element("read-voices"), recordingChoices = element("read-recordings");
+    const copy = element("read-copy"), lookup = element("read-lookup"), read = element("read-play");
     const targets = new WeakMap();
     const examples = ".example-original,.example-translation,.example-sentence,.example";
     const excluded = "rt,summary,button,a[data-lookup-term],.source,.part-of-speech,.grammar-label,.sense-tags,.usage,.sense-number,.reading-heading,.related,.example-credit";
@@ -13,6 +14,7 @@ function localAudio(element, send, page, status) {
     const visible = node => node.getClientRects().length && getComputedStyle(node).visibility === "visible" &&
         (!node.checkVisibility || node.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}));
     const ready = (block, item) => item === page() && !item.preview && visible(block);
+    const playing = (block, selection) => active?.block === block && active.selection === selection?.text;
     const config = item => item?.data.otherAudio || settings;
     function available(language, options) {
         const list = voices.filter(v => !language || base(v.lang) === base(language));
@@ -98,7 +100,7 @@ function localAudio(element, send, page, status) {
     function attach(body, item) {
         body.querySelectorAll("[data-group] > .headword h2").forEach((heading, index) => {
             const pair = item.data.recordings?.[index];
-            if (pair) mark(heading, item, pair);
+            if (pair || item.data.source !== "ja") mark(heading, item, pair);
         });
         const blocks = body.querySelectorAll(".context,.lookup-text,.entry-senses :is(li,.sense,.meaning,.gloss,.explanation,[lang],.example-item,.example,.example-original,.example-translation)");
         for (const block of [...blocks].reverse()) {
@@ -159,23 +161,23 @@ function localAudio(element, send, page, status) {
         job.utterance = utterance;
         synth.speak(utterance);
     }
-    function play(block, {source, voice:chosen, report, replay = false} = {}) {
-        const target = targets.get(block);
+    function play(block, {source, voice:chosen, report, replay = false, selection} = {}) {
+        const target = selection ? {item:page(), language:selection.language} : targets.get(block);
         if (!target || !ready(block, target.item)) return false;
-        if (active?.block === block && !replay && !source && !chosen) {
+        if (playing(block, selection) && !replay && !source && !chosen) {
             stop();
             return true;
         }
         const [term, reading] = target.pair || [];
         const highlights = CSS.highlights && typeof Highlight === "function" ? new Highlight() : null;
-        const visibleText = spokenText(block, true, highlights);
+        const visibleText = selection?.text ?? spokenText(block, true, highlights);
         const text = reading || term || visibleText;
         if (!text) return false;
         stop();
         status.textContent = "";
         last = block;
         const options = config(target.item);
-        const job = {id:++sequence, block, target, text, report, volume:(options?.playback?.volume ?? 80)/100};
+        const job = {id:++sequence, block, target, text, report, selection:selection?.text, volume:(options?.playback?.volume ?? 80)/100};
         active = job;
         block.classList.add("speaking");
         if (highlights?.size) CSS.highlights.set("spoken-text", highlights);
@@ -191,7 +193,7 @@ function localAudio(element, send, page, status) {
         const block = popup.block;
         popup = null;
         menu.hidden = true;
-        if (restoreFocus && block.isConnected) block.focus({preventScroll:true});
+        if (restoreFocus && block.isConnected) (block.matches("[tabindex]") ? block : block.closest("article"))?.focus({preventScroll:true});
     }
     function placeMenu() {
         menu.style.left = Math.max(0, Math.min(popup.x, innerWidth - menu.offsetWidth)) + "px";
@@ -201,30 +203,49 @@ function localAudio(element, send, page, status) {
         host.replaceChildren(...values.map(([value, title]) => {
             const button = document.createElement("button");
             button.textContent = title;
-            button.onclick = () => { const block = popup.block; closeMenu(true); action(block, value); };
+            button.onclick = () => {
+                const {block, selection} = popup;
+                closeMenu(true);
+                action(block, value, selection);
+            };
             return button;
         }));
         host.hidden = !values.length;
     }
-    function context(block, x, y) {
+    function context(item, block, x, y) {
+        const selected = getSelection();
+        const text = item.article.contains(selected.anchorNode) && item.article.contains(selected.focusNode)
+            ? selected.toString().trim() : "";
+        const japanese = item.data.source === "ja";
+        const selection = !japanese && text ? {
+            text, language:selected.anchorNode.parentElement?.closest("[lang]")?.lang || item.data.source
+        } : undefined;
+        if (item.preview || (!selection && (!block || !ready(block, item)))) return false;
+        block ||= item.article;
         const target = targets.get(block);
-        if (!target || !ready(block, target.item)) return false;
-        const options = config(target.item);
-        const selection = getSelection();
-        const text = (!selection.isCollapsed && target.item.article.contains(selection.anchorNode) &&
-            target.item.article.contains(selection.focusNode) ? selection.toString() : spokenText(block));
-        popup = {id:++sequence,block,x,y};
-        element("read-copy").onclick = () => { if (text) send("copy", {text}); closeMenu(true); };
+        const options = config(item);
+        popup = {id:++sequence,block,x,y,selection};
+        copy.onclick = () => {
+            const copied = text || spokenText(block);
+            if (copied) send("copy", {text:copied});
+            closeMenu(true);
+        };
+        lookup.hidden = !selection || Array.from(text).length > 2000;
+        lookup.onclick = () => { closeMenu(true); lookupSelection(text); };
+        read.hidden = japanese;
+        read.textContent = playing(block, selection) ? "Stop reading" : "Read aloud";
+        read.onclick = () => { closeMenu(true); play(block, {selection}); };
         choices(recordingChoices, [], () => {});
-        const list = available(target.language, options);
-        choices(voiceChoices, target.pair || list.length > 1 ? list.map(v => [v.voiceURI, v.name]) : [],
-            (block, voice) => play(block, {voice}));
+        const pair = !selection && target?.pair;
+        const list = available(selection?.language || target?.language, options);
+        choices(voiceChoices, pair || list.length > 1 ? list.map(v => [v.voiceURI, v.name]) : [],
+            (block, voice, selection) => play(block, {voice, selection}));
         menu.hidden = false;
         placeMenu();
-        element("read-copy").focus({preventScroll:true});
-        if (target.pair && options?.file) {
-            const [term,reading] = target.pair;
-            send("play", {request:popup.id,profile:target.item.profile,audio:{kind:"sources",term,reading}});
+        menu.querySelector("button:not([hidden])").focus({preventScroll:true});
+        if (pair && options?.file) {
+            const [term,reading] = pair;
+            send("play", {request:popup.id,profile:item.profile,audio:{kind:"sources",term,reading}});
         }
         return true;
     }
@@ -233,23 +254,23 @@ function localAudio(element, send, page, status) {
         return !node.closest(excluded + ",a,.form-link") && node.closest("[data-speak]");
     }
     host.addEventListener("click", event => {
-        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey ||
-            event.altKey || !getSelection().isCollapsed) return;
+        if (page()?.data.source !== "ja" || event.defaultPrevented || event.button !== 0 ||
+            event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !getSelection().isCollapsed) return;
         const block = blockAt(event.target);
         if (block) play(block);
     });
     host.addEventListener("contextmenu", event => {
-        const block = blockAt(event.target);
-        if (block && context(block,event.clientX,event.clientY)) event.preventDefault();
+        const item = page();
+        if (item && context(item, blockAt(event.target), event.clientX, event.clientY)) event.preventDefault();
     });
     host.addEventListener("keydown", event => {
-        const block = event.target.closest("[data-speak]");
-        if (event.target !== block || event.repeat || event.isComposing || !getSelection().isCollapsed) return;
-        if ([" ","Enter"].includes(event.key) && play(block)) event.preventDefault();
+        const item = page(), block = event.target.closest("[data-speak]");
+        if (!item || event.repeat || event.isComposing) return;
         if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") {
-            const rect = block.getBoundingClientRect();
-            if (context(block,rect.left,rect.bottom)) event.preventDefault();
-        }
+            const rect = event.target.getBoundingClientRect();
+            if (context(item, block, rect.left, rect.bottom)) event.preventDefault();
+        } else if (event.target === block && getSelection().isCollapsed &&
+            [" ","Enter"].includes(event.key) && play(block)) event.preventDefault();
     });
     document.addEventListener("pointerdown", event => {
         if (popup && !menu.contains(event.target)) closeMenu();
@@ -285,7 +306,7 @@ function localAudio(element, send, page, status) {
         display() {
             const item = page();
             if (active && !ready(active.block, active.target.item)) stop();
-            if (popup && !ready(popup.block,targets.get(popup.block).item)) closeMenu();
+            if (popup && (!item || !item.article.contains(popup.block) || !ready(popup.block, item))) closeMenu();
             if (item && item.speechPreview !== item.preview) {
                 item.speechPreview = item.preview;
                 if (!item.preview && !item.speechAttached) {

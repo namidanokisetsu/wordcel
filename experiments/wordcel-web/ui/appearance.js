@@ -1,6 +1,6 @@
 "use strict";
 function profileAppearance(element) {
-    const themes = ["Dark","Light","Dracula"];
+    const themes = ["Ink","Paper","Blue Hour","Dark","Light","Dracula"];
     const theme = element("theme"), scale = element("scale");
     for (const name of themes) theme.add(new Option(name,name));
     const managed = document.createElement("style"), custom = document.createElement("style");

@@ -1323,7 +1323,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         .as_str()
                         .unwrap_or(id)
                         .to_string();
-                    if enable_tray && preload_ocr && provider != old {
+                    if enable_tray && preload_ocr && (provider != old || data["type"] == "init") {
                         provider.preload();
                     }
                 }

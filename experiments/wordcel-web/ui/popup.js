@@ -23,7 +23,7 @@ let timing = false, probe = false, trace = false, smokeSetup, smokeVoice;
 const history = [];
 const tools = element("tools");
 const navigation = settingsNavigation(tools,element,send);
-const recordings = localAudio(element, send, () => current, statusText);
+const recordings = localAudio(element, send, () => current, statusText, lookupSelection);
 const appearance = profileAppearance(element);
 const popupPreview = settingsPreview(element, send);
 function painted(id, start) {
@@ -151,12 +151,22 @@ function matchTabs() {
 function controls() {
     matchTabs();
     if (current?.sentence) current.sentence.hidden = !pinned || !current.fromHover;
-    element("scan").disabled = pinned || packBusy;
     back.hidden = !history.length && !current?.kanjiPanel;
     document.body.classList.toggle("from-hover", Boolean(current?.fromHover));
     displayMode(document.body, current);
     if (current) applyDisplay(current.article, current);
+    syncFooter(element("actions"), current, !back.hidden);
     recordings.display();
+}
+
+function syncFooter(footer, page, showBack = false) {
+    const tabs = !page?.kanjiPanel && page?.dictionaries?.visible ? page.dictionaries.nav : null;
+    const previous = footer.querySelector(".dictionary-tabs");
+    if (previous !== tabs) {
+        previous?.remove();
+        if (tabs) footer.append(tabs);
+    }
+    footer.hidden = !tabs && !showBack;
 }
 
 function displayMode(root, page) {
@@ -167,8 +177,9 @@ function displayMode(root, page) {
 async function fit(placeAtSource = false) {
     const page = current;
     if (!page?.fromHover) { send("fit", {height:null}); return; }
-    await document.fonts.ready;
-    if (page !== current || !page.fromHover) return;
+    const {preview, data} = page;
+    if (preview) await document.fonts.ready;
+    if (page !== current || page.preview !== preview || page.data !== data || !page.fromHover) return;
     const chrome = document.body.getBoundingClientRect().height - pages.getBoundingClientRect().height;
     const height = Math.ceil(page.article.firstElementChild.getBoundingClientRect().height + chrome);
     // Use the same compact and pinned bounds as QuickLookupWindow.
@@ -498,7 +509,6 @@ function prepareDictionaries(frame, body, page) {
         state.buttons.set(title, button);
         nav.append(button);
     }
-    frame.prepend(nav);
     return state;
 }
 
@@ -553,15 +563,17 @@ function applyDisplay(article, page) {
     const state = page.dictionaries;
     if (!state) return;
     const visible = !page.preview && page.data.display?.dictionaryTabs ? state.selected : null;
+    state.frame.classList.toggle("with-dictionary-tabs", Boolean(page.data.display?.dictionaryTabs));
     if (state.visible === visible) return;
-    state.offsets.set(state.visible, article.hidden ? page.scroll : article.scrollTop);
+    const previousOffset = article.hidden ? page.scroll : article.scrollTop;
+    state.offsets.set(state.visible, previousOffset);
     state.visible = visible;
     state.nav.hidden = !visible;
-    state.frame.classList.toggle("with-dictionary-tabs", Boolean(visible));
     for (const block of state.blocks) block.hidden = Boolean(visible && block.dataset.dictionary !== visible);
     for (const group of state.groups) group.hidden = Boolean(visible && !group.querySelector(".dictionary:not([hidden])"));
     for (const [title, button] of state.buttons) button.setAttribute("aria-pressed", String(title === visible));
-    const offset = state.offsets.get(visible) || 0;
+    const first = state.buttons.keys().next().value;
+    const offset = state.offsets.get(visible) ?? (visible === first ? previousOffset : 0);
     if (article.hidden) page.scroll = offset;
     else article.scrollTop = offset;
 }
@@ -927,11 +939,8 @@ function changeProfile(operation) {
 profileEditor.onchange = event => {
     const field = event.target;
     if (!field.reportValidity()) return;
-    if (field.closest("#capture-options")) {
-        const keys = {...(scanKeys[activeProfile] || standardKeys),
-            manual_only:!element("tray-scan").checked,auto_copy:element("auto-copy-hover").checked};
-        send("scankeys",{language:activeProfile,keys,startup:element("hover-startup").checked});
-    } else if (field.closest(".lookup")) changeProfile("lookup");
+    if (field.matches("#tray-scan,#auto-copy-hover")) saveCaptureOptions();
+    else if (field.closest(".lookup") || field.id === "ocr-model") changeProfile("lookup");
     else if (field.closest("#appearance,#display-options")) {
         element("cursor-grace").hidden = !element("closeOnCursorLeave").checked;
         changeProfile("popup");
@@ -950,6 +959,8 @@ function populate(data) {
         if (data.scrollKeys) element("login-label").textContent = "Start with Windows";
         login.onchange = () => send("login", {enabled:login.checked});
     }
+    element("hover-startup").onchange = saveCaptureOptions;
+    showCaptureOptions(activeProfile);
     const startup = element("startup");
     startup.replaceChildren(new Option("Last used", ""));
     const profileLabel = id => profiles?.[id]?.name || (profiles?.[id]?.language
@@ -964,9 +975,8 @@ function populate(data) {
         language.add(new Option(profileLabel(code), code));
     }
     language.value = activeProfile;
-    keyHint();
 }
-element("profile").onclick = () => {
+function showProfileSettings() {
     const id = language.value;
     const source = profiles[id]?.language || id;
     const partner = profiles[id]?.target || (source === "en" ? "ja" : "en");
@@ -979,23 +989,34 @@ element("profile").onclick = () => {
     for (const field of displayOptions) field.checked = Boolean(profiles[id]?.display?.[field.id]);
     element("cursor-grace").hidden = !element("closeOnCursorLeave").checked;
     showCaptureOptions(id);
+    loadLookupOptions(id);
+    fillLanguages(target, languageChoices().filter(code => code !== source), partner);
+    element("profile-error").textContent = "";
+    element("delete-profile").textContent = "Delete";
+    element("delete-profile").disabled = language.length < 2;
+    navigation.present(profileEditor);
+    if (!tools.open || tools.dataset.page === "switching") profileName.select();
+}
+function loadLookupOptions(id) {
+    const source = profiles[id]?.language || id;
     element("lookup-freeze").checked = scanKeys[id]?.refresh === false;
     element("search-all").checked = Boolean(profiles[id]?.searchAll);
     element("automaticSelection").checked = Boolean(profiles[id]?.automaticSelection);
     element("selection-lookup").checked = Boolean(profiles[id]?.selection);
-    fillLanguages(target, languageChoices().filter(code => code !== source), partner);
+    element("selection-lookup-row").hidden = source !== "ja";
     const model = element("ocr-model");
     model.value = profiles[id]?.paddle ? "paddle" : "system";
     const paddle = model.options[1];
     paddle.disabled = !profiles[id]?.paddleInstalled;
     paddle.text = paddle.disabled ? "PaddleOCR (not installed)" : "PaddleOCR (local)";
     element("ocr-choice").hidden = source !== "tr";
-    element("profile-error").textContent = "";
-    element("delete-profile").textContent = "Delete";
-    element("delete-profile").disabled = language.length < 2;
-    navigation.present(profileEditor);
-    if (!tools.open || tools.dataset.page === "switching") profileName.select();
-};
+}
+function saveCaptureOptions() {
+    const previous = scanKeys[activeProfile] || standardKeys;
+    const keys = {...previous, manual_only:!element("tray-scan").checked,
+        auto_copy:element("auto-copy-hover").checked};
+    send("scankeys", {language:activeProfile, keys, startup:element("hover-startup").checked});
+}
 function showCaptureOptions(profile) {
     element("tray-scan").checked = !scanKeys[profile]?.manual_only;
     element("hover-startup").checked = hoverStartup;
@@ -1077,10 +1098,6 @@ function saveShortcuts() {
     send("shortcuts",{owner:activeProfile,bindings:draftShortcuts});
 }
 let modifiers = [], alternative = false;
-function keyHint() {
-    const keys = scanKeys[language.value] || standardKeys;
-    element("scan").title = `Hold ${keyLabel(keys.hold)} to scan · ${keyLabel(keys.pin)} to pin · ${keyLabel(keys.dismiss)} to return`;
-}
 function showKeys(keys, active = null) {
     draftKeys = {...keys};
     if (shortcutKey) shortcutRows();
@@ -1101,6 +1118,7 @@ function showKeys(keys, active = null) {
 }
 element("keys").onclick = () => {
     draftShortcuts = {...shortcuts};
+    loadLookupOptions(language.value);
     shortcutRows();
     showKeys(scanKeys[language.value] || standardKeys);
     navigation.present(keyEditor);
@@ -1179,7 +1197,10 @@ function saveKeys(keys) {
     if (keys) showKeys(keys);
     send("scankeys", {language:activeProfile, keys:draftKeys, startup:hoverStartup});
 }
-keyEditor.onchange = () => saveKeys();
+keyEditor.onchange = event => {
+    if (event.target.closest("#text-lookup-options")) changeProfile("lookup");
+    else saveKeys();
+};
 element("cancel-keys").onclick = () => keyEditor.close();
 let beforeScan = null, resumeScan = false;
 window.switchProfile = id => {
@@ -1195,15 +1216,14 @@ window.switchProfile = id => {
 };
 window.beginHover = () => {
     if (pinned) togglePin();
-    element("scan").click();
+    startScan(false);
 };
-element("scan").onclick = () => startScan(false);
 window.beginHold = () => {
     if (!document.querySelector("dialog[open]")) startScan(true);
 };
 function startScan(automatic) {
     navigation.close();
-    if (pinned || composing || beforeScan) return;
+    if (pinned || composing || beforeScan || packBusy) return;
     ++revision; pending = null;
     beforeScan = {current, history: history.slice(), text: query.value, scroll: current?.article.scrollTop};
     send("scan", {language: language.value, automatic});
@@ -1321,15 +1341,15 @@ window.receive = data => {
         recordings.configure(data.audio);
         shortcutSettings(data);
         hoverStartup = Boolean(data.hoverStartup);
-        element("reserve-option").hidden = element("scroll-option").hidden = !data.scrollKeys;
-        element("scan").hidden = element("keys").hidden = !data.scan;
+        element("scan-key-options").hidden = !data.scrollKeys;
+        element("keys").hidden = !data.scan;
+        element("hover-startup").parentElement.hidden = !data.scan;
         scanKeys = data.scanKeys || {};
         element("bundle-controls").hidden = dictionaries.hidden = !data.writable;
         startupImport = Boolean(data.importing);
         packs = data.packs || [];
 
 
-        element("profile").hidden = !data.profiles;
         populate(data);
         if (data.settingsOnly) { navigation.open(); return; }
         timing = data.timing;
@@ -1340,7 +1360,7 @@ window.receive = data => {
         query.disabled = false;
         if (!data.hover && !data.startScan) query.focus();
         painted(0, performance.now());
-        if (data.startScan) element("scan").click();
+        if (data.startScan) startScan(false);
         else if (data.importing) query.value = data.initial;
         else if (smokeSetup) {
             openSetup();
@@ -1378,11 +1398,11 @@ window.receive = data => {
     } else if (["audio","clip","audioChoices"].includes(data.type)) recordings.receive(data);
     else if (data.type === "login") {
         element("login").checked = data.login;
-        element("profile-error").textContent = data.error || "";
+        element("general-error").textContent = data.error || "";
     } else if (data.type === "startup") {
         element("preload").checked = data.preload !== false;
         element("startup").value = data.startup || "";
-        element("profile-error").textContent = data.error || "";
+        element("general-error").textContent = data.error || "";
     } else if (data.type === "popupCss") {
         if (data.profile !== activeProfile) return;
         element("profile-error").textContent = data.error || "";
@@ -1412,8 +1432,8 @@ window.receive = data => {
         const changed = profiles[activeProfile]?.searchAll !== data.profiles[activeProfile]?.searchAll;
         profiles = data.profiles;
         scanKeys = data.scanKeys || {};
-        if (data.error && profileEditor.open) element("profile").onclick();
-        element("profile-error").textContent = data.error || data.shortcutError || "";
+        if (data.error) loadLookupOptions(activeProfile);
+        element(keyEditor.open ? "key-error" : "profile-error").textContent = data.error || data.shortcutError || "";
         if (current?.data?.owner === activeProfile) current.data.selectionLookup = profiles[activeProfile].selection;
         if (changed && !pinned && !current?.fromHover) edited();
     } else if (data.type === "profile" || data.type === "setup") {
@@ -1435,7 +1455,7 @@ window.receive = data => {
             language.value = activeProfile;
             if (resumeScan) {
                 resumeScan = false;
-                element("scan").click();
+                startScan(false);
             }
             return;
         }
@@ -1459,8 +1479,8 @@ window.receive = data => {
             history.length = 0;
             pages.replaceChildren();
             controls();
-            element("scan").click();
-            beforeScan.refresh = true;
+            startScan(false);
+            if (beforeScan) beforeScan.refresh = true;
         } else edited();
     } else if (data.type === "shortcuts") {
         element("key-error").textContent = data.error || data.shortcutError || "";
@@ -1468,13 +1488,14 @@ window.receive = data => {
         draftShortcuts = {...shortcuts};
         shortcutRows(shortcutKey);
     } else if (data.type === "keys") {
-        if (data.error) element(keyEditor.open ? "key-error" : "profile-error").textContent = data.error;
+        const error = keyEditor.open ? "key-error" : tools.dataset.page === "startup" ? "general-error" : "profile-error";
+        element(error).textContent = data.error || "";
+        if (data.error) showCaptureOptions(activeProfile);
         else {
             element("key-error").textContent = "";
             scanKeys[data.profile] = data.keys;
             hoverStartup = Boolean(data.hoverStartup);
-            if (profileEditor.open) showCaptureOptions(data.profile);
-            keyHint();
+            if (data.profile === activeProfile) showCaptureOptions(data.profile);
         }
     } else if (data.type === "scan") {
         if (pinned || composing || (data.profile && data.profile !== language.value)) return;
@@ -1507,7 +1528,6 @@ window.receive = data => {
         element("pack-error").textContent = data.error || "";
     } else if (data.type === "import") {
         packBusy = Boolean(data.busy);
-        element("scan").disabled = pinned || data.busy;
         if (!data.busy) refreshPacks(data);
         if (packDialog.open && !packBusy) dictionaries.onclick();
         packControls();
@@ -1565,7 +1585,6 @@ query.addEventListener("compositionend", () => { composing = false; edited(); })
 query.oninput = event => { if (!event.isComposing) edited(); };
 language.onchange = () => {
     if (profiles) return changeProfile("select");
-    keyHint();
     ++revision; pending = null;
     if (query.value.trim()) lookup(query.value);
 };
@@ -1587,7 +1606,7 @@ function togglePin(focus = true) {
     controls();
     if (top !== null && anchor.isConnected && anchor.getClientRects().length)
         article.scrollTop += anchor.getBoundingClientRect().top - top;
-    fit();
+    if (pinned || !beforeScan) fit();
 };
 function openSearch() {
     if (beforeScan) {
@@ -1616,10 +1635,11 @@ back.onclick = () => {
     if (current.selection && current.selection[0].isConnected && current.selection[2].isConnected)
         getSelection().setBaseAndExtent(...current.selection);
 };
-function lookupSelection() {
+function lookupSelection(text) {
     const selection = getSelection();
-    if (!current?.article.contains(selection.anchorNode) || !current.article.contains(selection.focusNode)) return;
-    const word = selection.toString().trim();
+    if (text === undefined && (!current?.article.contains(selection.anchorNode) ||
+        !current.article.contains(selection.focusNode))) return false;
+    const word = (text ?? selection.toString()).trim();
     if (!word || Array.from(word).length > 2000) return false;
     if (beforeScan && current.fromHover && !pinned) togglePin();
     lookup(word, {nested:true, selection:true});
@@ -1637,7 +1657,7 @@ window.toggleSearch = () => {
     if (!lookupSelection() && !beforeScan) send("close");
 };
 pages.onmouseup = event => {
-    if (event.button === 0 && current?.data.selectionLookup && !event.target.closest("button,summary,a[data-lookup-term]"))
+    if (event.button === 0 && current?.data.source === "ja" && current.data.selectionLookup && !event.target.closest("button,summary,a[data-lookup-term]"))
         lookupSelection();
 };
 pages.onkeydown = event => {
@@ -1651,7 +1671,7 @@ pages.onkeydown = event => {
         if (event.target.matches("a[data-lookup-term]")) {
             event.preventDefault();
             event.target.click();
-        } else if (event.target.tagName === "ARTICLE") lookupSelection();
+        } else if (current?.data.source === "ja" && event.target.tagName === "ARTICLE") lookupSelection();
     }
 };
 window.addEventListener("blur", () => {
@@ -1661,13 +1681,19 @@ window.dismissInactive = () => {
     if (!document.hasFocus() && !beforeScan && !current?.fromHover && !document.querySelector("dialog[open]")) send("close");
 };
 window.stopPlayback = () => recordings.stop();
-element("dismiss").onclick = () => beforeScan && pinned ? togglePin() : send("close");
 function chordModifiers(event) {
     return modifierNames.filter(key => event.getModifierState(key));
 }
 document.onkeydown = event => {
     if (event.isComposing || document.querySelector("dialog[open]")) return;
-    if (event.key === "Escape") send("close");
+    if (event.key === "Escape") {
+        if (!beforeScan) send("close");
+        else if (scanKeys[activeProfile]?.dismiss && scanKeys[activeProfile].dismiss !== "Escape") {
+            if (pinned) togglePin();
+            else send("close");
+        }
+        return;
+    }
     if (event.code === "Comma" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
         event.preventDefault();
         navigation.open();

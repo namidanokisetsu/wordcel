@@ -26,8 +26,10 @@ function settingsNavigation(tools, element, send) {
         title.textContent = section === "switching" ? "Edit profile" : link.textContent;
         popupPreview.present(section === "popup");
         links.forEach(item => item.setAttribute("aria-current",String(item === link)));
-        if (["lookup","ocr","startup","switching","popup"].includes(section)) {
-            if (panel !== element("profile-editor")) element("profile").onclick();
+        if (["ocr","switching","popup"].includes(section)) {
+            if (panel !== element("profile-editor")) showProfileSettings();
+        } else if (section === "startup") {
+            present(element("general"));
         } else {
             link.onclick();
         }
@@ -57,7 +59,7 @@ function settingsNavigation(tools, element, send) {
     function refresh(destination = section) {
         if (!tools.open) return;
         leave();
-        select(links.find(link => link.dataset.page === destination && !link.hidden) || element("profile"));
+        select(links.find(link => link.dataset.page === destination && !link.hidden) || links[0]);
     }
     host.addEventListener("close", event => {
         if (panel === event.target && !panel.open) close();

@@ -31,23 +31,21 @@
 #settings-page label:not([hidden]) { margin-block:.48em }
 #settings-page label:has(> input[type=checkbox]):not([hidden]) { display:flex; gap:.55em; align-items:baseline }
 #settings-page summary { color:inherit; padding:.35em 0; cursor:pointer }
-#tools #profile-editor label:not([hidden]) { display:flex; align-items:center; justify-content:space-between; gap:.8em; min-height:1.8em }
-#tools #profile-editor label:has(> input[type=checkbox]):not([hidden]) { justify-content:flex-start }
-#tools #profile-editor select { width:min(48%,11em) }
+#tools :is(#profile-editor,#general) label:not([hidden]) { display:flex; align-items:center; justify-content:space-between; gap:.8em; min-height:1.8em }
+#tools :is(#profile-editor,#general) label:has(> input[type=checkbox]):not([hidden]) { justify-content:flex-start }
+#tools :is(#profile-editor,#general) select { width:min(48%,11em) }
 #tools #profile-editor input[type=number] { width:4.6em }
 #tools #profile-editor input:is([type=text],:not([type])) { max-width:60% }
 .unit { white-space:nowrap }
 .settings-hint { color:var(--secondary); margin:.45em 0; line-height:1.4 }
-#display-options,#capture-options { margin-top:1em }
-#display-options > button,#audio-panel > button[data-reset] { margin-top:.6em }
+#tools #profile-editor details, #tools #key-editor details { margin-block:.8em }
+#tools #profile-editor details[open] { border-top:1px solid var(--border); padding-top:.35em }
+#audio-panel > button[data-reset] { margin-top:.6em }
 #tools:not([data-page=ocr]) #profile-editor .ocr,
 #tools:not([data-page=popup]) #profile-editor > :is(#appearance,#display-options),
 #tools:not([data-page=switching]) #profile-editor > .buttons,
 #tools :is(#cancel-profile,#cancel-keys,#audio-close) { display:none }
-#tools:not([data-page=ocr]) #profile-editor > #capture-options,
-#tools:not([data-page=startup]) #profile-editor label.startup:not([hidden]),
-#tools:not([data-page=switching]) #profile-editor label.switching:not([hidden]),
-#tools:not([data-page=lookup]) #profile-editor label.lookup:not([hidden]) { display:none }
+#tools:not([data-page=switching]) #profile-editor label.switching:not([hidden]) { display:none }
 #tools-close { grid-column:2; grid-row:2; margin:.65em 1.4em .85em; justify-self:end }
 #settings-page > #key-editor { max-inline-size:29em }
 #key-editor h3 { margin:1em 0 .35em }

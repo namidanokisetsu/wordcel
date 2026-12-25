@@ -59,7 +59,7 @@ function settingsPreview(element, send) {
         pages = document.createElement("main");
         pages.id = "pages";
         actions = element("actions").cloneNode(true);
-        actions.querySelector("#dismiss").onclick = () => mode(false);
+        frame.classList.add("from-hover");
         frame.append(pages, actions);
         shadow.append(sheet,style,frame);
         frame.onclick = event => {
@@ -81,7 +81,8 @@ function settingsPreview(element, send) {
     function update() {
         if (panel.hidden || !profiles?.[activeProfile]) return;
         const profile = profiles[activeProfile], prefs = profile.display || {};
-        style.textContent = (profile.styles || []).join("\n");
+        const css = (profile.styles || []).join("\n");
+        if (style.textContent !== css) style.textContent = css;
         const source = profile.language || activeProfile;
         const next = JSON.stringify([activeProfile, source]);
         if (key !== next) {
@@ -102,6 +103,7 @@ function settingsPreview(element, send) {
         page.data.display = prefs;
         applyDisplay(page.article, page);
         displayMode(frame, page);
+        syncFooter(actions, page);
         if (page.sentence) page.sentence.hidden = !pinned;
     }
     function receive(data) {

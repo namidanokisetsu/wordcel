@@ -5,6 +5,9 @@ use std::io::{Read, Write};
 fn managed_css(display: &DisplayPrefs) -> String {
     let appearance = &display.appearance;
     let (scheme, colors) = match appearance.theme.as_str() {
+        "Ink" => ("dark", ["#191A1D", "#F5F5F7", "#A9CBFF", "#D1D5DD"]),
+        "Paper" => ("light", ["#FCFCFD", "#1D2330", "#2453A1", "#495568"]),
+        "Blue Hour" => ("dark", ["#111C2E", "#EEF4FF", "#92DFE8", "#B6C7E4"]),
         "Dracula" => ("dark", ["#100D17", "#F8F8F2", "#FF92D0", "#C8ACFF"]),
         "Light" => ("light", ["#F6F5EE", "#2B3434", "#315A57", "#52656A"]),
         _ => ("dark", ["#1E242D", "#EEEEF0", "#8DC5FA", "#B4CDE8"]),

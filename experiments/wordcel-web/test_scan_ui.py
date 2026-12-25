@@ -28,7 +28,7 @@ window.onload = () => {
     try {
         receive({version:1,type:"init",tray:true,scan:true,login:false,catalogLanguages:["ru","tr","ja","ady","en","es"],shortcuts:{back:"Alt+ArrowLeft"},scrollKeys:true,language:"ja",languages:["ja","en"],
             profiles:{ja:{language:"ja",target:"en",recommendations:[{id:"jmdict",title:"JMdict"}]},en:{language:"en",target:"ja"}}});
-        check(!element("more") && !element("copy") && !!element("dismiss"), "only close and Back in lookup footer");
+        check(!element("dismiss") && element("actions").hidden, "no empty footer or close button");
         navigation.open();
         check(tools.open && tools.dataset.page === "popup" && element("profile-editor").open, "open popup settings");
         check(popupPreview.page().article.querySelector("h2").textContent === "出発", "Japanese preview");
@@ -38,7 +38,8 @@ window.onload = () => {
             "examples open in pinned preview");
         element("hover-mode").click();
         tools.querySelector('[data-page="ocr"]').click();
-        check(element("lookup-freeze").offsetWidth && !element("search-all").offsetWidth, "separate OCR controls");
+        check(element("auto-copy-hover").offsetWidth && !element("lookup-freeze").closest("details").open, "scan options collapsed");
+        element("lookup-freeze").closest("details").open = true;
         check(!element("lookup-freeze").checked, "live scan by default");
         element("lookup-freeze").click();
         check(sent.at(-1).operation === "lookup" && sent.at(-1).lookup.refresh === false, "save freeze immediately");
@@ -47,6 +48,7 @@ window.onload = () => {
         tools.querySelector('[data-page="startup"]').click();
         element("login").click();
         check(sent.at(-1).action === "login" && sent.at(-1).enabled, "start at login");
+        check(element("general").open && element("preload").offsetWidth, "preload in General");
         element("preload").click();
         check(sent.at(-1).action === "startup" && !sent.at(-1).preload, "preload preference");
         element("new-profile").click();
@@ -200,11 +202,14 @@ window.onload = () => {
             '<summary class="source"><small>wty-tr-en</small></summary><div class="entry-senses">with</div></details></section>';
         const pageWithTabs = {article:tabResult,sample:true,data:{source:"tr",display:{dictionaryTabs:true}}};
         display(tabResult, sourceMarkup, pageWithTabs);
-        check(!tabResult.querySelector(".dictionary-tabs") && !tabResult.querySelector("summary.source").offsetWidth, "one Turkish dictionary has no source control");
+        check(!pageWithTabs.dictionaries && !tabResult.querySelector("summary.source").offsetWidth, "one Turkish dictionary has no source control");
         display(tabResult, '<section class="word-group" data-group>' + sourceMarkup +
             '<section class="dictionary" data-dictionary="turkdict">and</section></section>' +
             '<section class="word-group" data-group>' + sourceMarkup + '</section>', pageWithTabs);
-        const tabs = [...tabResult.querySelectorAll(".dictionary-tabs button")];
+        const footer = element("actions");
+        syncFooter(footer, pageWithTabs);
+        const tabs = [...footer.querySelectorAll(".dictionary-tabs button")];
+        check(tabs[0].offsetTop === tabs[1].offsetTop, "dictionary tabs share the bottom strip");
         const original = tabResult.querySelector(".dictionary");
         check(tabs.map(tab=>tab.textContent).join() === "Wiktionary,Turkdict" && original.offsetWidth, "first dictionary is active");
         tabs[1].click();
@@ -212,10 +217,12 @@ window.onload = () => {
             tabs[1].getAttribute("aria-pressed") === "true", "switch source and hide its unmatched headwords");
         pageWithTabs.data.display.dictionaryTabs = false;
         applyDisplay(tabResult,pageWithTabs);
-        check(original.offsetWidth && !tabs[0].offsetWidth && tabResult.querySelector(".dictionary") === original,
+        syncFooter(footer, pageWithTabs);
+        check(footer.hidden && original.offsetWidth && !tabs[0].offsetWidth && tabResult.querySelector(".dictionary") === original,
             "switch to the list without rebuilding entries");
         pageWithTabs.data.display.dictionaryTabs = true;
         applyDisplay(tabResult,pageWithTabs);
+        syncFooter(footer, pageWithTabs);
         check(!original.offsetWidth && tabs[1].offsetWidth, "remember the selected dictionary");
         const firstSource = sourceMarkup.replace("wty-tr-en", "turkdict");
         const listPage = {article:tabResult,sample:true,data:{source:"tr"}};
@@ -225,6 +232,7 @@ window.onload = () => {
         const labels = [...tabResult.querySelectorAll("summary.source")];
         check(labels[0].offsetWidth && labels[1].offsetWidth && !labels[2].offsetWidth &&
             getComputedStyle(labels[0]).marginBlockStart === "0px", "only show source labels where they distinguish dictionaries");
+        syncFooter(footer, null);
         tabResult.remove();
         const turkdictBlocks = [...sample.querySelectorAll("details.example")];
         check(turkdictBlocks.length === 3 && turkdictBlocks.every(block=>block.open && block.children.length === 2),
@@ -297,10 +305,15 @@ window.onload = () => {
         check(packList.textContent.includes("Words") && element("bundle-stop").hidden && element("bundle-progress").hidden,"refresh restored library");
         element("tools-close").click();
         check(!tools.open && !element("profile-editor").open && !sent.at(-1).open, "restore Search");
-        element("profile").click();
+        element("keys").click();
+        element("text-lookup-options").open = true;
+        element("selection-lookup").click();
+        check(sent.at(-1).operation === "lookup" && sent.at(-1).lookup.selection, "Japanese selection setting");
+        element("cancel-keys").click();
+        profiles.ja.selection = true;
+        showProfileSettings();
         check(element("theme").value === "Dracula", "reload confirmed theme");
         element("profile-name").value = "Game";
-        element("selection-lookup").click();
         element("duplicate-profile").click();
         check(sent.at(-1).lookup.selection && sent.at(-1).operation === "duplicate" && sent.at(-1).target === "en", "duplicate");
         receive({version:1,type:"profile",language:"game",shortcuts:{},audio:{file:"android.db",playback:{volume:80},names:["B","A"],preferred:"B"},languages:["game","ja"],packs:[],
@@ -317,8 +330,9 @@ window.onload = () => {
         receive({version:1,type:"shortcuts",shortcuts:defaults});
         element("keys").click();
         check(!keyEditor.querySelector("#shortcut-preset,#default-keys,#game-keys,#middle-key,[data-reset]"), "no preset controls in Shortcuts");
-        for (const id of ["reserve-option","scroll-option"]) {
-            const label = element(id), toggle = label.firstElementChild;
+        element("scan-key-options").open = true;
+        for (const id of ["reserve-keys","scroll-keys"]) {
+            const toggle = element(id), label = toggle.parentElement;
             const text = document.createRange();
             text.selectNode(label.lastChild);
             const gap = text.getBoundingClientRect().left - toggle.getBoundingClientRect().right;
@@ -364,12 +378,12 @@ window.onload = () => {
         check(keyEditor.open, "keep shortcut controls open");
         check(element("shortcut-list").querySelector(".shortcut-row").tagName === "DIV", "shortcut controls have independent hit areas");
         element("cancel-keys").click();
-        element("profile").click();
+        showProfileSettings();
         element("auto-copy-hover").click();
         check(sent.at(-1).keys.auto_copy && sent.at(-1).keys.hold === "F7", "save auto-copy independently");
         profileEditor.close();
         query.value = "original";
-        element("scan").click();
+        startScan(false);
         check(sent.at(-1).action === "scan" && sent.at(-1).language === "game", "start");
         receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",context:"a test",target:"en",display:{pinnedSentence:true,copyButton:true,sentenceAudioButton:true},recordings:[["猫","ねこ"]],token:1,
             kanji:[{character:"猫", meanings:["cat"],onyomi:["ビョウ"],source:"A"}, {character:"猫", meanings:["cat","feline"],kunyomi:["ねこ"],source:"B",examples:[{w:"子猫",r:"こねこ",m:"kitten"}],components:[{c:"苗",m:"seedling"}]}],
@@ -586,6 +600,32 @@ window.onload = () => {
         endScan(null, true);
         check(scanFocus === 1, "ending a manual scan restores Search focus");
         query.focus = focusQuery;
+        window.beginHover();
+        receive({version:1,type:"scan",profile:"ja",source:"tr",text:"taşıt",selectionLookup:true,
+            otherAudio:{ema:true,playback:{voice:"wordcel:ema"}},display:{dictionaryTabs:true},
+            full:'<section class="word-group" data-group><header class="headword"><h2>taşıt</h2></header>' +
+                sourceMarkup.replace("with","araç") + firstSource + '</section>'});
+        const turkishGloss = current.article.querySelector(".entry-senses");
+        const selectedWord = turkishGloss.firstChild;
+        const previewBounds = turkishGloss.getBoundingClientRect();
+        getSelection().setBaseAndExtent(selectedWord,0,selectedWord,selectedWord.length);
+        window.pinScan();
+        const pinnedBounds = turkishGloss.getBoundingClientRect();
+        check(previewBounds.y === pinnedBounds.y && previewBounds.width === pinnedBounds.width &&
+            getSelection().toString() === "araç" && footer.querySelector(".dictionary-tabs"),
+            "pin keeps the preview text and selection in place");
+        const actionCount = sent.length;
+        turkishGloss.dispatchEvent(new MouseEvent("mouseup",{button:0,bubbles:true}));
+        turkishGloss.click();
+        check(sent.length === actionCount, "selection and clicks stay passive");
+        const selectionMenu = () => turkishGloss.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}));
+        selectionMenu();
+        element("read-play").click();
+        check(sent.at(-1).audio.kind === "ema" && sent.at(-1).audio.text === "araç", "read selected text");
+        selectionMenu();
+        element("read-lookup").click();
+        check(sent.at(-1).action === "lookup" && sent.at(-1).text === "araç", "look up selection explicitly");
+        endScan();
         const grammarBox = document.createElement("article");
         grammarBox.style.cssText = "width:360px;height:auto;flex:none";
         appearance.apply(["", "article .grammar { display:block }"]);

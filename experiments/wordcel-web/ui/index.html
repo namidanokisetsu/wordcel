@@ -7,13 +7,14 @@
 <main id="pages" aria-label="Definitions"></main>
 <output id="import-status" hidden></output>
 <p id="status" role="status"></p>
-<footer id="actions">
+<footer id="actions" hidden>
 <button id="back" title="Back" aria-label="Back" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
-<span class="spacer"></span>
-<button id="dismiss" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+
 </footer>
 <div id="read-menu" aria-label="Audio and text actions" hidden>
+<button id="read-lookup" hidden>Look up</button>
 <button id="read-copy">Copy</button>
+<button id="read-play" hidden>Read aloud</button>
 <div id="read-recordings" role="group" aria-label="Recordings"></div>
 <div id="read-voices" role="group" aria-label="Read with"></div>
 </div>
@@ -27,7 +28,6 @@
 <div id="profile-settings">
 <button data-page="popup">Popup</button>
 <button data-page="ocr">Screen OCR</button>
-<button data-page="lookup" id="profile" hidden>Text lookup</button>
 <button data-page="shortcuts" id="keys" hidden>Shortcuts</button>
 <button data-page="dictionaries" id="dictionaries" hidden>Dictionaries</button>
 </div>
@@ -71,37 +71,39 @@
 <div class="buttons"><button type="button" id="setup-close">Close</button><button id="setup-submit">Set up</button></div>
 </form>
 </dialog>
-<dialog id="profile-editor" aria-label="Profiles">
+<dialog id="general" aria-label="General">
 <label class="startup" hidden><input type="checkbox" id="login"> <span id="login-label">Start at login</span></label>
-<label class="startup"><input type="checkbox" id="preload"> Preload OCR</label>
+<label class="startup"><input type="checkbox" id="preload"> Preload OCR at startup</label>
 <label class="startup">Start with profile <select id="startup"></select></label>
+<label class="startup"><input id="hover-startup" type="checkbox"> Restore hover area at startup</label>
+<p id="general-error" role="status"></p>
+</dialog>
+<dialog id="profile-editor" aria-label="Profiles">
 <label class="switching">Name <input id="profile-name" autocomplete="off"></label>
 <label class="switching">Definition language <select id="profile-target"></select></label>
-<label class="lookup"><input id="search-all" type="checkbox"> Search all profiles</label>
-<label class="lookup"><input id="automaticSelection" type="checkbox"> Look up selected text automatically</label>
-<label class="lookup"><input id="selection-lookup" type="checkbox"> Look up selection inside results</label>
-<div class="lookup ocr">
+<section class="ocr">
 <label id="ocr-choice">OCR model <select id="ocr-model"><option value="system">System OCR</option><option value="paddle">PaddleOCR</option></select></label>
-<label><input id="lookup-freeze" type="checkbox"> Freeze while held</label>
-<button id="scan" title="Hold Shift to scan · Click to pin · Esc to return" hidden>Scan</button></div>
-<section id="capture-options" class="ocr">
-<label><input id="tray-scan" type="checkbox"> Scan from tray</label>
-<label><input id="hover-startup" type="checkbox"> Start with saved hover area</label>
-<label><input id="auto-copy-hover" type="checkbox"> Auto-copy hover text</label>
+<label><input id="auto-copy-hover" type="checkbox"> Copy text from the hover area automatically</label>
+<details><summary>Scan options</summary>
+<label class="lookup"><input id="lookup-freeze" type="checkbox"> Keep one screenshot per hold</label>
+<label><input id="tray-scan" type="checkbox"> Hold to scan while Wordcel is in the tray</label>
+</details>
 </section>
 <section id="appearance">
 <label>Theme <select id="theme"></select></label>
 <label>Text size <span class="unit"><input id="scale" type="number" aria-label="Text size in percent" min="70" max="200" value="100"> %</span></label>
-<p class="settings-hint">Edit popup.css to override the popup’s appearance.</p>
-<button id="open-popup-css">Open popup.css</button>
+
 </section>
 <section id="display-options">
-<label>Dictionary layout <select id="dictionary-layout"><option value="list">List</option><option value="tabs">Vertical tabs</option></select></label>
+<label>Dictionary layout <select id="dictionary-layout"><option value="list">List</option><option value="tabs">Bottom tabs</option></select></label>
 <label><input id="showPartsOfSpeech" type="checkbox"> Show parts of speech</label>
 <label><input id="closeOnCursorLeave" type="checkbox"> Close popup when cursor leaves</label>
-<label id="cursor-grace" hidden>Cursor grace area <span class="unit"><input type="number" id="cursorCloseMargin" min="0" max="300" value="60"> px</span></label>
 <label><input id="snapScrolling" type="checkbox"> Snap scrolling</label>
-<button data-reset="popup">Reset popup settings</button>
+<details><summary>Advanced</summary>
+<label id="cursor-grace" hidden>Cursor grace area <span class="unit"><input type="number" id="cursorCloseMargin" min="0" max="300" value="60"> px</span></label>
+<div class="buttons"><button id="open-popup-css">Open popup.css</button>
+<button data-reset="popup">Reset popup settings</button></div>
+</details>
 </section>
 <p id="profile-error" role="status"></p>
 <div class="buttons"><button id="delete-profile">Delete</button>
@@ -112,11 +114,18 @@
 <div class="shortcut-row"><span>Hold to scan</span><button id="hold-key" aria-label="Record hold-to-scan key"></button><button id="add-hold" title="Add another hold key" aria-label="Add another hold key">+</button></div>
 <div class="shortcut-row"><span>Pin</span><button id="pin-key" aria-label="Record pin key"></button></div>
 <div class="shortcut-row"><span>Dismiss</span><button id="dismiss-key" aria-label="Record dismiss key"></button></div>
-<label id="reserve-option" hidden><input type="checkbox" id="reserve-keys" title="Applies to standalone function keys only. Games using raw input may still receive them."> Reserve function keys in fullscreen</label>
-<label id="scroll-option" hidden><input type="checkbox" id="scroll-keys" title="Up, Down, Page Up, Page Down, Home and End"> Scroll pinned entries with keys</label>
+<details id="scan-key-options" hidden><summary>Windows scan options</summary>
+<label><input type="checkbox" id="reserve-keys" title="Applies to standalone function keys only. Games using raw input may still receive them."> Keep scan function keys from reaching fullscreen apps</label>
+<label><input type="checkbox" id="scroll-keys" title="Up, Down, Page Up, Page Down, Home and End"> Scroll pinned results while another app has focus</label>
+</details>
 <section id="shortcut-options" hidden>
 <div id="shortcut-list"></div>
 <div id="popup-keys"></div></section>
+<details id="text-lookup-options"><summary>Text lookup options</summary>
+<label><input id="search-all" type="checkbox"> Include other profiles in Search</label>
+<label><input id="automaticSelection" type="checkbox"> Show results when I select text in another app</label>
+<label id="selection-lookup-row" hidden><input id="selection-lookup" type="checkbox"> Look up selected text in Japanese results</label>
+</details>
 <p id="key-error" role="status"></p>
 <button id="cancel-keys">Close</button>
 </dialog>
