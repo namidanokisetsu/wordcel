@@ -97,6 +97,9 @@ article:lang(ar) { font-family: var(--font, Wordcel), Arabic, Wordcel, sans-seri
 .related ul { list-style:none }
 .related ul li::before { content:""; display:inline-block; width:.4em; height:.4em; vertical-align:middle;
   margin-inline:.075em .275em; background:currentColor; border-radius:50% }
+.related > .inline-related, .inline-related > li { display:inline }
+.related .inline-related > li::before { content:none }
+.related > .source:has(+ .inline-related) { display:inline; margin-inline-end:.45em }
 .compact article .related { display:none }
 .compact article .dictionary > details details,
 .compact article .definitions > li:has(> .meaning > details:only-child) { display:none }

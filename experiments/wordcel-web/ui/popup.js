@@ -435,6 +435,16 @@ function wiktionaryGlosses(block) {
     }
 }
 
+function inlineRelatedWords(block) {
+    for (const list of block.querySelectorAll(".related > ul")) {
+        const items = [...list.children];
+        if (!items.length || items.some(item =>
+            !item.matches("li") || item.querySelector("ul,ol,div,p,details,table,br"))) continue;
+        list.classList.add("inline-related");
+        for (const item of items.slice(0,-1)) item.append(", ");
+    }
+}
+
 function dictionaryName(title) {
     if (/^wty-[a-z0-9-]+$/i.test(title)) return "Wiktionary";
     if (/^turkdict(?:$| (?:Modern|Enhanced) - )/i.test(title)) return "Turkdict";
@@ -563,7 +573,10 @@ function display(article, html, page = current) {
         if (enhanced) enhancedEntries(block);
         groupExamples(block);
         markPreviewMeanings(block);
-        if (name.startsWith("wty-tr-")) wiktionaryGlosses(block);
+        if (page.data.source === "tr") {
+            inlineRelatedWords(block);
+            if (name.startsWith("wty-tr-")) wiktionaryGlosses(block);
+        }
         if (!["ja","tr"].includes(page.data.source) && !enhanced) {
             groupEntryLabels(block);
             for (const tag of block.querySelectorAll("li .sense-tags > .part-of-speech")) {
