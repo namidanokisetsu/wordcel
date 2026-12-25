@@ -647,8 +647,19 @@ window.onload = () => {
         const compactRows = ["one", "two", "three", "four"].map((gloss, i) =>
             '<div class="entry-senses"><div class="sense"><div class="reading-heading">' +
             '<span class="gloss" lang="en" style="font-weight:' + (i % 2 ? 400 : 700) + '">' + gloss + '</span></div><div lang="tr">Turkish definition</div></div></div>');
+        const continued = '<div class="entry-senses"><div class="sense"><div class="sense continued">' +
+            '<div class="reading-heading"><span class="gloss" lang="en">one</span></div>' +
+            '<div class="explanation">Second explanation</div></div></div></div>';
+        const numbered = '<div class="entry-senses"><div class="sense"><div class="sense">' +
+            '<span class="sense-number">1.</span><div class="reading-heading"><span class="gloss" lang="en">one</span></div>' +
+            '<div class="explanation">First explanation</div></div></div></div>';
         display(compactTurkdict, '<section class="dictionary" data-dictionary="turkdict"><details open>' +
-            compactRows.join("") + '</details></section>', {data:{source:"tr"}});
+            numbered + continued + compactRows.slice(1).join("") + '</details></section>', {data:{source:"tr"}});
+        const continuation = compactTurkdict.querySelector(".continued .explanation");
+        const numberedSense = compactTurkdict.querySelector(".sense-number").parentElement;
+        check(numberedSense.contains(continuation) &&
+            continuation.getBoundingClientRect().left === numberedSense.querySelector(".explanation").getBoundingClientRect().left,
+            "a continuation shares its numbered sense's text column");
         const compactGlosses = compactTurkdict.querySelector(".turkdict-preview-glosses");
         const fullSense = compactTurkdict.querySelector(".entry-senses");
         document.body.classList.add("preview");
@@ -656,7 +667,7 @@ window.onload = () => {
             [...compactGlosses.children].filter(node => node.offsetWidth).map(node => node.textContent).join() === "one,two,three" &&
             getComputedStyle(compactGlosses.children[1]).listStyleType === "decimal" &&
             [...compactGlosses.querySelectorAll(".gloss")].map(node => getComputedStyle(node).fontWeight).join() ===
-                [...compactTurkdict.querySelectorAll(".entry-senses .gloss")].map(node => getComputedStyle(node).fontWeight).join(),
+                [...compactTurkdict.querySelectorAll(".entry-senses .gloss")].filter(node => !node.closest(".continued")).map(node => getComputedStyle(node).fontWeight).join(),
             "Turkdict preview numbers only the English glosses");
         appearance.apply(["", "body { --turkdict-preview-glosses:none; --turkdict-preview-senses:block }"]);
         check(!compactGlosses.offsetWidth && fullSense.offsetWidth, "profile CSS can restore the full preview");

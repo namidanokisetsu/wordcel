@@ -404,6 +404,12 @@ function enhancedEntries(block) {
         if (sense.querySelector(".overview")) sense.classList.remove("sense");
         if (sense.querySelector(".inline-pos")) row.querySelector(":scope > .part-of-speech")?.remove();
         if (sense.querySelector(".usage")) sense.querySelector(":scope > .grammar-label")?.remove();
+        if (sense.querySelector(":scope > .sense.continued")) {
+            const previous = row.previousElementSibling;
+            if (previous?.matches(".entry-senses")) {
+                previous.querySelector(":scope > .sense > .sense:has(> .sense-number)")?.append(row);
+            }
+        }
     }
 }
 
@@ -415,7 +421,7 @@ function turkdictPreview(block) {
     for (const sense of senses) {
         const entry = document.createElement("li");
         entry.dataset.previewMeaning = sense.dataset.previewMeaning;
-        for (const heading of sense.querySelectorAll(".reading-heading")) {
+        for (const heading of sense.querySelectorAll(".reading-heading:not(.continued .reading-heading)")) {
             const glosses = [...heading.querySelectorAll(".gloss:lang(en)")]
                 .filter(gloss => gloss.textContent.trim());
             if (!glosses.length) continue;
