@@ -782,12 +782,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             if shown != 0 && shown == session.generation.load(SeqCst) {
                                 #[cfg(windows)]
                                 popup.remember_source_focus(&window);
-                                if focus {
-                                    window.set_visible(true);
-                                    window.set_focusable(true);
-                                    window.set_focus();
-                                    let _ = view.focus();
-                                }
                                 let _ = view.evaluate_script(&format!("window.pinScan({focus})"));
                             } else {
                                 session.pinned.store(false, SeqCst);
@@ -1163,7 +1157,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             Event::UserEvent(Message::Close) => *control = ControlFlow::Exit,
             Event::UserEvent(Message::Pin { pinned, focus }) => {
-                #[cfg(not(windows))]
+                #[cfg(not(any(windows, target_os = "macos")))]
                 let _ = focus;
                 #[cfg(any(windows, target_os = "macos"))]
                 if let Some(session) = &live {
@@ -1173,18 +1167,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if session.excluded {
                         scan::live::exclude(&window, !pinned || session.copies_automatically());
                     }
-                    #[cfg(windows)]
                     if pinned {
+                        #[cfg(windows)]
                         popup.remember_source_focus(&window);
+                        window.set_focusable(true);
                         if focus && !window.is_focused() {
-                            window.set_visible(true);
-                            window.set_focusable(true);
                             window.set_focus();
                             let _ = view.focus();
-                        } else if !focus {
-                            // Keyboard pinning keeps the source active, while later clicks can focus the popup.
-                            window.set_focusable(true);
-                            scan::live::visible(&window, true);
                         }
                     }
                     if !pinned {
@@ -1221,9 +1210,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if generation != Some(current) || current == 0 {
                         return;
                     }
+                    let reveal = !window.is_visible();
                     shown = current;
                     popup.fit(&window, height, anchor);
-                    scan::live::visible(&window, true);
+                    if reveal {
+                        scan::live::visible(&window, true);
+                    }
                     #[cfg(windows)]
                     session.watch_click(shown, &live_proxy);
                     return;

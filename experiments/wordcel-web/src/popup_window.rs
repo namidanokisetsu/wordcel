@@ -252,7 +252,9 @@ impl PopupWindow {
         let frame_h = (outer.height - inner.height).round() as i64;
         let width = inner.width.round() as i64 + frame_w;
         let requested = [width, i64::from(target) + frame_h];
-        self.peek = if let Some(anchor) = anchor {
+        self.peek = if let Some(mut anchor) = anchor {
+            // Reserve the pinned footprint above the source before showing the preview.
+            anchor.expand_down = true;
             self.entered = false;
             let expanded = [width, 340 + frame_h];
             anchor
@@ -281,7 +283,10 @@ impl PopupWindow {
                 window.set_inner_size(size);
             }
         } else {
-            window.set_inner_size(LogicalSize::new(inner.width, f64::from(target)));
+            let size = LogicalSize::new(inner.width, f64::from(target));
+            if window.inner_size() != size.to_physical(scale) {
+                window.set_inner_size(size);
+            }
         }
     }
 }

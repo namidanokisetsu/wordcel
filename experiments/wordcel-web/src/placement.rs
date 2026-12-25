@@ -141,3 +141,22 @@ impl Placement<'_> {
         ]
     }
 }
+
+#[test]
+fn disclosure_keeps_preview_origin_above_below_and_beside_text() {
+    for (point, vertical) in [([500, 750], false), ([500, 70], false), ([500, 790], true)] {
+        let placement = Placement {
+            point,
+            area: [0, 0, 1000, 800],
+            source: None,
+            preference: "more_room",
+            vertical,
+            expand_down: true,
+        };
+        let expanded = [480, 340];
+        let preview = placement.geometry([480, 95], expanded).unwrap();
+        let pinned = placement.resized(preview, expanded);
+        assert_eq!(pinned, [preview[0], preview[1], 480, 340]);
+        assert!(pinned[1] + pinned[3] <= 800);
+    }
+}
