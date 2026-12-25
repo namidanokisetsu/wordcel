@@ -243,6 +243,7 @@ enum Action {
     Pin {
         pinned: bool,
         focus: Option<bool>,
+        height: Option<u32>,
     },
     Fit {
         generation: Option<u64>,
@@ -276,6 +277,7 @@ enum Message {
     Pin {
         pinned: bool,
         focus: bool,
+        height: Option<u32>,
     },
     Fit(Option<u32>, Option<HoverAnchor>, Option<u64>),
     Close,
@@ -349,10 +351,11 @@ fn build_view(
                 Action::Settings { open } => {
                     let _ = actions.send_event(Message::Settings(open));
                 }
-                Action::Pin { pinned, focus } => {
+                Action::Pin { pinned, focus, height } => {
                     let _ = actions.send_event(Message::Pin {
                         pinned,
                         focus: focus.unwrap_or(true),
+                        height,
                     });
                 }
                 Action::BundlePick { export } if writable => {
@@ -1156,18 +1159,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             Event::UserEvent(Message::Close) => *control = ControlFlow::Exit,
-            Event::UserEvent(Message::Pin { pinned, focus }) => {
+            Event::UserEvent(Message::Pin { pinned, focus, height }) => {
                 #[cfg(not(any(windows, target_os = "macos")))]
-                let _ = focus;
+                let _ = (focus, height);
                 #[cfg(any(windows, target_os = "macos"))]
                 if let Some(session) = &live {
                     session
                         .pinned
                         .store(pinned, std::sync::atomic::Ordering::SeqCst);
-                    if session.excluded {
-                        scan::live::exclude(&window, !pinned || session.copies_automatically());
-                    }
                     if pinned {
+                        if let Some(height) = height {
+                            popup.fit(&window, Some(height), None);
+                        }
                         #[cfg(windows)]
                         popup.remember_source_focus(&window);
                         window.set_focusable(true);
@@ -1184,6 +1187,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             .store(0, std::sync::atomic::Ordering::SeqCst);
                         shown = 0;
                         scan::live::visible(&window, false);
+                        if session.excluded {
+                            scan::live::exclude(&window, true);
+                        }
                         #[cfg(windows)]
                         {
                             window.set_visible(false);
