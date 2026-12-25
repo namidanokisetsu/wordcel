@@ -19,30 +19,20 @@
 </div>
 <dialog id="tools" aria-label="Wordcel Settings">
 <nav>
-<header><svg xmlns="http://www.w3.org/2000/svg" viewBox="1 1 32 32">
-  <path fill="#000" stroke="#fff" stroke-width="2" stroke-linejoin="miter" d="M6 6H10V8H12V18H14V16H16V14H18V16H20V18H22V8H24V6H28V8H30V14H28V22H26V26H24V28H20V26H18V24H16V26H14V28H10V26H8V22H6V14H4V8H6Z"/>
-</svg>Wordcel</header>
 <div id="scope">
 <label for="language">Active profile</label>
 <select id="language"></select>
 <button id="new-profile">New</button><button id="manage-profile" data-page="switching" title="Edit profile">Edit</button>
 </div>
-<input id="settings-filter" type="search" placeholder="Search settings…" aria-label="Search settings">
 <div id="profile-settings">
-<button data-page="popup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4H21V20H3ZM3 9H21M9 9V20"/></svg>Popup</button>
-<button data-page="ocr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h6M15 4h6v5M3 15v5h6M15 20h6v-5M4 12h16"/></svg>Screen OCR</button>
-<button data-page="lookup" id="profile" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg>Text lookup</button>
-<button data-page="shortcuts" id="keys" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5H22V19H2ZM6 9h1m4 0h1m4 0h1M6 12h1m4 0h1m4 0h1M8 15h8"/></svg>Shortcuts</button>
-<button data-page="dictionaries" id="dictionaries" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3zM12 6v15"/></svg>Dictionaries</button>
-<button data-page="storage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14h18v6H3zM3 14l3-10h12l3 10m-5 3h1"/></svg>Storage</button>
+<button data-page="popup">Popup</button>
+<button data-page="ocr">Screen OCR</button>
+<button data-page="lookup" id="profile" hidden>Text lookup</button>
+<button data-page="shortcuts" id="keys" hidden>Shortcuts</button>
+<button data-page="dictionaries" id="dictionaries" hidden>Dictionaries</button>
 </div>
-<button data-page="startup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18M8 4v6M16 14v6"/></svg>General</button>
-<details id="extras"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 17.5h7M17.5 14v7"/></svg>Extras</summary>
+<button data-page="startup">General</button>
 <button data-page="audio" id="audio-options" hidden>Audio</button>
-</details>
-<details id="advanced"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/></svg>Advanced</summary>
-<button data-page="about">About</button>
-</details>
 </nav>
 <div id="settings-content">
 <div id="settings-title"></div>
@@ -50,37 +40,19 @@
 <div id="settings-page"></div>
 <aside id="preview-panel" hidden>
 <div id="preview-heading">Preview<div><button id="hover-mode" aria-pressed="true">Hover</button><button id="pin-mode" aria-pressed="false">Pinned</button></div></div>
-<div id="scene">
-<svg viewBox="0 0 430 420" preserveAspectRatio="xMidYMid slice" shape-rendering="crispEdges">
-<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#293453"/><stop offset=".48" stop-color="#716a91"/><stop offset=".67" stop-color="#dd9280"/><stop offset="1" stop-color="#202333"/></linearGradient></defs>
-<path fill="url(#sky)" d="M0 0H430V420H0Z"/><g id="town"></g>
-<path fill="#101321" d="M0 307H430V420H0Z"/>
-<path stroke="#69596a" stroke-width="2" d="M0 321H430M0 337H430"/>
-<path fill="#090d18" d="M0 354H430V420H0Z"/>
-<g fill="none" stroke="#151a2c"><path stroke-width="2" d="M0 92Q200 154 430 46M0 60Q200 118 430 29M0 138Q190 177 430 62"/>
-<path stroke-width="6" d="M45 317V53M18 72H133M96 72L45 108M392 299V100M353 111H430"/>
-<path stroke-width="3" d="M27 72V52M33 72V52M65 72V52M111 72V61M60 72L43 106M376 111L392 137M369 113V72"/>
-<path stroke-width="2" d="M0 44Q155 98 344 0M0 10L145 0M0 39Q153 94 328 0M0 144H165M0 150H165"/>
-</g></svg>
 <div id="sample"></div>
-<div id="caption" dir="auto"></div></div>
 </aside>
 </div>
 </div>
-<button id="reset-lookup">Reset Lookup…</button><button id="tools-close">Close</button>
+<button id="tools-close">Close</button>
 </dialog>
-<dialog id="storage"><h3 id="storage-total"></h3>
-<div id="bundle-controls" class="buttons" hidden>
-<button id="bundle-export">Back up all…</button><button id="bundle-import">Restore backup…</button><button id="bundle-stop" hidden>Stop</button></div>
-<p id="bundle-status" role="status"></p><div id="storage-list"></div><button id="manage-dictionaries">Manage dictionaries</button></dialog>
-<dialog id="about"><h3>Wordcel Rust Dev</h3><p>Wordcel contributors</p><p>GNU General Public License v3.0</p></dialog>
 <dialog id="audio-panel" aria-label="Audio">
 <div class="buttons"><button id="audio-pick">Open audio database</button><button id="audio-remove">Disconnect</button></div>
 <p id="audio-name"></p>
 <label id="preferred-source-row" hidden>Preferred recording source <select id="preferred-source"></select></label>
 <label>Volume <input id="audio-volume" type="number" min="0" max="100"> %</label>
 <label>Voice <select id="voice"></select></label>
-<p id="audio-error" role="status"></p><button id="audio-close">Close</button></dialog>
+<p id="audio-error" role="status"></p><button data-reset="audio">Reset audio settings</button><button id="audio-close">Close</button></dialog>
 <dialog id="create-profile" aria-labelledby="create-title">
 <form id="create-form">
 <h2 id="create-title">New profile</h2>
@@ -111,44 +83,39 @@
 <label id="ocr-choice">OCR model <select id="ocr-model"><option value="system">System OCR</option><option value="paddle">PaddleOCR</option></select></label>
 <label><input id="lookup-freeze" type="checkbox"> Freeze while held</label>
 <button id="scan" title="Hold Shift to scan · Click to pin · Esc to return" hidden>Scan</button></div>
+<section id="capture-options" class="ocr">
+<label><input id="tray-scan" type="checkbox"> Scan from tray</label>
+<label><input id="hover-startup" type="checkbox"> Start with saved hover area</label>
+<label><input id="auto-copy-hover" type="checkbox"> Auto-copy hover text</label>
+</section>
 <section id="appearance">
 <label>Theme <select id="theme"></select></label>
-<label>Text size <span id="zoom"><input type="range" id="scale-range" aria-label="Text size" min="70" max="200" step="5"><input id="scale" type="number" min="70" max="200" value="100"> %</span></label>
-<p>Theme and text size write appearance.css. Your popup.css is loaded afterward.</p>
-<div class="buttons"><button id="open-popup-css">Open popup.css</button><button id="reload-popup-css">Reload CSS</button></div>
+<label>Text size <span class="unit"><input id="scale" type="number" aria-label="Text size in percent" min="70" max="200" value="100"> %</span></label>
+<p class="settings-hint">Edit popup.css to override the popup’s appearance.</p>
+<button id="open-popup-css">Open popup.css</button>
 </section>
 <section id="display-options">
 <label><input id="closeOnCursorLeave" type="checkbox"> Close popup when cursor leaves</label>
-<label>Cursor grace area <input type="number" id="cursorCloseMargin" min="0" max="300" value="60"> px</label>
-<label><input id="snapScrolling" type="checkbox" title="Page between dictionary sections"> Snap scrolling</label>
+<label id="cursor-grace" hidden>Cursor grace area <span class="unit"><input type="number" id="cursorCloseMargin" min="0" max="300" value="60"> px</span></label>
+<label><input id="snapScrolling" type="checkbox"> Snap with Page Up and Page Down</label>
+<button data-reset="popup">Reset popup settings</button>
 </section>
-<details id="profile-reset"><summary>Restore defaults</summary>
-<select id="reset-scope" aria-label="Reset settings">
-<option value="popup">Popup</option><option value="shortcuts">Shortcuts</option>
-<option value="dictionaries">Dictionaries</option><option value="audio">Audio</option>
-
-<option value="profile">Entire profile</option></select>
-<button id="reset-profile">Reset</button></details>
 <p id="profile-error" role="status"></p>
 <div class="buttons"><button id="delete-profile">Delete</button>
-<button id="duplicate-profile">Duplicate</button><button id="cancel-profile">Close</button></div>
+<button id="duplicate-profile">Duplicate</button><button data-reset="profile">Reset profile settings</button><button id="cancel-profile">Close</button></div>
 </dialog>
 <dialog id="key-editor" aria-label="Scan keys">
-<label><input id="tray-scan" type="checkbox"> Scan from tray</label>
-<label><input id="freeze-scan" type="checkbox"> Freeze while held</label>
-<label>Hold to scan <button id="hold-key"></button> <button id="add-hold" title="Add alternative">+</button></label>
-<label>Pin <button id="pin-key"></button></label>
-<label>Dismiss <button id="dismiss-key"></button></label>
-<label><input id="hover-startup" type="checkbox"> Start with saved hover area</label>
-<label><input id="auto-copy-hover" type="checkbox"> Auto-copy hover text</label>
+<div class="shortcut-row"><span>Hold to scan</span><button id="hold-key" aria-label="Record hold-to-scan key"></button><button id="add-hold" title="Add alternative" aria-label="Add alternative scan key">+</button></div>
+<div class="shortcut-row"><span>Pin</span><button id="pin-key" aria-label="Record pin key"></button></div>
+<div class="shortcut-row"><span>Dismiss</span><button id="dismiss-key" aria-label="Record dismiss key"></button></div>
 <label id="reserve-option" hidden><input type="checkbox" id="reserve-keys" title="Applies to standalone function keys only. Games using raw input may still receive them."> Reserve function keys in fullscreen</label>
 <label id="scroll-option" hidden><input type="checkbox" id="scroll-keys" title="Up, Down, Page Up, Page Down, Home and End"> Scroll pinned entries with keys</label>
-<details id="shortcut-options" hidden><summary>Shortcuts</summary>
+<section id="shortcut-options" hidden>
 <div id="shortcut-list"></div>
 <div id="popup-keys"></div>
-<button id="shortcut-preset">Preset</button></details>
+<div class="buttons"><button id="shortcut-preset">Preset</button><button data-reset="shortcuts">Reset shortcuts</button></div></section>
 <p id="key-error" role="status"></p>
-<div class="buttons"><button id="default-keys">Defaults</button><button id="middle-key">Middle</button><button id="game-keys">F8–F10</button>
+<div class="buttons"><button id="default-keys">Default bindings</button><button id="middle-key">Middle</button><button id="game-keys">F8–F10</button>
 <button id="cancel-keys">Close</button></div>
 </dialog>
 <dialog id="confirm-remove" aria-label="Remove dictionary">
@@ -161,6 +128,14 @@
 <section id="installed-packs" hidden>
 <h3>Installed</h3>
 <div id="pack-list"></div>
+<button data-reset="dictionaries">Reset dictionary preferences</button>
 </section>
+<details id="storage">
+<summary>Backup and restore</summary>
+<p id="storage-total"></p>
+<div id="bundle-controls" class="buttons" hidden>
+<button id="bundle-export">Back up library…</button><button id="bundle-import">Restore backup…</button><button id="bundle-stop" hidden>Stop</button></div>
+<p id="bundle-status" role="status"></p><div id="storage-list"></div>
+</details>
 </dialog>
 </body></html>

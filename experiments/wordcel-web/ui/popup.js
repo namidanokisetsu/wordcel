@@ -34,7 +34,8 @@ function painted(id, start) {
         if (smokeVoice && current.preview) togglePin(false);
         const play = current.article.querySelector('[data-speak="headword"]');
         if (play && id && (smokeVoice || recordings.hasDatabase(current))) {
-            ready.push(recordings.exercise(play, smokeVoice).then(result => { playback = result; }));
+            ready.push(recordings.exercise(play, smokeVoice === "default" ? undefined : smokeVoice)
+                .then(result => { playback = result; }));
         }
         for (const image of current.article.querySelectorAll("img")) ready.push(image.decode().catch(() => {}));
     }
@@ -491,7 +492,7 @@ function updatePopup(id, prefs) {
 }
 
 function applyDisplay(article, page) {
-    article.classList.toggle("snap", page.data.display?.snapScrolling !== false);
+    article.classList.toggle("snap", page.data.display?.snapScrolling === true);
 }
 
 function display(article, html, page = current) {
@@ -626,7 +627,7 @@ element("bundle-import").onclick = () => send("bundlepick",{export:false});
 element("bundle-stop").onclick = () => send("canceljob");
 function refreshPacks(data) {
     packs = data.packs;
-    navigation.storage({});
+    navigation.storage();
     popupPreview.invalidate();
     for (const code of data.languages) {
         if (![...language.options].some(o => o.value === code)) {
@@ -696,6 +697,7 @@ dictionaries.onclick = () => {
         packList.append(row);
     }
     packControls();
+    navigation.storage();
     navigation.present(packDialog);
 };
 function savePacks() {
@@ -825,8 +827,15 @@ element("create-form").onsubmit = event => {
         lookup:{paddle:sourceSelect.value === "tr" && !!profiles[activeProfile]?.paddleInstalled}});
 };
 const displayOptions = [...element("display-options").querySelectorAll("input[type=checkbox]")];
-element("open-popup-css").onclick = () => send("popupcss", {profile:activeProfile,open:true});
-element("reload-popup-css").onclick = () => send("popupcss", {profile:activeProfile,open:false});
+let editingCss;
+element("open-popup-css").onclick = () => {
+    editingCss = activeProfile;
+    send("popupcss", {profile:activeProfile,open:true});
+};
+window.addEventListener("focus", () => {
+    if (editingCss === activeProfile && tools.open)
+        send("popupcss", {profile:activeProfile,open:false});
+});
 function changeProfile(operation) {
     if (!["lookup","popup","save"].includes(operation)) { ++revision; pending = null; }
     send("profile", {id:language.value, operation, name:profileName.value, source:profiles?.[language.value]?.language || language.value, target:target.value,
@@ -837,13 +846,16 @@ function changeProfile(operation) {
 profileEditor.onchange = event => {
     const field = event.target;
     if (!field.reportValidity()) return;
-    if (field.closest(".lookup")) changeProfile("lookup");
-    else if (field.closest("#appearance,#display-options")) changeProfile("popup");
+    if (field.closest("#capture-options")) {
+        const keys = {...(scanKeys[activeProfile] || standardKeys),
+            manual_only:!element("tray-scan").checked,auto_copy:element("auto-copy-hover").checked};
+        send("scankeys",{language:activeProfile,keys,startup:element("hover-startup").checked});
+    } else if (field.closest(".lookup")) changeProfile("lookup");
+    else if (field.closest("#appearance,#display-options")) {
+        element("cursor-grace").hidden = !element("closeOnCursorLeave").checked;
+        changeProfile("popup");
+    }
     else if (field === profileName || field === target) changeProfile("save");
-};
-element("reset-lookup").onclick = () => {
-    element("lookup-freeze").checked = false;
-    changeProfile("lookup");
 };
 function populate(data) {
     profiles = data.profiles;
@@ -882,11 +894,9 @@ element("profile").onclick = () => {
 
 
     profileName.value = language.selectedOptions[0].text;
-    for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? field.id === "snapScrolling";
-    const showJapanese = () => {
-        for (const node of profileEditor.querySelectorAll("[data-japanese]"))
-            node.hidden = ![source, target.value].includes("ja");
-    };
+    for (const field of displayOptions) field.checked = Boolean(profiles[id]?.display?.[field.id]);
+    element("cursor-grace").hidden = !element("closeOnCursorLeave").checked;
+    showCaptureOptions(id);
     element("lookup-freeze").checked = scanKeys[id]?.refresh === false;
     element("search-all").checked = Boolean(profiles[id]?.searchAll);
     element("automaticSelection").checked = Boolean(profiles[id]?.automaticSelection);
@@ -898,23 +908,28 @@ element("profile").onclick = () => {
     paddle.disabled = !profiles[id]?.paddleInstalled;
     paddle.text = paddle.disabled ? "PaddleOCR (not installed)" : "PaddleOCR (local)";
     element("ocr-choice").hidden = source !== "tr";
-    showJapanese();
-    target.onchange = showJapanese;
     element("profile-error").textContent = "";
-    element("profile-reset").open = false;
-    resetScope.value = "popup";
-    resetScope.onchange();
     element("delete-profile").textContent = "Delete";
     element("delete-profile").disabled = language.length < 2;
     navigation.present(profileEditor);
     if (!tools.open || tools.dataset.page === "switching") profileName.select();
 };
-const resetScope = element("reset-scope"), resetProfile = element("reset-profile");
-resetScope.onchange = () => resetProfile.textContent = "Reset";
-resetProfile.onclick = () => {
-    if (resetProfile.textContent === "Reset") resetProfile.textContent = "Confirm reset";
-    else changeProfile("reset-" + resetScope.value);
-};
+function showCaptureOptions(profile) {
+    element("tray-scan").checked = !scanKeys[profile]?.manual_only;
+    element("hover-startup").checked = hoverStartup;
+    element("auto-copy-hover").checked = Boolean(scanKeys[profile]?.auto_copy);
+}
+for (const button of document.querySelectorAll("[data-reset]")) {
+    const initial = button.textContent;
+    button.onblur = () => button.textContent = initial;
+    button.onclick = () => {
+        if (button.textContent === initial) button.textContent = "Confirm reset";
+        else {
+            button.textContent = initial;
+            changeProfile("reset-" + button.dataset.reset);
+        }
+    };
+}
 element("cancel-profile").onclick = () => profileEditor.close();
 element("delete-profile").onclick = event => {
     if (event.target.textContent === "Delete") event.target.textContent = "Confirm delete";
@@ -927,7 +942,7 @@ let scanKeys = {}, draftKeys, recording, hoverStartup = false;
 const keyLabel = code => code.split(",").map(group => group.split("+").map(key =>
     key.replace(/^Key/, "").replace(/(Left|Right)$/, " $1")).join("+")).join(" / ");
 let shortcuts = {}, draftShortcuts = {}, shortcutKey = null;
-const shortcutLabels = {search:"Search", grab:"Grab text", hover:"Hover scan", copyHover:"Copy hover area", scan:"Toggle Scan", next:"Next profile", previous:"Previous profile"};
+const shortcutLabels = {search:"Search", grab:"Grab text", hover:"Hover scan", copyHover:"Copy hover area", scan:"Toggle scan", next:"Next profile", previous:"Previous profile"};
 const popupLabels = {back:"Back", replay:"Replay"};
 let shortcutPreset = {};
 function shortcutSettings(data) {
@@ -940,19 +955,26 @@ function shortcutRows(active = null) {
     shortcutKey = active;
     for (const [id, title, labels] of [["shortcut-list","Global",shortcutLabels],["popup-keys","Popup",popupLabels]]) {
         const list = element(id);
-        list.replaceChildren(title);
+        const heading = document.createElement("h3");
+        heading.textContent = title;
+        list.replaceChildren(heading);
         for (const [name, label] of Object.entries(labels)) {
-            const row = document.createElement("label");
+            const row = document.createElement("div"), title = document.createElement("span");
+            row.className = "shortcut-row";
+            title.textContent = label;
             const record = document.createElement("button"), clear = document.createElement("button");
             record.textContent = active === name ? "Press keys" : keyLabel(draftShortcuts[name] || "Off");
+            record.setAttribute("aria-label", label + " shortcut: " + record.textContent);
             record.onclick = () => {
                 showKeys(draftKeys);
                 shortcutRows(active === name ? null : name);
             };
             clear.textContent = "×";
-            clear.title = "Disable";
+            clear.title = "Disable " + label;
+            clear.setAttribute("aria-label", "Disable " + label + " shortcut");
+            clear.hidden = !draftShortcuts[name];
             clear.onclick = () => { draftShortcuts[name] = ""; saveShortcuts(); };
-            row.append(label + " ", record, " ", clear);
+            row.append(title, record, clear);
             list.append(row);
         }
     }
@@ -975,9 +997,6 @@ function showKeys(keys, active = null) {
     if (shortcutKey) shortcutRows();
     recording = active;
     modifiers = []; alternative = false;
-    element("tray-scan").checked = !keys.manual_only;
-    element("freeze-scan").checked = keys.refresh === false;
-    element("auto-copy-hover").checked = Boolean(keys.auto_copy);
     element("reserve-keys").checked = Boolean(keys.reserve);
     element("scroll-keys").checked = Boolean(keys.scroll);
     element("key-error").textContent = "";
@@ -988,7 +1007,6 @@ function showKeys(keys, active = null) {
     }
 }
 element("keys").onclick = () => {
-    element("hover-startup").checked = hoverStartup;
     draftShortcuts = {...shortcuts};
     shortcutRows();
     showKeys(scanKeys[language.value] || standardKeys);
@@ -1044,17 +1062,14 @@ keyEditor.onkeydown = event => {
     }
     captureKey([...modifiers, event.code].join("+"));
 };
-element("tray-scan").onchange = event => draftKeys.manual_only = !event.target.checked;
-element("freeze-scan").onchange = event => draftKeys.refresh = !event.target.checked;
-element("auto-copy-hover").onchange = event => draftKeys.auto_copy = event.target.checked;
 element("reserve-keys").onchange = event => draftKeys.reserve = event.target.checked;
 element("scroll-keys").onchange = event => draftKeys.scroll = event.target.checked;
 function saveKeys(keys) {
     if (keys) showKeys(keys);
-    send("scankeys", {language:activeProfile, keys:draftKeys, startup:element("hover-startup").checked});
+    send("scankeys", {language:activeProfile, keys:draftKeys, startup:hoverStartup});
 }
 keyEditor.onchange = () => saveKeys();
-element("default-keys").onclick = () => saveKeys(standardKeys);
+element("default-keys").onclick = () => saveKeys({...draftKeys,...standardKeys});
 element("middle-key").onclick = () => saveKeys({...draftKeys, hold:"Middle"});
 element("game-keys").onclick = () => saveKeys({...draftKeys, hold:"F8", pin:"F9", dismiss:"F10"});
 element("cancel-keys").onclick = () => keyEditor.close();
@@ -1109,75 +1124,47 @@ function snapping(box) {
     return box?.classList.contains("snap") && !current.preview && !current.kanjiPanel;
 }
 
-function scrollEntry(box, code, pixels) {
-    const css = getComputedStyle(box);
-    const line = parseFloat(css.lineHeight) || parseFloat(css.fontSize);
-    const height = box.clientHeight;
-    const page = Math.max(line, height - line);
-    const delta = pixels ?? ({33:-page, 34:page, 38:-line, 40:line})[code];
+function scrollEntry(box, code) {
     if (code === 35 || code === 36) {
         box.scrollTop = code === 35 ? box.scrollHeight : 0;
         return;
     }
-    if (!delta) return;
-    if (!snapping(box)) {
-        box.scrollTop += delta;
+    const css = getComputedStyle(box);
+    const line = parseFloat(css.lineHeight) || parseFloat(css.fontSize);
+    const height = box.clientHeight;
+    const max = Math.max(0, box.scrollHeight - height);
+    if (!max) return;
+    const page = Math.max(line, height - line);
+    if (code === 38 || code === 40 || !snapping(box)) {
+        box.scrollTop += {33:-page,34:page,38:-line,40:line}[code] || 0;
         return;
     }
-    const y = box.scrollTop, origin = box.getBoundingClientRect().top;
-    const top = node => Math.round(node.getBoundingClientRect().top - origin + y);
-    const groups = [...box.querySelectorAll(".word-group")].filter(node => node.offsetHeight);
-    const max = box.scrollHeight - height;
-    const starts = groups.map((group,i) => i ? Math.min(max, top(group)) : 0);
-    if (code === 33 || code === 34) {
-        const stops = new Set([0,max]);
-        groups.forEach((group,i) => {
-            const header = group.querySelector(":scope > .headword:first-child")?.offsetHeight || 0;
-            const usable = Math.max(line, height - header);
-            const step = usable - Math.min(usable / 3, 2 * line);
-            const sources = [...group.querySelectorAll(".dictionary")].filter(node => node.offsetHeight);
-            const positions = [starts[i], ...sources.slice(1).map(node => top(node) - header)];
-            positions.forEach((start,j) => {
-                const end = positions[j+1] ?? starts[i+1] ?? max + usable;
-                stops.add(start);
-                if (end - start <= usable) return;
-                for (let pos = start + step; pos < end - usable; pos += step) stops.add(Math.round(pos));
-                stops.add(Math.round(end - usable));
-            });
+    const y = box.scrollTop;
+    const origin = box.getBoundingClientRect().top - y;
+    const stop = value => Math.max(0, Math.min(max, Math.round(value)));
+    const stops = new Set([0,max]);
+    for (const group of box.querySelectorAll(".word-group")) {
+        if (!group.offsetHeight) continue;
+        const bounds = group.getBoundingClientRect();
+        const header = group.querySelector(":scope > .headword")?.offsetHeight || 0;
+        const usable = Math.max(line, height - header);
+        const stride = usable - Math.min(usable / 3, 2 * line);
+        const sources = [...group.querySelectorAll(".dictionary")].filter(node => node.offsetHeight);
+        const starts = [bounds.top - origin, ...sources.slice(1).map(node => node.getBoundingClientRect().top - origin - header)];
+        starts.forEach((start, i) => {
+            stops.add(stop(start));
+            const last = Math.min(max, (starts[i+1] ?? bounds.bottom - origin) - usable);
+            if (last <= start) return;
+            for (let position = start + stride; position < last; position += stride)
+                stops.add(stop(position));
+            stops.add(stop(last));
         });
-        const sorted = [...stops].sort((a,b) => a - b);
-        box.scrollTop = !groups.length ? y + delta : delta > 0
-            ? sorted.find(pos => pos > y + .5) ?? max
-            : sorted.reverse().find(pos => pos < y - .5) ?? 0;
-        return;
     }
-    // Wheel and arrows finish the visible entry before crossing to the next headword.
-    const next = starts.find(pos => pos > y + .5);
-    const prev = starts.reverse().find(pos => pos < y - .5) ?? 0;
-    let target = y + delta;
-    if (delta > 0 && next !== undefined) {
-        target = next - height <= y + .5 ? next : Math.min(target, next - height);
-    } else if (delta < 0) {
-        target = Math.max(prev, starts.some(pos => Math.abs(pos - y) <= .5) ? y - height : target);
-    }
-    box.scrollTop = target;
-    return target !== y && (starts.includes(target) || target === next - height);
+    const sorted = [...stops].sort((a,b) => a - b);
+    box.scrollTop = code === 34
+        ? sorted.find(position => position > y + .5) ?? max
+        : sorted.reverse().find(position => position < y - .5) ?? 0;
 }
-
-const wheelBoundaries = new WeakMap();
-pages.addEventListener("wheel", event => {
-    const box = event.target.closest("article");
-    if (!snapping(box) || !event.deltaY || chordModifiers(event).length || !box.querySelector(".word-group + .word-group")) return;
-    event.preventDefault();
-    const direction = Math.sign(event.deltaY);
-    const wheelBoundary = wheelBoundaries.get(box);
-    const held = wheelBoundary?.direction === direction &&
-        event.timeStamp - wheelBoundary.time < 180;
-    const unit = event.deltaMode === 2 ? box.clientHeight : event.deltaMode === 1 ? parseFloat(getComputedStyle(box).fontSize) : 1;
-    if (held || scrollEntry(box, 0, event.deltaY * unit))
-        wheelBoundaries.set(box, {direction, time:event.timeStamp});
-    else wheelBoundaries.delete(box);
-}, {passive:false});
 
 window.scrollScan = code => {
     if (!beforeScan || !pinned || !current || document.querySelector("dialog[open]")) return;
@@ -1236,7 +1223,7 @@ window.receive = data => {
             (data.export ? "Exporting…" : "Importing…") : data.export ? "Exported" : "Imported");
         if (!data.busy && !data.error && !data.export) {
             refreshPacks(data);
-            if (element("storage").open) navigation.refresh();
+            if (packDialog.open) dictionaries.onclick();
         }
     } else if (["audio","clip","audioChoices"].includes(data.type)) recordings.receive(data);
     else if (data.type === "login") {
@@ -1304,7 +1291,7 @@ window.receive = data => {
 
         packs = data.packs;
         populate(data);
-        navigation.storage({});
+        navigation.storage();
         popupPreview.invalidate();
         navigation.refresh(created && !dictionaries.hidden ? "dictionaries" : undefined);
         if (data.type === "setup" && smokeSetup) {
@@ -1324,11 +1311,12 @@ window.receive = data => {
         element("key-error").textContent = data.error || data.shortcutError || "";
         if (!data.error) shortcutSettings(data);
     } else if (data.type === "keys") {
-        if (data.error) element("key-error").textContent = data.error;
+        if (data.error) element(keyEditor.open ? "key-error" : "profile-error").textContent = data.error;
         else {
             element("key-error").textContent = "";
             scanKeys[data.profile] = data.keys;
             hoverStartup = Boolean(data.hoverStartup);
+            if (profileEditor.open) showCaptureOptions(data.profile);
             keyHint();
         }
     } else if (data.type === "scan") {
@@ -1490,7 +1478,7 @@ pages.onmouseup = event => {
 pages.onkeydown = event => {
     const code = {PageUp:33, PageDown:34, ArrowUp:38, ArrowDown:40}[event.key];
     const box = event.target.closest("article");
-    if (code && snapping(box) && !chordModifiers(event).length && !event.target.closest("input,textarea,select,[contenteditable]")) {
+    if ((code === 33 || code === 34) && snapping(box) && !chordModifiers(event).length && !event.target.closest("input,textarea,select,[contenteditable]")) {
         event.preventDefault();
         scrollEntry(box, code);
     }

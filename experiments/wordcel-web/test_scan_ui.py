@@ -31,7 +31,7 @@ window.onload = () => {
         check(!element("more") && !element("copy") && !!element("dismiss"), "only close and Back in lookup footer");
         navigation.open();
         check(tools.open && tools.dataset.page === "popup" && element("profile-editor").open, "open popup settings");
-        check(element("caption").querySelector("mark").textContent === "出発", "Japanese preview");
+        check(popupPreview.page().article.querySelector("h2").textContent === "出発", "Japanese preview");
         check(popupPreview.page().preview && !current, "preview independent of lookup");
         element("pin-mode").click();
         check(!popupPreview.page().preview && popupPreview.page().article.querySelector(".examples-section").open,
@@ -42,7 +42,7 @@ window.onload = () => {
         check(!element("lookup-freeze").checked, "live scan by default");
         element("lookup-freeze").click();
         check(sent.at(-1).operation === "lookup" && sent.at(-1).lookup.refresh === false, "save freeze immediately");
-        element("reset-lookup").click();
+        element("lookup-freeze").click();
         check(sent.at(-1).lookup.refresh, "reset to live scan");
         tools.querySelector('[data-page="startup"]').click();
         element("login").click();
@@ -169,14 +169,13 @@ window.onload = () => {
         markPreviewMeanings(homonyms);
         check(homonyms.querySelectorAll("li").length === 3 && homonyms.querySelector("i").textContent === "eskimiş"
             && homonyms.querySelector('li[data-preview-meaning="3"]').textContent === "Pazar" && !homonyms.textContent.includes("hal"), "group repeated homonyms");
-        const filter = element("settings-filter");
-        filter.value = "font";
-        filter.oninput();
         const popup = tools.querySelector('button[data-page="popup"]');
-        check(!popup.classList.contains("filtered") && element("profile").classList.contains("filtered"), "search settings");
         popup.click();
         check(tools.dataset.page === "popup", "popup settings");
         check(element("language").offsetWidth && element("manage-profile").offsetWidth, "profile switcher stays visible");
+        check(tools.querySelectorAll("#profile-editor #display-options [data-reset]").length === 1 &&
+            element("profile-editor").querySelector('[data-reset="profile"]').parentElement.offsetHeight === 0,
+            "Popup settings expose only their own reset");
         const previewArticle = popupPreview.page().article;
         receive({version:1,type:"sample",owner:"ja",id:999,full:"stale"});
         check(popupPreview.page().article === previewArticle, "ignore stale preview");
@@ -189,7 +188,8 @@ window.onload = () => {
         check(popupPreview.page().article === previewArticle, "theme preserves preview");
         element("open-popup-css").click();
         check(sent.at(-1).action === "popupcss" && sent.at(-1).open, "open profile CSS");
-        element("reload-popup-css").click();
+        window.dispatchEvent(new Event("focus"));
+        check(sent.at(-1).action === "popupcss" && !sent.at(-1).open, "reload CSS on return");
         receive({version:1,type:"popupCss",profile:"ja",styles:[":root { --background:#100D17 }",":root { --background:#123456 }"]});
         check(getComputedStyle(document.body).backgroundColor === "rgb(18, 52, 86)", "user CSS loaded after managed appearance");
         tools.querySelector('[data-page="dictionaries"]').click();
@@ -210,7 +210,7 @@ window.onload = () => {
         check(sent.at(-1).order.join() === "wty-ja-en,jmdict" && sent.at(-1).disabled.join() === "wty-ja-en","save visible dictionaries");
         packList.querySelector("input").click();
         check(sent.at(-1).disabled.length === 0, "save enabled dictionary");
-        tools.querySelector('[data-page="storage"]').click();
+        element("storage").open = true;
         receive({version:1,type:"bundle",busy:true,export:true});
         check(element("bundle-import").disabled && !element("bundle-stop").hidden,"bundle progress");
         element("bundle-stop").click();
@@ -236,11 +236,10 @@ window.onload = () => {
         check(sent.at(-1).preferred === "A", "save preferred recording");
         element("audio-close").click();
         element("keys").click();
-        element("shortcut-options").open = true;
         element("shortcut-preset").click();
         element("shortcut-list").querySelector("button").click();
         keyEditor.dispatchEvent(new KeyboardEvent("keydown",{code:"KeyS",ctrlKey:true,bubbles:true}));
-        element("shortcut-list").querySelector("label:last-child button:last-child").click();
+        element("shortcut-list").querySelector(".shortcut-row:last-child button:last-child").click();
         const bindings = sent.at(-1).bindings;
         check(bindings.search === "Control+KeyS" && bindings.previous === "" && bindings.next === "Control+PageDown", "shortcuts");
         receive({version:1,type:"shortcuts",shortcuts:bindings});
@@ -252,20 +251,21 @@ window.onload = () => {
         keyEditor.dispatchEvent(new MouseEvent("mousedown",{button:1,bubbles:true}));
         check(draftKeys.hold === "Control+Shift,Middle", "alternative binding");
         element("game-keys").click();
-        element("tray-scan").click();
-        element("freeze-scan").click();
         element("scroll-keys").click();
         element("reserve-keys").click();
         element("hold-key").click();
         keyEditor.dispatchEvent(new KeyboardEvent("keydown",{code:"F7",bubbles:true}));
-        element("auto-copy-hover").click();
-        check(sent.at(-1).keys.auto_copy, "save auto-copy independently");
         const saved = sent.at(-1);
         check(saved.language === "game" && saved.keys.hold === "F7" && saved.keys.pin === "F9"
-            && saved.keys.dismiss === "F10" && saved.keys.scroll && saved.keys.reserve && saved.keys.manual_only && saved.keys.refresh === false, "keys");
+            && saved.keys.dismiss === "F10" && saved.keys.scroll && saved.keys.reserve, "keys");
         receive({version:1,type:"keys",profile:"game",keys:saved.keys});
         check(keyEditor.open, "keep shortcut controls open");
+        check(element("shortcut-list").querySelector(".shortcut-row").tagName === "DIV", "shortcut controls have independent hit areas");
         element("cancel-keys").click();
+        element("profile").click();
+        element("auto-copy-hover").click();
+        check(sent.at(-1).keys.auto_copy && sent.at(-1).keys.hold === "F7", "save auto-copy independently");
+        profileEditor.close();
         query.value = "original";
         element("scan").click();
         check(sent.at(-1).action === "scan" && sent.at(-1).language === "game", "start");
@@ -398,7 +398,7 @@ window.onload = () => {
         back.click();
         scrollScan(36);
         check(current.article.scrollTop === 0, "home");
-        function checkSnap(scan) {
+        function checkSnap() {
             const box = current.article;
             const body = box.firstElementChild;
             const saved = [...body.childNodes];
@@ -406,29 +406,21 @@ window.onload = () => {
                 '<div class="dictionaries"><section class="dictionary">one</section>' +
                 '<section class="dictionary">two</section></div></section>';
             body.innerHTML = group + group;
-            const [first, second] = body.children;
-            const pageKey = key => scan ? scrollScan(key === "PageDown" ? 34 : 33) :
-                box.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true}));
-            const wheel = dy => box.dispatchEvent(new WheelEvent("wheel",{deltaY:dy,bubbles:true,cancelable:true}));
-            pageKey("PageDown");
-            const topOf = node => node.getBoundingClientRect().top;
-            check(Math.abs(topOf(first.querySelector(".dictionary + .dictionary")) -
-                first.firstElementChild.getBoundingClientRect().bottom) < 1, "dictionary below sticky header");
-            pageKey("PageUp");
-            check(!box.scrollTop, "previous dictionary");
-            check(!wheel(40) && Math.abs(topOf(second) - topOf(box)) < 1, "next headword");
-            wheel(-40);
-            check(!box.scrollTop, "previous headword");
-            first.querySelector(".dictionary").style.height = (box.clientHeight * 3) + "px";
-            pageKey("PageDown");
-            check(box.scrollTop > 0 && box.scrollTop < box.clientHeight, "long definition overlap");
-            box.classList.remove("snap");
-            check(wheel(40), "native wheel when disabled");
             box.classList.add("snap");
+            box.scrollTop = 0;
+            const wheel = dy => box.dispatchEvent(new WheelEvent("wheel",{deltaY:dy,bubbles:true,cancelable:true}));
+            check(box.scrollHeight === box.clientHeight, "short results share the same viewport");
+            scrollScan(34);
+            check(box.scrollTop === 0 && wheel(40), "short results have no artificial page stops");
+            body.querySelector(".dictionary").style.height = (box.clientHeight * 3) + "px";
+            scrollScan(34);
+            check(box.scrollTop > 0 && box.scrollTop < box.clientHeight, "long definition keeps page overlap");
+            scrollScan(33);
+            check(!box.scrollTop && wheel(40), "wheel stays native with keyboard snapping");
             body.replaceChildren(...saved);
             box.scrollTop = 0;
         }
-        checkSnap(true);
+        checkSnap();
         unpinScan();
         window.switchProfile("ja");
         check(sent.at(-1).operation === "select" && sent.at(-1).id === "ja", "tray profile");

@@ -74,12 +74,12 @@ fn part(node: &Value) -> Option<String> {
         "conj" => "conjunction",
         "intj" => "interjection",
         "num" => "numeral",
-        "propn" => "proper noun",
+        "propn" | "name" => "proper noun",
         v @ ("noun" | "proper noun" | "verb" | "adjective" | "adverb" | "pronoun"
         | "determiner" | "article" | "preposition" | "postposition" | "conjunction"
         | "interjection" | "numeral" | "particle" | "prefix" | "suffix" | "affix"
-        | "phrase" | "expression" | "name" | "i-adjective" | "na-adjective"
-        | "auxiliary verb" | "copula" | "counter" | "suru") => v,
+        | "phrase" | "expression" | "i-adjective" | "na-adjective" | "auxiliary verb"
+        | "copula" | "counter" | "suru") => v,
         _ if explicit || data["content"] == "part-of-speech-info" => raw,
         _ if ["godan", "ichidan", "nidan", "yodan", "suru", "kuru"]
             .iter()
@@ -148,6 +148,7 @@ pub(super) fn heading(entry: &Entry, out: &mut String) -> Vec<usize> {
                 "v" => "verb",
                 "adv" => "adverb",
                 "adj" => "adjective",
+                "name" => "proper noun",
                 _ => continue,
             };
             parts.insert(name.to_string());

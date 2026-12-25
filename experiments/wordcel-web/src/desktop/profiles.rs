@@ -22,7 +22,7 @@ impl Default for DisplayPrefs {
     fn default() -> Self {
         Self {
             appearance: Default::default(),
-            snap_scrolling: true,
+            snap_scrolling: false,
             close_on_cursor_leave: false,
             cursor_close_margin: 60,
         }

@@ -30,7 +30,7 @@ For subtitles, enable **Hover scan** in the tray menu, select an area, then
 hover over words. Use **Copy hover area** from the tray or assign it a shortcut
 in **Shortcuts** to copy the current text in that area. For a one-off area,
 choose **Grab text** and drag over it. Enable **Auto-copy hover text** in
-**Shortcuts** to copy each stable change in the area as it appears.
+**Screen OCR** to copy each stable change in the area as it appears.
 
 Click the tray/menu-bar icon to open Search; right-click for the menu.
 Closing Search leaves Wordcel running. Choose **Quit** in the menu to exit.
@@ -44,7 +44,8 @@ or **Space** to play. Right-click for recording sources or **Read with**.
 In **Audio**, choose **Open audio database**, set the volume, and pick a voice.
 Wordcel searches all sources in the database and uses speech when it finds no
 matching word and reading. **Preferred recording source** sets which source
-Wordcel checks first. Turkish profiles can select **EMA Lightning** for offline speech.
+Wordcel checks first. Turkish profiles use **EMA Lightning** by default when
+available. Choose **System default** to use the operating system's voice.
 
 ## Essential settings
 
@@ -57,18 +58,17 @@ Use **Active profile** in Settings to switch profiles. Changes save automaticall
 | Import or remove a dictionary | **Dictionaries** |
 | Keyboard and mouse shortcuts | **Shortcuts** |
 | Theme, text size and cursor grace area | **Popup** |
-| Recording database and voice | **Extras > Audio** |
+| Recording database and voice | **Audio** |
 | Start at login and preload OCR | **General** |
-| Dictionary sizes and backups | **Storage** |
+| Dictionary sizes and backups | **Dictionaries > Backup and restore** |
 
 Popups stay open when the cursor leaves unless you enable **Close popup when
 cursor leaves**. Set **Cursor grace area** in the same panel.
 
 ## Popup CSS
 
-Choose **Popup > Open popup.css**. Theme and Text size write Wordcel's
-`appearance.css`, and `popup.css` loads after it. Save your changes, then click
-**Reload CSS**. Use `body.preview` for the hover preview,
+Choose **Popup > Open popup.css** to override the popup’s appearance. Save your
+changes, then return to Settings. Use `body.preview` for the hover preview,
 `body.from-hover:not(.preview)` for the pinned popup, and
 `body:not(.from-hover)` for Search. Back restores the previous lookup in the
 current popup or Search layout.

@@ -8,7 +8,7 @@ fn managed_css(appearance: &Appearance) -> String {
         "Dracula" => ("dark", ["#100D17", "#F8F8F2", "#FF92D0", "#C8ACFF"]),
         "EVA" => ("dark", ["#1C102D", "#F4F1FF", "#B8FF3D", "#C09AFF"]),
         "Light" => ("light", ["#FFFFFF", "#202020", "#202020", "#606060"]),
-        _ => ("dark", ["#000000", "#FFFFFF", "#FFFFFF", "#B8B8B8"]),
+        _ => ("dark", ["#1B1C1E", "#ECEDEF", "#F4F4F5", "#B9BEC6"]),
     };
     let scale = f64::from(appearance.scale.clamp(70, 200)) / 100.;
     format!(

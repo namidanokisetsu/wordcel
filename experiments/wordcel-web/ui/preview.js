@@ -1,9 +1,9 @@
 "use strict";
 
-// The marked word is the lookup key. Keep the subtitle visible even without a pack.
+// The marked word is the lookup key.
 const subtitles = {
     en:"When does the last train *depart*?",
-    tr:"Son tren saat kaçta *kalkıyor*?",
+    tr:"Rüzgâr bir *yaprak* savurdu.",
     ja:"終電は何時に*出発*しますか？",
     zh:"末班车几点*出发*？", cmn:"末班车几点*出发*？", yue:"尾班車幾點*出發*？",
     ko:"막차는 몇 시에 *출발*하나요?",
@@ -67,12 +67,10 @@ function settingsPreview(element, send) {
             if (kanji) return showKanji(kanji.closest("h2"), kanji.textContent, page);
             if (!pinned && !event.target.closest("summary,button") && getSelection().isCollapsed) mode(true);
         };
-        drawStation(element("town"));
     }
     function mode(value) {
         if (!value && page) closeKanji(page);
         pinned = value;
-        element("tools").classList.toggle("show-pinned", pinned);
         element("hover-mode").setAttribute("aria-pressed", String(!pinned));
         element("pin-mode").setAttribute("aria-pressed", String(pinned));
         update();
@@ -92,10 +90,6 @@ function settingsPreview(element, send) {
             const lang = Object.hasOwn(subtitles, localized) ? localized : "en";
             const [before, word, after] = subtitles[lang].split("*");
             example = {source:lang, text:word, context:before + word + after};
-            const mark = document.createElement("mark");
-            mark.textContent = word;
-            element("caption").lang = lang;
-            element("caption").replaceChildren(before, mark, after);
             page = null;
             host.hidden = true;
             const id = ++request;
@@ -144,32 +138,4 @@ function settingsPreview(element, send) {
             update();
         }
     };
-}
-
-function drawStation(group) {
-    let seed = 47;
-    const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-    const pick = max => Math.floor(random() * max);
-    const paths = [];
-    function rect(x, y, w, h, color) {
-        paths.push(`<path fill="${color}" d="M${x} ${y}h${w}v${h}h-${w}Z"/>`);
-    }
-    for (let i = 0; i < 54; i++) rect(pick(430), pick(143), i % 4 ? 1 : 2, 1, "#c7c7df");
-    for (let i = 0; i < 22; i++) rect(pick(430), 135 + pick(60), pick(83), 1 + pick(3), "#ab8396");
-    for (const [layer, color] of ["#5e526e","#36334f","#1a2036"].entries()) {
-        for (let x = -7; x < 430;) {
-            const y = 186 + pick(76) + layer * 28, width = 14 + pick(34);
-            rect(x, y, width, 320-y, color);
-            rect(x+5, y-6, 9, 7, color);
-            if (random() > .6) {
-                rect(x+10, y-23, 1, 18, color);
-                rect(x+10, y-24, 2, 2, "#fe735e");
-            }
-            for (let col = x+4; col < x+width-4; col += 7)
-                for (let row = y+5; row < 310; row += 9)
-                    if (random() > .64) rect(col, row, 4, 4, random() > .5 ? "#ffc18a" : "#979ac1");
-            x += width + 2;
-        }
-    }
-    group.innerHTML = paths.join("");
 }

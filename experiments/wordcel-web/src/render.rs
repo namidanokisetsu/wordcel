@@ -46,15 +46,15 @@ fn display_heading<'a>(language: &str, word: &'a str, reading: &'a str) -> (&'a 
     }
 }
 
-fn flush_labels(labels: &mut indexmap::IndexSet<&str>, out: &mut String) {
+fn flush_labels(labels: &mut indexmap::IndexSet<&str>, topics: bool, out: &mut String) {
     if !labels.is_empty() {
-        let text = labels.drain(..).collect::<Vec<_>>().join(" · ");
-        write!(
-            out,
-            r#"<span class="grammar-label">[{}]</span>"#,
-            escape(&text)
-        )
-        .unwrap();
+        let text = escape(&labels.drain(..).collect::<Vec<_>>().join(" · "));
+        let (class, text) = if topics {
+            ("grammar-label topic-label", text)
+        } else {
+            ("grammar-label", format!("[{text}]"))
+        };
+        write!(out, r#"<span class="{class}">{text}</span>"#).unwrap();
     }
 }
 
@@ -66,20 +66,33 @@ fn children_html(
     images: &mut HashSet<String>,
 ) {
     let mut labels = indexmap::IndexSet::new();
+    let mut topics = false;
     for (i, child) in children.iter().enumerate() {
         if skip.contains(&i) {
             continue;
         }
         if child["data"]["content"] == "tag" && child["data"]["category"] != "partOfSpeech" {
             if let Some(label) = child["content"].as_str() {
-                labels.insert(label);
+                let topic = child["data"]["category"] == "topic";
+                if topic != topics {
+                    flush_labels(&mut labels, topics, out);
+                    topics = topic;
+                }
+                labels.insert(if topic {
+                    child["title"]
+                        .as_str()
+                        .filter(|title| !title.trim().is_empty())
+                        .unwrap_or(label)
+                } else {
+                    label
+                });
                 continue;
             }
         }
-        flush_labels(&mut labels, out);
+        flush_labels(&mut labels, topics, out);
         content(child, out, owner, images);
     }
-    flush_labels(&mut labels, out);
+    flush_labels(&mut labels, topics, out);
 }
 
 // Only emit bounded relative lengths and literal colors. Never interpolate a
@@ -448,6 +461,24 @@ fn groups(entries: &[Entry]) -> Groups<'_> {
             .push(e);
     }
     groups
+}
+
+#[test]
+fn topic_tags_use_the_publisher_label() {
+    let mut html = String::new();
+    content(
+        &serde_json::json!({"tag":"div","data":{"content":"tags"},"content":[
+            {"tag":"span","title":"biology","data":{"content":"tag","category":"topic"},"content":"biol"},
+            {"tag":"span","title":"botany","data":{"content":"tag","category":"topic"},"content":"🌿"}
+        ]}),
+        &mut html,
+        "",
+        &mut HashSet::new(),
+    );
+    assert_eq!(
+        html,
+        r#"<div class="sense-tags"><span class="grammar-label topic-label">biology · botany</span></div>"#
+    );
 }
 
 #[test]

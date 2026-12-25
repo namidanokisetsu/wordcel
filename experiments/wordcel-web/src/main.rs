@@ -1114,7 +1114,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let mut create = || -> Result<_, Box<dyn std::error::Error>> {
                         let panel = WindowBuilder::new()
                             .with_title("Wordcel Settings")
-                            .with_inner_size(LogicalSize::new(1140., 720.))
+                            .with_inner_size(LogicalSize::new(800., 560.))
                             .with_visible(false)
                             .build(target)?;
                         let page = build_view(
