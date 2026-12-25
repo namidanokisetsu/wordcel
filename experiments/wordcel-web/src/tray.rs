@@ -32,12 +32,11 @@ impl Tray {
         let Some(ids) = data["languages"].as_array() else {
             return Ok(());
         };
-        let label = |id: &str| {
-            data["profiles"][id]["name"]
-                .as_str()
-                .map(str::to_owned)
-                .unwrap_or_else(|| id.to_uppercase())
-        };
+        let labels = &data["profiles"];
+        if !labels.is_object() {
+            return Ok(());
+        }
+        let label = |id: &str| profile_label(&labels[id], id);
         let title = label(active);
         let language = data["profiles"][active]["language"]
             .as_str()
@@ -82,6 +81,27 @@ impl Tray {
         Ok(())
     }
 }
+fn profile_label(profile: &serde_json::Value, id: &str) -> String {
+    if let Some(name) = profile["name"].as_str().filter(|name| !name.trim().is_empty()) {
+        return name.to_owned();
+    }
+    match profile["language"].as_str().unwrap_or(id) {
+        "en" => "English".into(),
+        "ja" => "Japanese".into(),
+        "tr" => "Turkish".into(),
+        code => code.to_uppercase(),
+    }
+}
+
+#[test]
+fn tray_labels_keep_custom_names_and_expand_default_profiles() {
+    use serde_json::json;
+    assert_eq!(profile_label(&json!({"name":"jp","language":"ja"}), "profile-1"), "jp");
+    assert_eq!(profile_label(&json!({"language":"ja"}), "ja"), "Japanese");
+    assert_eq!(profile_label(&json!({"language":"tr"}), "tr"), "Turkish");
+    assert_eq!(profile_label(&json!({"language":"en"}), "en"), "English");
+}
+
 #[cfg(windows)]
 fn badge(code: &str) -> Result<image::RgbaImage> {
     use ab_glyph::{point, Font, FontRef, ScaleFont, VariableFont};
