@@ -1170,8 +1170,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         if !window.is_visible() {
                             scan::live::visible(&window, true);
                         }
+                        #[cfg(windows)]
+                        scan::live::focusable(&window, true);
+                        #[cfg(target_os = "macos")]
                         window.set_focusable(true);
                         if focus && !window.is_focused() {
+                            #[cfg(windows)]
+                            scan::live::focus_overlay(&window);
+                            #[cfg(target_os = "macos")]
                             window.set_focus();
                             let _ = view.focus();
                         }
@@ -1191,8 +1197,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                         #[cfg(windows)]
                         {
-                            window.set_visible(false);
-                            window.set_focusable(false);
+                            scan::live::focusable(&window, false);
                         }
                     }
                     return;

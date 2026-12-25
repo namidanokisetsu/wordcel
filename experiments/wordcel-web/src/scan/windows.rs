@@ -403,6 +403,55 @@ pub fn visible(window: &tao::window::Window, show: bool) {
     }
 }
 
+pub fn focusable(window: &tao::window::Window, enabled: bool) {
+    use tao::platform::windows::WindowExtWindows;
+    use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
+    let hwnd = HWND(window.hwnd() as _);
+    // The scan overlay is shown without changing Tao's visibility flag. Updating
+    // Tao's focusable flag here would replay its hidden state on the visible HWND.
+    unsafe {
+        let style = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+        let mask = WS_EX_NOACTIVATE.0;
+        let next = if enabled { style & !mask } else { style | mask };
+        if next != style {
+            SetWindowLongW(hwnd, GWL_EXSTYLE, next as i32);
+        }
+    }
+}
+
+pub fn focus_overlay(window: &tao::window::Window) {
+    use tao::platform::windows::WindowExtWindows;
+    use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::SetForegroundWindow};
+    unsafe {
+        let _ = SetForegroundWindow(HWND(window.hwnd() as _));
+    }
+}
+
+#[test]
+fn pin_focusability_keeps_the_native_preview_visible() -> wordcel_web::Result<()> {
+    use tao::{
+        dpi::PhysicalPosition,
+        event_loop::EventLoopBuilder,
+        platform::windows::EventLoopBuilderExtWindows,
+        window::WindowBuilder,
+    };
+
+    let event_loop = EventLoopBuilder::new().with_any_thread(true).build();
+    let window = WindowBuilder::new()
+        .with_visible(false)
+        .with_position(PhysicalPosition::new(-32000, -32000))
+        .build(&event_loop)?;
+    window.set_focusable(false);
+    visible(&window, true);
+    let bounds = (window.outer_position()?, window.outer_size());
+    assert!(window.is_visible());
+
+    focusable(&window, true);
+    assert!(window.is_visible());
+    assert_eq!(bounds, (window.outer_position()?, window.outer_size()));
+    Ok(())
+}
+
 pub fn exclude(window: &tao::window::Window, enabled: bool) -> bool {
     use tao::platform::windows::WindowExtWindows;
     use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};

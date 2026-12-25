@@ -2,6 +2,8 @@ use super::area::Region;
 #[cfg(windows)]
 use super::platform::CaptureSource;
 pub use super::platform::{exclude, visible};
+#[cfg(windows)]
+pub use super::platform::{focus_overlay, focusable};
 use super::{
     platform::{left_button, pressed, Display},
     Recognizer, Scan,
