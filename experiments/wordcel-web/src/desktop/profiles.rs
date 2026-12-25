@@ -41,7 +41,7 @@ pub(super) struct Appearance {
 impl Default for Appearance {
     fn default() -> Self {
         Self {
-            theme: "Dark".into(),
+            theme: "Slate".into(),
             scale: 100,
         }
     }

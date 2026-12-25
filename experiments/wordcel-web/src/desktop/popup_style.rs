@@ -5,11 +5,9 @@ use std::io::{Read, Write};
 fn managed_css(display: &DisplayPrefs) -> String {
     let appearance = &display.appearance;
     let (scheme, colors) = match appearance.theme.as_str() {
-        "Tokyo Night" => ("dark", ["#0B0E18", "#E4E9FF", "#82AAFF", "#86E1FC"]),
         "Dracula" => ("dark", ["#100D17", "#F8F8F2", "#FF92D0", "#C8ACFF"]),
-        "EVA" => ("dark", ["#1C102D", "#F4F1FF", "#B8FF3D", "#C09AFF"]),
-        "Light" => ("light", ["#FFFFFF", "#202020", "#202020", "#606060"]),
-        _ => ("dark", ["#1B1C1E", "#ECEDEF", "#F4F4F5", "#B9BEC6"]),
+        "Light" => ("light", ["#F6F5EE", "#2B3434", "#315A57", "#52656A"]),
+        _ => ("dark", ["#29353B", "#E9EEEB", "#A9D0C7", "#AFC2CA"]),
     };
     let scale = f64::from(appearance.scale.clamp(70, 200)) / 100.;
     let parts = if display.show_parts_of_speech {
