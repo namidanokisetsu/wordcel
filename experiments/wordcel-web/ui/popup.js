@@ -413,12 +413,21 @@ function turkdictPreview(block) {
     meanings.className = "turkdict-preview-glosses";
     meanings.lang = "en";
     for (const sense of senses) {
-        const glosses = [...sense.querySelectorAll(".reading-heading .gloss:lang(en)")]
-            .map(gloss => gloss.textContent.trim()).filter(Boolean);
-        if (!glosses.length) continue;
         const entry = document.createElement("li");
         entry.dataset.previewMeaning = sense.dataset.previewMeaning;
-        entry.textContent = glosses.join(", ");
+        for (const heading of sense.querySelectorAll(".reading-heading")) {
+            const glosses = [...heading.querySelectorAll(".gloss:lang(en)")]
+                .filter(gloss => gloss.textContent.trim());
+            if (!glosses.length) continue;
+            const line = heading.cloneNode(false);
+            for (const gloss of glosses) {
+                if (line.hasChildNodes()) line.append(", ");
+                line.append(gloss.cloneNode(true));
+            }
+            if (entry.hasChildNodes()) entry.append(", ");
+            entry.append(line);
+        }
+        if (!entry.hasChildNodes()) continue;
         meanings.append(entry);
     }
     if (!meanings.childElementCount) return;

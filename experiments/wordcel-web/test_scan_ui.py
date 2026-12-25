@@ -644,9 +644,9 @@ window.onload = () => {
         const compactTurkdict = document.createElement("article");
         compactTurkdict.lang = "tr";
         pages.append(compactTurkdict);
-        const compactRows = ["one", "two", "three", "four"].map(gloss =>
+        const compactRows = ["one", "two", "three", "four"].map((gloss, i) =>
             '<div class="entry-senses"><div class="sense"><div class="reading-heading">' +
-            '<span class="gloss" lang="en">' + gloss + '</span></div><div lang="tr">Turkish definition</div></div></div>');
+            '<span class="gloss" lang="en" style="font-weight:' + (i % 2 ? 400 : 700) + '">' + gloss + '</span></div><div lang="tr">Turkish definition</div></div></div>');
         display(compactTurkdict, '<section class="dictionary" data-dictionary="turkdict"><details open>' +
             compactRows.join("") + '</details></section>', {data:{source:"tr"}});
         const compactGlosses = compactTurkdict.querySelector(".turkdict-preview-glosses");
@@ -655,7 +655,8 @@ window.onload = () => {
         check(compactGlosses.offsetWidth && !fullSense.offsetWidth &&
             [...compactGlosses.children].filter(node => node.offsetWidth).map(node => node.textContent).join() === "one,two,three" &&
             getComputedStyle(compactGlosses.children[1]).listStyleType === "decimal" &&
-            getComputedStyle(compactGlosses.children[1]).fontWeight === "600",
+            [...compactGlosses.querySelectorAll(".gloss")].map(node => getComputedStyle(node).fontWeight).join() ===
+                [...compactTurkdict.querySelectorAll(".entry-senses .gloss")].map(node => getComputedStyle(node).fontWeight).join(),
             "Turkdict preview numbers only the English glosses");
         appearance.apply(["", "body { --turkdict-preview-glosses:none; --turkdict-preview-senses:block }"]);
         check(!compactGlosses.offsetWidth && fullSense.offsetWidth, "profile CSS can restore the full preview");
