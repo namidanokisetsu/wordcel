@@ -7,7 +7,7 @@ fn managed_css(display: &DisplayPrefs) -> String {
     let (scheme, colors) = match appearance.theme.as_str() {
         "Dracula" => ("dark", ["#100D17", "#F8F8F2", "#FF92D0", "#C8ACFF"]),
         "Light" => ("light", ["#F6F5EE", "#2B3434", "#315A57", "#52656A"]),
-        _ => ("dark", ["#1E1E23", "#EEEEF0", "#A9ADC9", "#B9BAC8"]),
+        _ => ("dark", ["#1E242D", "#EEEEF0", "#8DC5FA", "#B4CDE8"]),
     };
     let scale = f64::from(appearance.scale.clamp(70, 200)) / 100.;
     let parts = if display.show_parts_of_speech {
