@@ -1076,6 +1076,7 @@ function showKeys(keys, active = null) {
     modifiers = []; alternative = false;
     element("tray-scan").checked = !keys.manual_only;
     element("freeze-scan").checked = keys.refresh === false;
+    element("auto-copy-hover").checked = Boolean(keys.auto_copy);
     element("reserve-keys").checked = Boolean(keys.reserve);
     element("scroll-keys").checked = Boolean(keys.scroll);
     element("key-error").textContent = "";
@@ -1144,6 +1145,7 @@ keyEditor.onkeydown = event => {
 };
 element("tray-scan").onchange = event => draftKeys.manual_only = !event.target.checked;
 element("freeze-scan").onchange = event => draftKeys.refresh = !event.target.checked;
+element("auto-copy-hover").onchange = event => draftKeys.auto_copy = event.target.checked;
 element("reserve-keys").onchange = event => draftKeys.reserve = event.target.checked;
 element("scroll-keys").onchange = event => draftKeys.scroll = event.target.checked;
 function saveKeys(keys) {

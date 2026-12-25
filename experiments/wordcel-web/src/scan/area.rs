@@ -65,6 +65,30 @@ pub struct Region {
 }
 
 impl Region {
+    pub fn overlaps(&self, window: &Window) -> bool {
+        if !window.is_visible() {
+            return false;
+        }
+        let Ok(position) = window.outer_position() else {
+            return true;
+        };
+        let size = window.outer_size();
+        #[cfg(windows)]
+        let (position, size) = ([position.x, position.y], [size.width, size.height]);
+        #[cfg(target_os = "macos")]
+        let (position, size) = {
+            let position = position.to_logical::<i32>(window.scale_factor());
+            let size = size.to_logical::<u32>(window.scale_factor());
+            ([position.x, position.y], [size.width, size.height])
+        };
+        (0..2).all(|axis| {
+            let bounds = self.screen.bounds;
+            let scale = bounds[axis + 2] as f64 / self.pixels[axis] as f64;
+            let start = bounds[axis] as f64 + self.crop[axis] as f64 * scale;
+            let end = start + self.crop[axis + 2] as f64 * scale;
+            (position[axis] as f64) < end && (position[axis] as f64 + size[axis] as f64) > start
+        })
+    }
     pub fn local(&self, screen: Display, point: [i32; 2]) -> Option<[i32; 2]> {
         if !self.screen.same_monitor(screen) {
             return None;

@@ -797,6 +797,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         ));
                     }
                     Control::Start(..) => {}
+                    Control::AutoCapture => {
+                        if let Some(session) = &mut live {
+                            session.auto_capture(&window, settings_window.as_ref().map(|(_, w)| w));
+                        }
+                    }
+                    Control::AutoText(text) => {
+                        if let Some(session) = live.as_mut().filter(|session| {
+                            session.auto_copy.load(std::sync::atomic::Ordering::SeqCst)
+                        }) {
+                            session.stable_text.observe(text, |text| {
+                                arboard::Clipboard::new()
+                                    .and_then(|mut clipboard| clipboard.set_text(text))
+                                    .is_ok()
+                            });
+                        }
+                    }
                     Control::Copied(result) => {
                         if shown != 0
                             && live.as_ref().is_some_and(|s| {
@@ -829,7 +845,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             // Serialize hiding with frame requests, including rapid re-presses and display changes.
                             shown = 0;
                             scan::live::visible(&window, false);
-                            if worker.send((ticket, screen, regional, None)).is_err() {
+                            if worker
+                                .send(scan::live::Request::Lookup(ticket, screen, regional, None))
+                                .is_err()
+                            {
                                 let _ = live_proxy.send_event(Message::Live(
                                     id,
                                     Control::End(Some("Screen unavailable.".into())),
@@ -1415,12 +1434,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 #[cfg(any(windows, target_os = "macos"))]
-                if enable_tray && data["type"] == "keys" && data["error"].is_null() {
+                if data["type"] == "keys" && data["error"].is_null() {
                     if let Ok(keys) =
                         serde_json::from_value::<scan::live::Keys>(data["keys"].clone())
                     {
-                        held = keys.down();
-                        trigger = (!keys.manual_only).then_some(keys);
+                        if let Some(session) = &mut live {
+                            if session
+                                .auto_copy
+                                .swap(keys.auto_copy, std::sync::atomic::Ordering::SeqCst)
+                                != keys.auto_copy
+                            {
+                                session.stable_text = Default::default();
+                            }
+                        }
+                        if enable_tray {
+                            held = keys.down();
+                            trigger = (!keys.manual_only).then_some(keys);
+                        }
                     }
                 }
                 #[cfg(any(windows, target_os = "macos"))]

@@ -77,6 +77,8 @@ pub struct Keys {
     scroll: bool,
     #[serde(default)]
     pub manual_only: bool,
+    #[serde(default)]
+    pub auto_copy: bool,
     #[serde(default = "live_refresh")]
     pub refresh: bool,
     #[serde(default)]
@@ -93,6 +95,7 @@ impl Default for Keys {
         Self {
             scroll: false,
             manual_only: false,
+            auto_copy: false,
             refresh: live_refresh(),
             reserve: false,
             hold: "Shift,Middle".into(),
@@ -300,12 +303,47 @@ fn scan_bindings() {
     }
 }
 
-type Request = (u64, Display, bool, Option<[i32; 2]>);
+pub enum Request {
+    Lookup(u64, Display, bool, Option<[i32; 2]>),
+    Copy(Display),
+    AutoCopy(Display),
+}
+
+#[derive(Default)]
+pub struct StableText {
+    candidate: String,
+    copied: String,
+}
+
+impl StableText {
+    pub fn observe(&mut self, text: Option<String>, copy: impl FnOnce(&str) -> bool) {
+        let text = text.unwrap_or_default();
+        if !text.trim().is_empty() && text == self.candidate && text != self.copied && copy(&text) {
+            self.copied.clone_from(&text);
+        }
+        self.candidate = text;
+    }
+}
+
+#[test]
+fn automatic_copy_requires_stable_new_text() {
+    let mut state = StableText::default();
+    let mut writes = Vec::new();
+    for text in ["one", " ", "two", "two", "", "two", "two", "one", "one"] {
+        state.observe(Some(text.into()), |text| {
+            writes.push(text.to_string());
+            true
+        });
+    }
+    assert_eq!(writes, ["two", "one"]);
+}
 
 pub enum Event {
     Start(super::Provider, Keys, bool, bool),
     Capture(u64, Display, bool, Sender<Request>),
     Copied(std::result::Result<String, String>),
+    AutoCapture,
+    AutoText(Option<String>),
     Hide,
     Pin {
         focus: bool,
@@ -328,7 +366,10 @@ pub struct Session {
     stopped: Arc<AtomicBool>,
     pub region: Option<Region>,
     pub excluded: bool,
+    pub auto_copy: Arc<AtomicBool>,
+    pub stable_text: StableText,
     capture: Sender<Request>,
+    pending_copy: Arc<AtomicBool>,
 }
 
 impl Drop for Session {
@@ -376,9 +417,33 @@ impl Session {
                 if !self.excluded || self.pinned.load(SeqCst) {
                     visible(window, false);
                 }
-                let _ = self.capture.send((0, screen, true, None));
+                let _ = self.capture.send(Request::Copy(screen));
             }
         }
+    }
+    pub fn auto_capture(
+        &mut self,
+        window: &tao::window::Window,
+        settings: Option<&tao::window::Window>,
+    ) {
+        if let Some(region) = self.region.filter(|region| {
+            self.auto_copy.load(SeqCst)
+                && ((self.excluded && self.peek_until.is_none() && !self.pinned.load(SeqCst))
+                    || !region.overlaps(window))
+                && !settings.is_some_and(|panel| region.overlaps(panel))
+        }) {
+            if let Some(screen) = window
+                .available_monitors()
+                .filter_map(|monitor| Display::from_handle(&monitor).ok())
+                .find(|screen| region.screen.same_monitor(*screen))
+            {
+                if self.capture.send(Request::AutoCopy(screen)).is_ok() {
+                    return;
+                }
+            }
+        }
+        self.stable_text.observe(None, |_| false);
+        self.pending_copy.store(false, SeqCst);
     }
     pub fn start(
         provider: super::Provider,
@@ -395,12 +460,18 @@ impl Session {
         let stopped = Arc::new(AtomicBool::new(false));
         let generation = Arc::new(AtomicU64::new(0));
         let pinned = Arc::new(AtomicBool::new(false));
+        let auto_copy = Arc::new(AtomicBool::new(keys.auto_copy));
+        let copying = auto_copy.clone();
+        let pending_copy = Arc::new(AtomicBool::new(false));
         let (request, rx) = mpsc::channel::<Request>();
         let session = Self {
             restore_search,
             peek_until: None,
             region,
             excluded,
+            auto_copy,
+            stable_text: StableText::default(),
+            pending_copy: pending_copy.clone(),
             capture: request.clone(),
             pinned: pinned.clone(),
             #[cfg(windows)]
@@ -416,6 +487,7 @@ impl Session {
         let stop = stopped.clone();
         let language = provider.language.clone();
         let errors = proxy.clone();
+        let copy_in_flight = pending_copy.clone();
         std::thread::spawn(move || {
             let mut engine = match Recognizer::new(&provider) {
                 Ok(engine) => engine,
@@ -426,26 +498,48 @@ impl Session {
             };
             engine.stopped = Some(stop.clone());
             let mut frozen = None;
+            let mut last_area = None;
             let mut previous_ticket = None;
             #[cfg(windows)]
             let mut desktop_ticket = None;
             #[cfg(windows)]
             let timing = std::env::var("WORDCEL_TIMING").as_deref() == Ok("1");
-            for (ticket, screen, regional, moved) in rx {
+            for request in rx {
                 if stop.load(SeqCst) {
                     break;
                 }
-                if ticket == 0 {
-                    if let Some(region) = region {
+                let (ticket, screen, regional, moved) = match request {
+                    Request::Lookup(ticket, screen, regional, moved) => {
+                        (ticket, screen, regional, moved)
+                    }
+                    Request::Copy(screen) => {
                         let text = region
+                            .unwrap()
                             .capture(screen)
                             .and_then(|image| engine.scan(image))
                             .map(|blocks| wordcel_web::region::passage(&blocks))
                             .map_err(|e| e.to_string());
                         let _ = errors.send_event(Message::Live(id, Event::Copied(text)));
+                        continue;
                     }
-                    continue;
-                }
+                    Request::AutoCopy(screen) => {
+                        let text = region.unwrap().capture(screen).and_then(|image| {
+                            if let Some((_, text)) = last_area
+                                .as_ref()
+                                .filter(|(previous, _)| *previous == image)
+                            {
+                                return Ok(String::clone(text));
+                            }
+                            let blocks = engine.scan(image.clone())?;
+                            let text = wordcel_web::region::passage(&blocks);
+                            last_area = Some((image, text.clone()));
+                            Ok(text)
+                        });
+                        let _ = errors.send_event(Message::Live(id, Event::AutoText(text.ok())));
+                        copy_in_flight.store(false, SeqCst);
+                        continue;
+                    }
+                };
                 if token.load(SeqCst) != ticket {
                     continue;
                 }
@@ -579,6 +673,7 @@ impl Session {
             let mut ticket = 0;
             let mut cursor = None;
             let mut escape = is_pressed(&keys.dismiss);
+            let mut last_copy = std::time::Instant::now();
             while !stopped.load(SeqCst) {
                 std::thread::sleep(Duration::from_millis(16));
                 #[cfg(windows)]
@@ -605,6 +700,15 @@ impl Session {
                     }
                     send(Event::End(None));
                     break;
+                }
+                if region.is_some()
+                    && copying.load(SeqCst)
+                    && last_copy.elapsed() >= Duration::from_millis(500)
+                {
+                    last_copy = std::time::Instant::now();
+                    if !pending_copy.swap(true, SeqCst) && !send(Event::AutoCapture) {
+                        break;
+                    }
                 }
                 if pinned.load(SeqCst) {
                     peeking = false;
@@ -705,7 +809,9 @@ impl Session {
                     last = None;
                     if !changed && !keys.refresh {
                         if !send(Event::Hide)
-                            || request.send((ticket, screen, false, Some(point))).is_err()
+                            || request
+                                .send(Request::Lookup(ticket, screen, false, Some(point)))
+                                .is_err()
                         {
                             break;
                         }
@@ -719,7 +825,10 @@ impl Session {
                     && refresh.is_some_and(|t| t.elapsed() >= Duration::from_millis(500))
                 {
                     refresh = None;
-                    if request.send((ticket, screen, regional, None)).is_err() {
+                    if request
+                        .send(Request::Lookup(ticket, screen, regional, None))
+                        .is_err()
+                    {
                         break;
                     }
                 }
