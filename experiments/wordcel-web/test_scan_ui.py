@@ -658,8 +658,10 @@ window.onload = () => {
         const continuation = compactTurkdict.querySelector(".continued .explanation");
         const numberedSense = compactTurkdict.querySelector(".sense-number").parentElement;
         check(numberedSense.contains(continuation) &&
-            continuation.getBoundingClientRect().left === numberedSense.querySelector(".explanation").getBoundingClientRect().left,
-            "a continuation shares its numbered sense's text column");
+            continuation.getBoundingClientRect().left === numberedSense.querySelector(".explanation").getBoundingClientRect().left &&
+            getComputedStyle(continuation).listStyleType === "disc" &&
+            getComputedStyle(numberedSense.querySelector(".explanation")).listStyleType === "disc",
+            "each explanation is marked within its numbered sense");
         const compactGlosses = compactTurkdict.querySelector(".turkdict-preview-glosses");
         const fullSense = compactTurkdict.querySelector(".entry-senses");
         document.body.classList.add("preview");

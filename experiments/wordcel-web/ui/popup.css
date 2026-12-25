@@ -205,6 +205,10 @@ article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.rela
 }
 .turkdict.numbered .sense:has(> .sense-number) > :not(.sense-number) { grid-column:2 }
 .turkdict.numbered .sense:has(> .sense-number) > .entry-senses { margin-block-start:.3em }
+.turkdict .sense:has(> .sense-number + .reading-heading):has(> .entry-senses) > .explanation,
+.turkdict .sense:has(> .sense-number) > .entry-senses .continued > .explanation {
+  display:list-item; list-style:disc outside; margin-inline-start:1em
+}
 .turkdict.numbered .sense-number {
   display:block; grid-column:1; color:var(--muted); font-variant-numeric:tabular-nums
 }
