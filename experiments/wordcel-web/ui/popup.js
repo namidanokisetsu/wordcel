@@ -1252,60 +1252,33 @@ function snapping(box) {
     return box === current?.article && box?.classList.contains("snap") && !current.preview && !current.kanjiPanel;
 }
 
-const wheelGestureIdle = 180;
-let wheelGesture;
 pages.addEventListener("wheel", event => {
     const box = event.target.closest("article");
     if (!event.cancelable || !snapping(box) || !event.deltaY || event.buttons ||
         Math.abs(event.deltaX) > Math.abs(event.deltaY) || chordModifiers(event).length) return;
     const height = box.clientHeight;
     if (box.scrollHeight <= height) return;
+
     const y = box.scrollTop;
     const origin = box.getBoundingClientRect().top - y;
-    let start = 0, previous = 0, next;
-    for (const group of box.querySelectorAll(".word-group")) {
-        const bounds = group.getBoundingClientRect();
-        if (!bounds.height) continue;
-        const top = Math.round(bounds.top - origin);
-        if (top > y + .5) {
-            next = top;
-            break;
-        }
-        previous = start;
-        start = top;
-    }
-    if (next === undefined && !start) return;
-    const direction = Math.sign(event.deltaY);
-    event.preventDefault();
-    if (wheelGesture?.box === box && wheelGesture.direction === direction &&
-        wheelGesture.position === y && event.timeStamp - wheelGesture.time < wheelGestureIdle) {
-        wheelGesture.time = event.timeStamp;
-        return;
-    }
-    wheelGesture = null;
-
     const css = getComputedStyle(box);
     const line = parseFloat(css.lineHeight) || parseFloat(css.fontSize);
     const unit = event.deltaMode === 2 ? height : event.deltaMode === 1 ? line : 1;
-    let target = y + event.deltaY * unit;
-    let stop;
-    if (direction > 0 && next !== undefined) {
-        const tail = next - height;
-        if (tail > start && y >= tail - .5) {
-            stop = next;
-            target = next;
-        } else {
-            stop = tail > start ? tail : next;
-            target = Math.min(target, stop);
-        }
-    } else if (direction < 0) {
-        stop = start >= y - .5 ? Math.max(previous, y - height) : start;
-        target = start >= y - .5 ? stop : Math.max(stop, target);
+    const target = y + event.deltaY * unit;
+    const groups = [...box.querySelectorAll(".word-group")];
+    if (groups.length < 2) return;
+    if (event.deltaY < 0) groups.reverse();
+    let landing = target;
+    for (const group of groups) {
+        if (!group.offsetHeight) continue;
+        const start = group.getBoundingClientRect().top - origin;
+        const crossed = event.deltaY > 0 ? start > y + .5 && start <= target : start < y - .5 && start >= target;
+        if (!crossed) continue;
+        landing = start;
+        break;
     }
-    box.scrollTop = target;
-    if (stop !== undefined && box.scrollTop !== y && Math.abs(box.scrollTop - stop) < .5) {
-        wheelGesture = {box, direction, position:box.scrollTop, time:event.timeStamp};
-    }
+    event.preventDefault();
+    box.scrollTop = landing;
 }, {passive:false});
 
 function scrollEntry(box, code) {

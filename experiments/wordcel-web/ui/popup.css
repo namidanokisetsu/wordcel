@@ -128,7 +128,7 @@ article:not(:lang(ja)) .entry-senses > div > ol > li:only-child { list-style:non
 .numbered-senses {
   display:grid; grid-template-columns:max-content minmax(0,1fr); column-gap:.3em; counter-reset:sense;
   & > li { display:grid; grid-column:1/-1; grid-template-columns:subgrid; align-items:baseline; counter-increment:sense }
-  & > li::before { content:counter(sense) "."; color:var(--muted); text-align:end }
+  & > li::before { content:counter(sense) "."; color:var(--muted); text-align:start }
   & > li > * { grid-column:2 }
 }
 article:not(:lang(ja)) li .sense-tags { display:contents }
@@ -141,7 +141,8 @@ article:not(:lang(ja)) .entry-senses li > :is(ul,ol) {
 }
 article:not(:lang(ja)) .entry-senses li > :is(ul,ol) > li { list-style-position:outside }
 article:not(:lang(ja)) .entry-senses li > ul > li::marker { content:"•  " }
-article:lang(tr) [data-dictionary^="wty-tr-"] ol.glosses li > ul:not(.related ul) { list-style-type:decimal }
+article:lang(tr) [data-dictionary^="wty-tr-"] ol.glosses li > ul:not(.related ul) { list-style-type:decimal; padding-inline-start:0 }
+article:lang(tr) [data-dictionary^="wty-tr-"] ol.glosses li > ul:not(.related ul) > li { list-style-position:inside }
 article:lang(tr) [data-dictionary^="wty-tr-"] ol.glosses li > ul:not(.related ul) > li::marker { content:normal }
 li::marker, summary, .source, .metadata, .part-of-speech { color: var(--muted) }
 /* Each sense can have a different writing direction from its list. */
@@ -153,7 +154,8 @@ li > div:first-child:not(.example,.meaning) { display:inline }
   align-items:baseline; margin-block-start:0; counter-increment:definition }
 :is(body,.sample-body):not(.compact) .definitions > li[dir=rtl], .from-hover article:not(:lang(ja)) .definitions > li[dir=rtl] { display:flex; gap:inherit }
 :is(body,.sample-body):not(.compact) .definitions > li::before, .from-hover article:not(:lang(ja)) .definitions > li::before { content:counter(definition) "."; direction:ltr;
-  text-align:right; color:var(--muted) }
+  text-align:var(--sense-number-align,right); color:var(--muted) }
+article:not(:lang(ja)) .definitions { --sense-number-align:start }
 .meaning { min-width:0 }
 /* Keep bilingual explanations and examples flush with the dictionary heading. */
 .definitions:has(> li > .meaning > .sense > .explanation) {
@@ -168,7 +170,11 @@ article::-webkit-scrollbar-button { display:none }
 article::-webkit-scrollbar-track { background:transparent }
 article::-webkit-scrollbar-thumb { background:color-mix(in srgb,var(--foreground,white) 45%,var(--background,black)); border-inline:3px solid transparent; background-clip:padding-box }
 article::-webkit-scrollbar-thumb:hover { background-color:var(--muted) }
-.word-group + .word-group { margin-block-start:.5em; padding-block-start:.5em; border-block-start:1px solid var(--border) }
+.word-group:not([hidden]) ~ .word-group { position:relative; margin-block-start:calc(1em + 1px) }
+.word-group:not([hidden]) ~ .word-group::before {
+  content:""; position:absolute; inset-inline:0; inset-block-end:100%;
+  margin-block-end:.5em; border-block-start:1px solid var(--border)
+}
 :is(body,.sample-body):not(.preview) article.snap .word-group > .headword:first-child {
   position:sticky; top:0; z-index:1; background:var(--background,black)
 }
@@ -192,7 +198,7 @@ article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.rela
 .turkdict.numbered .entry-senses > .sense { padding-inline-start:1.75em; position:relative }
 .turkdict.numbered .sense-number {
   display:block; position:absolute; inset-inline-start:0; width:1.45em;
-  color:var(--muted); text-align:end; font-variant-numeric:tabular-nums
+  color:var(--muted); text-align:start; font-variant-numeric:tabular-nums
 }
 article :is(.turkdict,[data-dictionary^="wty-tr-"]) .usage {
   display:inline-block; padding:.14em .38em; line-height:1.15; border-radius:.25em;

@@ -137,6 +137,11 @@ window.onload = () => {
             {data:{source:"tr",display:{}}});
         check([...enhanced.querySelectorAll(".part-of-speech")].map(t=>t.textContent).join() === "adjective,adjective,noun,adjective,adjective,adjective", "preserve repeated source POS");
         check([...enhanced.querySelectorAll(".sense-number")].map(t=>t.textContent).join() === "1.,2.,3.,4.,5.,6.", "overview and numbering");
+        const number = enhanced.querySelector(".sense-number");
+        const numberText = document.createRange();
+        numberText.selectNodeContents(number);
+        check(Math.abs(numberText.getBoundingClientRect().left - enhanced.getBoundingClientRect().left) < 1,
+            "Turkdict numbers start at the result edge");
         const taggedDefinition = enhanced.querySelector('div[lang="tr"]');
         check(taggedDefinition.textContent === "figurativedatedMeaning" && taggedDefinition.children.length === 2, "inline sense badges");
         const meaningRange = document.createRange();
@@ -197,6 +202,8 @@ window.onload = () => {
         const subSense = tabResult.querySelector(".glosses ul > li");
         const marker = getComputedStyle(subSense,"::marker");
         check(marker.content === "normal" && getComputedStyle(subSense).listStyleType === "decimal" &&
+            getComputedStyle(subSense).listStylePosition === "inside" &&
+            getComputedStyle(subSense.parentElement).paddingInlineStart === "0px" &&
             subSense.querySelector(".example"), "number nested Turkish Wiktionary senses in place");
         const sourceMarkup = '<section class="dictionary" data-dictionary="wty-tr-en"><details open>' +
             '<summary class="source"><small>wty-tr-en</small></summary><div class="entry-senses">with</div></details></section>';
@@ -547,11 +554,7 @@ window.onload = () => {
             body.innerHTML = group + group;
             box.classList.add("snap");
             box.scrollTop = 0;
-            const wheel = (dy, time = 0) => {
-                const event = new WheelEvent("wheel",{deltaY:dy,bubbles:true,cancelable:true});
-                Object.defineProperty(event,"timeStamp",{value:time});
-                return box.dispatchEvent(event);
-            };
+            const wheel = dy => box.dispatchEvent(new WheelEvent("wheel",{deltaY:dy,bubbles:true,cancelable:true}));
             check(box.scrollHeight === box.clientHeight, "short results share the same viewport");
             scrollScan(34);
             check(box.scrollTop === 0 && wheel(40), "short results have no artificial page stops");
@@ -561,16 +564,21 @@ window.onload = () => {
             scrollScan(33);
             check(!box.scrollTop, "page up returns to start");
             const next = body.lastElementChild;
-            next.style.minHeight = box.clientHeight + "px";
+            next.style.minHeight = box.clientHeight * 2 + "px";
             const boundary = Math.round(next.getBoundingClientRect().top - box.getBoundingClientRect().top);
             const end = boundary - box.clientHeight;
             box.scrollTop = end - 10;
-            check(!wheel(40) && box.scrollTop === end, "wheel reaches the end of the current entry");
-            check(!wheel(40,20) && box.scrollTop === end, "inertia stays at the end of the entry");
-            check(!wheel(40,250) && box.scrollTop === boundary, "a new gesture snaps to the adjacent headword");
-            check(next.firstElementChild.getBoundingClientRect().top >= box.getBoundingClientRect().top,
-                "the new heading is fully visible");
-            check(!wheel(-40) && box.scrollTop === end, "wheel up returns to the previous entry");
+            check(!wheel(40) && box.scrollTop === end + 30, "wheel moves normally past the old end stop");
+            box.scrollTop = boundary - 20;
+            check(!wheel(40) && box.scrollTop === boundary, "wheel stops where the next headword becomes sticky");
+            const heading = next.firstElementChild;
+            const pinnedTop = heading.getBoundingClientRect().top;
+            check(Math.abs(pinnedTop - box.getBoundingClientRect().top) < 1, "heading starts at the top");
+            check(!wheel(-1) && box.scrollTop === boundary - 1, "small reversal moves only one pixel");
+            wheel(120);
+            wheel(120);
+            check(box.scrollTop === boundary + 120 && heading.getBoundingClientRect().top === pinnedTop,
+                "the headword stays at the same height as its content scrolls");
             box.classList.remove("snap");
             check(wheel(40), "wheel is native when snapping is disabled");
             box.classList.add("snap");
