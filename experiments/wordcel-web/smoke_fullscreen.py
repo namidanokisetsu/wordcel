@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import shutil
-import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -137,21 +136,17 @@ def main(turkish=False, video=False):
         create_library(root / "dictionaries")
         settings = {"profiles":{"en":{"automaticSelection":True}},
                     "audio":{"en":{"playback":{"volume":0}}},
-                    "scanKeys": {"en": {"hold":"F8", "pin":"F9", "dismiss":"F10", "reserve":True}},
-                    "shortcuts": {"en": {"search":"F7", "grab":"F6", "hover":"F5", "copyHover":"F4"}},
-                    "history": {"enabled":True, "pinned":True, "hover":True, "delay":0.6}}
+                    "scanKeys": {"en": {"hold":"F8", "pin":"F9", "dismiss":"F10", "reserve":True,"auto_copy":True}},
+                    "shortcuts": {"en": {"search":"F7", "grab":"F6", "hover":"F5", "copyHover":"F4"}}}
         if turkish:
             settings = {"profiles":{"tr":{"paddle":True,"display":{"closeOnCursorLeave":True}}},
                         "audio":{"tr":{"playback":{"volume":0}}},
                         "scanKeys":{"tr":{"hold":"Shift","pin":"F9","dismiss":"F10","reserve":True}},
-                        "shortcuts":{"tr":{"search":"Control+Shift+KeyD"}},
-                        "history":{"enabled":True,"pinned":True}}
-            if video:
-                settings["history"].update(hover=True, delay=2)
+                        "shortcuts":{"tr":{"search":"Control+Shift+KeyD"}}}
         (root / "settings.json").write_text(json.dumps(settings))
         log = root / "wordcel.stderr"
         with log.open("wb") as stderr:
-            proc = subprocess.Popen([exe.resolve(), "--data-dir", root, "--profile", "tr" if turkish else "en", "--background" if turkish else "--scan"], cwd=root, stderr=stderr)
+            proc = subprocess.Popen([exe.resolve(), "--data-dir", root, "--profile", "tr" if turkish else "en", "--background" if turkish else "--scan"], cwd=root, stderr=stderr, env=dict(os.environ, WORDCEL_SMOKE_TRACE="1"))
         windows = []
 
         @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -189,18 +184,21 @@ def main(turkish=False, video=False):
                         "popup": (bounds.left, bounds.top, bounds.right, bounds.bottom),
                         "process": proc.poll()}
 
-            def history_rows():
-                db = root / "history.sqlite3"
-                if not db.exists():
-                    return None
-                try:
-                    with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as connection:
-                        return connection.execute("SELECT form FROM encounters ORDER BY id").fetchall()
-                except sqlite3.OperationalError:
-                    return None
+            def events(phase):
+                prefix = "wordcel-smoke "
+                result = []
+                for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+                    if line.startswith(prefix):
+                        try:
+                            state, word = json.loads(line[len(prefix):])
+                        except json.JSONDecodeError:
+                            continue
+                        if phase == state:
+                            result.append(word)
+                return result
 
-            def recorded(expected=(("run",),)):
-                return history_rows() == list(expected)
+            def observed(phase, word, after=0):
+                return word in events(phase)[after:]
 
             def subtitle_changed(text):
                 title = ctypes.create_unicode_buffer(256)
@@ -213,7 +211,6 @@ def main(turkish=False, video=False):
                         return False
                     return True
                 assert wait(registered), "Missing Ctrl+Shift+D"
-                visits = (("kitap",), ("yazmak",))
                 for attempt in range(2):
                     start = time.perf_counter()
                     key(0xA0, True)
@@ -229,11 +226,11 @@ def main(turkish=False, video=False):
                             assert user.GetAncestor(wintypes.HWND(top), 2) == hwnd.value, "Popup behind Chrome"
                         print(f"Turkish Shift to visible preview {attempt+1}: {elapsed:.1f} ms", flush=True)
                         if video and not attempt:
-                            assert wait(lambda: recorded(visits[:1])), ("Missing initial subtitle", history_rows(), preview_state())
+                            assert wait(lambda: observed("preview", "kitap")), ("Missing initial subtitle", events("preview"), preview_state())
                             key(0x53, True)
                             key(0x53, False)
                             assert wait(lambda: subtitle_changed("yazmak")), "Video did not change subtitle"
-                            assert wait(lambda: recorded(visits)), ("Held Shift kept the old subtitle", history_rows(), preview_state())
+                            assert wait(lambda: observed("preview", "yazmak")), ("Held Shift kept the old subtitle", events("preview"), preview_state())
                             assert visible() and focused()
                             key(0x53, True)
                             key(0x53, False)
@@ -246,7 +243,7 @@ def main(turkish=False, video=False):
                         if attempt and not video:
                             key(0x78, True)
                             try:
-                                assert wait(lambda: recorded((("kitap",),))), ("Turkish pin did not record kitap", history_rows(), preview_state())
+                                assert wait(lambda: observed("pinned", "kitap")), ("Turkish pin did not show kitap", events("preview"), preview_state())
                             finally:
                                 key(0x78, False)
                     finally:
@@ -259,7 +256,7 @@ def main(turkish=False, video=False):
                         assert visible(), "Preview vanished under cursor"
                         user.mouse_event(2, 0, 0, 0, 0)
                         user.mouse_event(4, 0, 0, 0, 0)
-                        assert wait(lambda: recorded((*visits, ("kitap",))), 1), "Click after Shift release did not pin"
+                        assert wait(lambda: observed("pinned", "kitap"), 1), "Click after Shift release did not pin"
                         print("Released Shift, entered preview and pinned with one click", flush=True)
                     if attempt:
                         if video:
@@ -282,7 +279,7 @@ def main(turkish=False, video=False):
                 assert focused(), "Preview activated the overlay"
                 key(0x78, True)
                 key(0x78, False)
-                assert wait(recorded), "Missing pointed OCR pin"
+                assert wait(lambda: observed("pinned", "run")), "Missing pointed OCR pin"
             finally:
                 key(0x77, False)
             assert visible() and focused(), "Pin took focus"
@@ -308,9 +305,7 @@ def main(turkish=False, video=False):
             outer, client = wintypes.RECT(), wintypes.RECT()
             assert user.GetWindowRect(hwnd, ctypes.byref(outer)) and user.GetClientRect(hwnd, ctypes.byref(client))
             assert (outer.right-outer.left, outer.bottom-outer.top) == (client.right,client.bottom), "Search has a native title bar"
-            if not wait(lambda: recorded((("run",), ("ran",)))):
-                with sqlite3.connect((root / "history.sqlite3").as_uri() + "?mode=ro", uri=True) as db:
-                    raise AssertionError(("Search selection", db.execute("SELECT form FROM encounters ORDER BY id").fetchall()))
+            assert wait(lambda: observed("result", "ran")), ("Search selection", events("result"))
             assert sequence == user.GetClipboardSequenceNumber(), "Clipboard changed"
             print("Borderless capture, pointed run, preview, pin, dismissal, focus and selected-text Search passed", flush=True)
 
@@ -353,14 +348,15 @@ def main(turkish=False, video=False):
             assert wait(lambda: visible() and focused()), ("Hover area did not preview", preview_state())
             saved = json.loads((root / "settings.json").read_bytes())["hoverRegion"]
             assert saved["crop"] == [x - rect.left - 160, y - rect.top - 90, 320, 180], saved
-            visits = (("run",), ("ran",), ("run",))
-            assert wait(lambda: recorded(visits)), "Initial hover was not recorded"
+            assert wait(lambda: observed("preview", "run")), "Initial hover preview missing"
             fixture.setText("xyzzy")
             fixture.repaint()
             assert wait(lambda: not visible()) and focused(), "Dictionary miss left a popup visible"
             fixture.setText("ran")
             fixture.repaint()
-            assert wait(lambda: recorded((*visits, ("ran",)))), "Stationary hover did not refresh"
+            assert wait(lambda: observed("preview", "ran")), "Stationary hover did not refresh"
+            assert wait(lambda: app.clipboard().text().strip().lower() == "ran"), "Stable OCR did not auto-copy"
+            app.clipboard().setText("retained")
             sequence = user.GetClipboardSequenceNumber()
             key(0x73, True)
             key(0x73, False)
@@ -370,7 +366,19 @@ def main(turkish=False, video=False):
             assert wait(lambda: visible() and focused()), "Updated hover preview missing"
             user.SetCursorPos(x + 240, y)
             assert wait(lambda: not visible()), "Leaving hover area did not hide preview"
-            print("Stationary hover refresh, delayed history, copy and pointer exit passed", flush=True)
+            fixture.setText("run")
+            fixture.repaint()
+            assert wait(lambda: app.clipboard().text().strip().lower() == "run"), "Auto-copy requires the pointer inside"
+            app.clipboard().setText("retained")
+            wait(lambda: False, 1.5)
+            assert app.clipboard().text() == "retained", "Repeated OCR overwrote the clipboard"
+            fixture.setText("")
+            fixture.repaint()
+            wait(lambda: False, 1.5)
+            assert app.clipboard().text() == "retained", "Blank OCR overwrote the clipboard"
+            fixture.setText("run")
+            fixture.repaint()
+            print("Stationary hover refresh, manual copy and pointer-independent stable auto-copy passed", flush=True)
             key(0x74, True)
             key(0x74, False)
             assert wait(lambda: not reserved()) and not visible(), "Stopping hover opened Search"
@@ -382,6 +390,7 @@ def main(turkish=False, video=False):
                 user.keybd_event(0x77, 0, 2, 0)
             assert wait(lambda: not visible() and not reserved()) and focused(), "Release did not return to tray"
             print("Hold from tray and release without activation passed", flush=True)
+            result_start = len(events("result"))
             sequence = user.GetClipboardSequenceNumber()
             user.SetFocus(field)
             assert user.SetWindowTextW(field, "run")
@@ -394,7 +403,7 @@ def main(turkish=False, video=False):
             finally:
                 user.mouse_event(4, 0, 0, 0, 0)
             assert wait(visible) and focused(), "Automatic selection changed focus or did not open"
-            assert wait(lambda: recorded((*visits, ("ran",), ("run",)))), "Selection not recorded"
+            assert wait(lambda: observed("result", "run", result_start)), "Selected text was not looked up"
             assert sequence == user.GetClipboardSequenceNumber(), "Automatic lookup changed clipboard"
             print("Passive selection opened without activation or clipboard mutation", flush=True)
             user.SetFocus(wintypes.HWND(target))
@@ -403,9 +412,10 @@ def main(turkish=False, video=False):
                 if event.nativeVirtualKey() == 0x43 and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
                     app.clipboard().setText("ran")
             fixture.keyPressEvent = copy_selected
+            result_start = len(events("result"))
             key(0x76, True)
             key(0x76, False)
-            assert wait(lambda: recorded((*visits, ("ran",), ("run",), ("ran",)))), "Missing Copy fallback"
+            assert wait(lambda: observed("result", "ran", result_start)), "Missing Copy fallback"
             assert app.clipboard().text() == "retained", "Original clipboard was lost"
             print("Search read selection from a Copy-only view and restored the clipboard", flush=True)
         finally:

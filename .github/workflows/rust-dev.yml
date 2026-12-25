@@ -46,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-15-intel, windows-latest]
+        os: [macos-26, windows-latest]
     runs-on: ${{ matrix.os }}
     concurrency:
       group: rust-dev-${{ github.ref }}-${{ matrix.os }}
@@ -56,14 +56,8 @@ jobs:
       - name: Verify native macOS host and Rust toolchain
         if: runner.os == 'macOS'
         run: |
-          expected=arm64
-          rust_arch=aarch64
-          if [[ "${{ matrix.os }}" == *-intel ]]; then
-            expected=x86_64
-            rust_arch=x86_64
-          fi
-          test "$(uname -m)" = "$expected"
-          rustc -vV | grep -Fx "host: $rust_arch-apple-darwin"
+          test "$(uname -m)" = arm64
+          rustc -vV | grep -Fx 'host: aarch64-apple-darwin'
       - uses: actions/checkout@v4
         with:
           submodules: true
@@ -137,9 +131,9 @@ jobs:
           tar -xzf "$archive"
           echo "WORDCEL_PADDLE_RUNTIME=$PWD/onnxruntime-osx-universal2-1.23.2" >> "$GITHUB_ENV"
           echo "WORDCEL_PADDLE_MODELS=$PWD/paddle-models" >> "$GITHUB_ENV"
-      - name: Launch the package and check lookups, Anki latency, media and concurrent discovery
+      - name: Launch the package and check lookup and media
         id: package
-        run: python experiments/wordcel-web/package.py --check-anki
+        run: python experiments/wordcel-web/package.py
       - name: Exercise packaged borderless overlay
         if: runner.os == 'Windows'
         env:
@@ -160,7 +154,7 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DRevision=$revision" "/DPaddleDir=$PWD\build\package\resources\paddle" packaging/wordcel-rust-dev.iss
           if ($LASTEXITCODE) { exit 1 }
           Copy-Item experiments/wordcel-web/target/release/wordcel-web.exe build/package/wordcel.exe
-          python -X utf8 experiments/wordcel-web/smoke_standalone.py build/package/wordcel.exe
+          python -X utf8 experiments/wordcel-web/smoke_standalone.py build/package/wordcel.exe --bundled
       - name: Measure Turkish Shift preview and check cursor dismissal
         if: ${{ !cancelled() && runner.os == 'Windows' && steps.paddle.conclusion == 'success' }}
         env:

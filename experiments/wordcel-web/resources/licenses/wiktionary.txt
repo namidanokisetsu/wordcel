@@ -1,0 +1,17 @@
+Turkish and Japanese definitions from contributors to English Wiktionary
+https://en.wiktionary.org/
+
+Attribution and revision history are available on the original entry pages at
+https://en.wiktionary.org/wiki/<headword> (see the Turkish or Japanese section).
+The text is available under CC BY-SA 4.0 and, where applicable, the GFDL.
+https://creativecommons.org/licenses/by-sa/4.0/
+https://www.gnu.org/licenses/fdl-1.3.html
+https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use
+
+Kaikki extracted the dictionary data from Wiktionary using Wiktextract
+(https://kaikki.org/). The wty contributors converted the data to Yomitan ZIPs.
+https://github.com/yomidevs/wiktionary-to-yomitan
+https://huggingface.co/datasets/daxida/wty-release
+
+Wordcel bundles the wty-tr-en and wty-ja-en archives dated 2026.12.13
+unchanged and indexes their entries locally for lookup.

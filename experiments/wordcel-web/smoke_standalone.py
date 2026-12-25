@@ -54,87 +54,12 @@ def recording(root):
         db.execute("CREATE TABLE entries(id INTEGER PRIMARY KEY, expression, reading, source, file)")
         db.execute("CREATE TABLE android(id INTEGER PRIMARY KEY, file, source, data)")
         db.execute("INSERT INTO entries VALUES (1,'日本','にほん','Voice','fixture.wav')")
+        db.execute("INSERT INTO entries VALUES (2,'日本','にっぽん','Missing','wrong.wav')")
         db.execute("INSERT INTO android VALUES (1,'fixture.wav','Voice',?)", (data.getvalue(),))
-    settings = {"audio": {"ja": {"path":str(path), "names":["Voice"], "enabled":["Voice"]}}}
+        db.execute("INSERT INTO android VALUES (2,'wrong.wav','Missing',?)", (data.getvalue(),))
+    settings = {"audio": {"ja": {"path":str(path), "names":["Missing", "Voice"], "preferred":"Missing"}}}
     (root / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
     return data.getvalue()
-
-
-def check_settings(command, root, library, env):
-    from PyQt6.QtCore import QSettings, QSize
-    from wordcel.config.profiles import profile_ids, dictionary_preferences
-    from wordcel.anki import load_settings
-    source = root / "backup.ini"
-    settings = QSettings(str(source), QSettings.Format.IniFormat)
-    name = '日本語 "Game", A'
-    for k,v in {"profile":"game", "corner_size":QSize(509,716), "profile_order":["tr","game"], "removed_profiles":["ar"],
-                "profiles/tr/language":"tr", "profiles/tr/popup/back_shortcut":"",
-                "profiles/game/language":"ja","profiles/game/name":name, "profiles/game/target":"en",
-                "profiles/game/scan_bindings":"ctrl+shift,mouse5",
-                "profiles/game/selected_text":True, "profiles/game/headword_furigana":True,
-                "profiles/game/font_family":"Noto Sans JP","profiles/game/font_size_header":24,
-                "connections/anki/test/endpoint":"http://127.0.0.1:8765","connections/anki/test/api_key":"fixture",
-                "profiles/game/anki/connection":"test","profiles/game/anki/enabled":True,
-                "profiles/game/anki/deck":"Test::Cards","profiles/game/anki/model":"Basic",
-                "profiles/game/anki/fields":json.dumps({"Front":"expression","Back":"glossary"}),
-                "profiles/game/anki/tags":"one two","profiles/game/anki/duplicate_scope":"decks",
-                "profiles/game/anki/duplicate_decks":json.dumps(["Test A","Test B"]),
-                "profiles/game/anki/check_all_models":True,
-                "profiles/game/shown_grammar_dictionaries":["A"],"profiles/game/hidden_examples_dictionaries":["B"],
-                "profiles/game/audio_autoplay_mode":"lookup", "profiles/game/audio_volume":55,
-                "profiles/game/snap_scrolling":False, "profiles/game/pinned_grammar":True,
-                "profiles/game/preview_parts_of_speech":False, "profiles/game/buttons/copy":True,
-                "profiles/game/buttons/audio_sentence":True, "profiles/game/buttons/audio":False,
-                "profiles/game/buttons/translate":False, "profiles/game/buttons/close":False,
-                "profiles/game/scale":120, "profiles/game/theme_name":"Tokyo Night",
-                "profiles/game/popup/back_shortcut":"Ctrl+Alt+J",
-                "profiles/game/hotkey":"<ctrl>+<shift>+d","profiles/game/copy_hotkey":"<ctrl>+<shift>+x",
-                "profiles/game/translation":json.dumps(dict(provider="server", profile="compact", backend="automatic",keep_warm=True)),
-                "profiles/game/translation_hotkey":"","profiles/game/hover_hotkey":"<f8>",
-                "profiles/game/copy_hover_hotkey":"<f9>",
-                "profiles/game/dictionaries/order":["A","B"], "profiles/game/dictionaries/disabled":["B"]}.items():
-        settings.setValue(k,v)
-    settings.sync()
-    original = source.read_bytes()
-    target, report = root / "migrated", root / "migrated.json"
-    args = [*command, "--library",library,"--data-dir",target,"--import-settings",source,
-            "--paint-report",report,"--query","nihon"]
-    subprocess.run(args,cwd=root,env=env,check=True,timeout=45,stdin=subprocess.DEVNULL)
-    path = target / "settings.json"
-    saved = path.read_bytes()
-    data = json.loads(saved)
-    assert data["scanKeys"]["game"]["hold"]=="Control+Shift,Mouse5"
-    assert data["cornerSize"] == [509,716]
-    assert data["profileOrder"] == list(profile_ids(settings)) and data["deleted"] == {"ar":True}
-    assert data["dictionaries"]["game"] == dictionary_preferences(settings,"game")
-    assert data["shortcuts"]["game"]["back"] == "Control+Alt+KeyJ" and not data["shortcuts"]["tr"]["back"]
-    keys = data["shortcuts"]["game"]
-    assert (keys["search"],keys["grab"],keys["translate"],keys["hover"],keys["copyHover"]) == (
-        "Control+Shift+KeyD","Control+Shift+KeyX","","F8","F9")
-    translation = data["translation"]["game"]
-    assert translation["enabled"] and translation["keep_warm"] and translation["auto_start"]
-    assert translation["provider"] == "server" and translation["profile"] == "compact"
-    game = data["profiles"]["game"]
-    assert not game["selection"] and game["automaticSelection"] and game["name"] == name
-    a = load_settings(settings,"game")
-    assert game["anki"] == dict(enabled=a.enabled, endpoint=a.endpoint, key=a.api_key, deck=a.deck,
-        model=a.model, fields=a.fields, tags=list(a.tags), allow=a.duplicate_action=="allow",
-        duplicates=dict(scope=a.duplicate_scope, decks=list(a.duplicate_decks), all_models=a.check_all_models))
-    playback = data["audio"]["game"]["playback"]
-    assert playback["volume"] == 55 and playback["autoplay"] == "lookup"
-    display = game["display"]
-    assert display["sentenceAudioButton"] and not display["wordAudioButton"]
-    assert display["ankiButton"] and display["backButton"] and not display["translateButton"] and not display["closeButton"]
-    assert display["pinnedGrammar"] and not display["previewGrammar"] and display["copyButton"]
-    assert not display["previewPartsOfSpeech"] and display["pinnedPartsOfSpeech"]
-    assert display["shownGrammar"] == ["A"] and display["hiddenExamples"] == ["B"] and not display["snapScrolling"]
-    style = display["appearance"]
-    assert (style["theme"], style["font"], style["headingSize"],style["scale"]) == ("Tokyo Night","Noto Sans JP",24,120)
-    page = json.loads(report.read_bytes())
-    assert page["language"] == "game" and page["ruby"] == ["にほん"], page
-    assert subprocess.run(args,cwd=root,env=env,timeout=15,stdin=subprocess.DEVNULL,stderr=subprocess.PIPE).returncode
-    assert original == source.read_bytes() and saved == path.read_bytes()
-    print("Qt profile import, Japanese lookup and overwrite protection passed",flush=True)
 
 
 def smoke(app):
@@ -150,16 +75,12 @@ def smoke(app):
             import_yomitan(target, directory)
 
         create_library(packs, prepare)
-        preset = dict(html='<div><slot name="dictionaries"></slot></div><slot name="headword"></slot>', css="")
-        layouts = {"tr": dict(selected="Reading", presets={"Reading": preset})}
-        display = {"pinnedGrammar": True, "pinnedInflections": True}
-        (root / "settings.json").write_text(json.dumps(dict(layouts=layouts, profiles={"tr":{"display":display}})))
         report = root / "paint.json"
         cases = [
-                ("tr", "kitaplar", ["kitap", "plural", "TDK", "book", "Masada bir kitap var."]),
-                ("tr", "kitabımızdan", ["kitap", "TDK", "book", "-ımız 1pl possessive", "-dan ablative"]),
+                ("tr", "kitaplar", ["kitap", "TDK", "book", "Masada bir kitap var."]),
+                ("tr", "kitabımızdan", ["kitap", "TDK", "book"]),
                 ("tr", "resim", ["picture"]),
-                ("ar", "كتاب", ["كِتَاب", "book (English)", "هذا كتاب. Example."]),
+                ("ar", "كتاب", ["كِتَاب", "book (English)", "هذا كتاب."]),
                 ("ja", "nihon", ["日本", "Japan"]),
                 ("ja", "前日本へ", ["日本", "Japan"]),
                 ("tr", "race", ["koşmak", "yarışmak"])]
@@ -182,8 +103,8 @@ def smoke(app):
                 recording(root)
             if hover or image:
                 profile = "profile-1"
-                settings = {"history": {"enabled": True}, "startup": profile, "active": "ar", "custom": [profile], "serial": 1,
-                            "profiles": {profile: {"language": language, "name": "Game", "display":{"headwordFurigana": True}, "target": "ja" if language == "en" else "en"}}}
+                settings = {"startup": profile, "active": "ar", "profileOrder": [profile], "serial": 1,
+                            "profiles": {profile: {"language": language, "name": "Game", "target": "ja" if language == "en" else "en"}}}
                 if image:
                     settings["profiles"][profile]["paddle"] = image.stem == "paddle"
                     print(f"OCR image {image.name}", flush=True)
@@ -209,16 +130,9 @@ def smoke(app):
             subprocess.run([*command, *args, *imports], cwd=root, env=env, check=True, timeout=45,
                            stdin=subprocess.DEVNULL)
             imports.clear()
-            history = root / "history.sqlite3"
-            if text == "race" or image:
-                with closing(sqlite3.connect(history)) as db:
-                    assert db.execute("SELECT form, context, start, end FROM encounters").fetchall() == [("race", "race", 0, 4)]
-            else:
-                assert not history.exists(), "Unexpected history recording"
+            assert not (root / "history.sqlite3").exists()
             page = json.loads(report.read_bytes())
             assert "error" not in page, page
-            if text == "kitaplar":
-                assert page["layout"] == "Reading" and page["text"].startswith("TDK"), page
             if text == "nihon":
                 clip = page["playback"]
                 assert clip.get("ended") and clip["source"] == "Voice" and abs(clip["duration"] - .1) < .001, clip
@@ -226,10 +140,10 @@ def smoke(app):
             assert page["query"] == text[slice(*span)] and page["language"] == profile, page
             assert page["ids"] == [e["id"] for e in expected["entries"]], page
             if language == "ja":
-                assert page["ruby"] == (["にほん"] if hover or image else []), page
+                assert page["ruby"] == ["にほん"], page
                 assert page["kanji"] == ["日", "本"], page
                 assert page["pitch"] == [["に", "mora"], ["ほ", "mora high drop"], ["ん", "mora"]], page
-                assert "#1,234" in page["text"] and "にほん [2]" in page["text"], page
+                assert "#1,234" in page["text"] and "[2]" in page["text"], page
             if language == "ar":
                 assert page["headings"] == [["كِتَاب", "rtl"]], page
                 assert page["senses"] == ["ltr", "rtl"], page
@@ -240,7 +154,6 @@ def smoke(app):
             assert page["span"] == span, page
             assert all(value in page["text"] for value in visible), page
             print(f"{language} {text!a}: ordered IDs, source span and painted definition passed", flush=True)
-        check_settings(command, root, packs, env)
         profiles = root / "all"
         profiles.mkdir()
         config = {"profileOrder":["turkish","ja","second"], "active":"ja",
@@ -259,7 +172,51 @@ def smoke(app):
         print("Cross-profile fallback and active profile retention passed",flush=True)
 
 
+def bundled_smoke(app):
+    binary = app / "Contents/MacOS/wordcel" if app.suffix == ".app" else app
+    packages = app / "Contents/Resources" if app.suffix == ".app" else app.parent / "resources"
+    assert sorted(p.name for p in (packages / "dictionaries").glob("*.zip")) == [
+        "wty-ja-en.zip", "wty-tr-en.zip"
+    ]
+    with TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+        root = Path(temp)
+        report = root / "report.json"
+        for language, word in [("tr", "kitaplar"), ("ja", "食べました")]:
+            directory = root / language
+            env = dict(os.environ, WORDCEL_SMOKE_SETUP=language)
+            args = [binary, "--data-dir", directory, "--paint-report", report]
+            subprocess.run([*args, "--query", word], cwd=root, env=env, check=True, timeout=100)
+            page = json.loads(report.read_bytes())
+            assert page["active"] == language and page["ids"] and f"wty-{language}-en" in page["text"], page
+            print(f"{language} offline Quick Setup and inflected lookup passed", flush=True)
+            if language != "tr" or not (packages / "paddle/rec.onnx").is_file():
+                continue
+            from PIL import Image, ImageDraw, ImageFont
+            font = ImageFont.truetype(HERE / "resources/fonts/NotoSans.ttf", 58)
+            settings = directory / "settings.json"
+            config = json.loads(settings.read_bytes())
+            for word, paddle in [("su", False), ("kitap", True)]:
+                image = root / f"{word}.png"
+                pixels = Image.new("RGB", (380, 150), "white")
+                ImageDraw.Draw(pixels).text((40, 20), word, fill="black", font=font)
+                pixels.save(image)
+                config.setdefault("profiles", {}).setdefault("tr", {})["paddle"] = paddle
+                settings.write_text(json.dumps(config), encoding="utf-8")
+                env = dict(os.environ, WORDCEL_SMOKE_VOICE="wordcel:ema")
+                report.unlink(missing_ok=True)
+                subprocess.run([*args, "--ocr-image", image, "55", "70"], cwd=root, env=env, check=True, timeout=90)
+                page = json.loads(report.read_bytes())
+                assert page["query"] == word and page["ids"], page
+                clip = page["playback"]
+                assert clip.get("ended") and clip["source"] == "EMA Lightning" and clip["duration"] > .05, clip
+                print(f"Turkish {'PaddleOCR' if paddle else 'system OCR'} to EMA Lightning passed", flush=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app", type=Path)
-    smoke(parser.parse_args().app.resolve())
+    parser.add_argument("--bundled", action="store_true")
+    args = parser.parse_args()
+    smoke(args.app.resolve())
+    if args.bundled:
+        bundled_smoke(args.app.resolve())

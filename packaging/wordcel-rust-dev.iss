@@ -24,6 +24,8 @@ CloseApplicationsFilter=wordcel.exe
 
 [Files]
 Source: "..\experiments\wordcel-web\target\release\wordcel-web.exe"; DestDir: "{app}"; DestName: "wordcel.exe"; Flags: ignoreversion
+Source: "..\build\package\resources\dictionaries\*"; DestDir: "{app}\resources\dictionaries"; Flags: ignoreversion
+Source: "..\build\package\resources\ema\*"; DestDir: "{app}\resources\ema"; Flags: ignoreversion
 
 #ifdef PaddleDir
 Source: "{#PaddleDir}\onnxruntime.dll"; DestDir: "{app}\resources\paddle"; Flags: ignoreversion

@@ -6,14 +6,15 @@ Having trouble? See [Troubleshooting](#troubleshooting).
 
 ## Get started
 
-Choose a language and install a dictionary. For Turkish, choose the OCR model
-in **Settings > Screen OCR**.
+Choose your profile language in **Quick Setup**. Wordcel activates the bundled
+Wiktionary for Turkish or Japanese. Use **Dictionaries > Import ZIP…** for
+Turkdict or another Yomitan dictionary. Set dictionary order in **Dictionaries**
+for each profile. For Turkish, choose the OCR model in **Screen OCR**.
 
 ## Look up words
 
-Press **Ctrl+Shift+D** and type or paste a word. Results appear as you type.
-To look up selected text in another app, select it and use the same shortcut.
-On macOS, use **Command+Shift+D**.
+Open **Search** from the tray or menu bar and type or paste a word. Enable
+the **Search** shortcut in **Shortcuts** to look up selected text in another app.
 
 For text in a game, image or video, hold **Shift** and point at a word.
 Point at the first character of Japanese or Chinese words. The lookup follows
@@ -21,31 +22,29 @@ changing text by default. For one screenshot per hold, enable **Freeze while hel
 in **Settings > Screen OCR**.
 
 Click while holding **Shift** to pin the popup and read the full definitions.
-Press **Escape** to close it. Click a word in captured text to look it up,
-or a kanji for details.
+Press **Escape** to close it. Select text and use the **Search** shortcut for a
+nested lookup. **Back** restores the earlier result, scroll position and
+selection. Open kanji details from the kanji cards.
 
 For subtitles, enable **Hover scan** in the tray menu, select an area, then
 hover over words. Use **Copy hover area** from the tray or assign it a shortcut
 in **Shortcuts** to copy the current text in that area. For a one-off area,
-choose **Grab text** and drag over it. **Escape** cancels selection.
+choose **Grab text** and drag over it. Enable **Auto-copy hover text** in
+**Shortcuts** to copy each stable change in the area as it appears.
 
 Click the tray/menu-bar icon to open Search; right-click for the menu.
 Closing Search leaves Wordcel running. Choose **Quit** in the menu to exit.
 
-## Audio, translation and saved words
+## Listen to results
 
-- **Listen:** click a word or sentence audio icon. Choose sources in **Audio**;
-  right-click word audio for other readings and sources.
-- **Translate:** download a model in **Translation**, then open **Translate** from
-  the tray and type or paste text. You can also translate captured text from
-  the popup. Translation works offline after setup.
-- **Anki:** keep Anki open with [AnkiConnect](https://ankiweb.net/shared/info/2055492159).
-  In **Settings > Extras > Anki**, enable it, click **Refresh**, select a deck and note type,
-  and map **Word** to the first field. Sentence, screenshot and audio are optional.
-  Click **+** in a result to save; a checkmark opens an existing note.
-- **History:** enable recording in **Settings > Extras > History**, then open
-  **History** from the tray. Double-click to look up a saved word; right-click
-  to copy, save to Anki or delete. History stays on your computer.
+In Search or a pinned popup, click the headword, definition, example or captured
+sentence. Click the same text again to stop. Tab to a block and press **Enter**
+or **Space** to play. Right-click for recording sources or **Read with**.
+
+In **Audio**, choose **Open audio database**, set the volume, and pick a voice.
+Wordcel searches all sources in the database and uses speech when it finds no
+matching word and reading. **Preferred recording source** sets which source
+Wordcel checks first. Turkish profiles can select **EMA Lightning** for offline speech.
 
 ## Essential settings
 
@@ -57,21 +56,42 @@ Use **Active profile** in Settings to switch profiles. Changes save automaticall
 | Selected text and cross-profile search | **Text lookup** |
 | Import or remove a dictionary | **Dictionaries** |
 | Keyboard and mouse shortcuts | **Shortcuts** |
-| Appearance and definitions | **Popup** |
-| Popup templates and styles | **Advanced > HTML & CSS** |
-| Audio, translation, Anki and history | **Extras** |
+| Theme, text size and cursor grace area | **Popup** |
+| Recording database and voice | **Extras > Audio** |
 | Start at login and preload OCR | **General** |
-| Dictionary sizes, updates and backups | **Storage** |
+| Dictionary sizes and backups | **Storage** |
 
-In **Popup**, use **Hover** to set **Main meanings** and **Pinned** to set
-**Examples per meaning**. Compact previews show the first headword and dictionary.
-Popups stay open when the cursor leaves unless cursor-leave closing is enabled.
+Popups stay open when the cursor leaves unless you enable **Close popup when
+cursor leaves**. Set **Cursor grace area** in the same panel.
 
-For inflected or attached words, install **word-form support** in
-**Dictionaries** if offered for your language.
+## Popup CSS
 
-Downloads continue when setup closes. Dictionary removal affects all profiles.
-Resets and reinstalls keep resources and saved data.
+Choose **Popup > Open popup.css**. Theme and Text size write Wordcel's
+`appearance.css`, and `popup.css` loads after it. Save your changes, then click
+**Reload CSS**. Use `body.preview` for the hover preview,
+`body.from-hover:not(.preview)` for the pinned popup, and
+`body:not(.from-hover)` for Search. Back restores the previous lookup in the
+current popup or Search layout.
+
+```css
+/* Hide parts of speech while keeping the definitions. */
+article .dictionary .part-of-speech { display: none; }
+
+/* Set font sizes for this profile. */
+:root { --body-size: 17px; --heading-size: 23px; }
+article { line-height: 1.45; }
+
+/* Show one example in each example group. */
+article .example-item:nth-child(n+2 of .example-item) { display: none; }
+
+/* Style a single dictionary by its imported title. */
+article .dictionary[data-dictionary="wty-ja-en"] { color: #b9d8ff; }
+```
+
+Other selectors include `.headword`, `.entry-senses`, `.sense`,
+`.grammar-label`, `.example-original`, and `.example-translation`.
+The stock stylesheet shows the first headword and dictionary and up to three
+top-level meanings in previews. Pinned results show supplied examples inline.
 
 ## Troubleshooting
 
