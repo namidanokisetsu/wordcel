@@ -641,6 +641,26 @@ window.onload = () => {
         element("read-lookup").click();
         check(sent.at(-1).action === "lookup" && sent.at(-1).text === "araç", "look up selection explicitly");
         endScan();
+        const compactTurkdict = document.createElement("article");
+        compactTurkdict.lang = "tr";
+        pages.append(compactTurkdict);
+        const compactRows = ["one", "two", "three", "four"].map(gloss =>
+            '<div class="entry-senses"><div class="sense"><div class="reading-heading">' +
+            '<span class="gloss" lang="en">' + gloss + '</span></div><div lang="tr">Turkish definition</div></div></div>');
+        display(compactTurkdict, '<section class="dictionary" data-dictionary="turkdict"><details open>' +
+            compactRows.join("") + '</details></section>', {data:{source:"tr"}});
+        const compactGlosses = compactTurkdict.querySelector(".turkdict-preview-glosses");
+        const fullSense = compactTurkdict.querySelector(".entry-senses");
+        document.body.classList.add("preview");
+        check(compactGlosses.offsetWidth && !fullSense.offsetWidth &&
+            [...compactGlosses.children].filter(node => node.offsetWidth).map(node => node.textContent).join() === "one,two,three" &&
+            getComputedStyle(compactGlosses.children[1],"::before").content.includes(";"),
+            "Turkdict preview contains only English glosses separated by semicolons");
+        appearance.apply(["", "body { --turkdict-preview-glosses:none; --turkdict-preview-senses:block }"]);
+        check(!compactGlosses.offsetWidth && fullSense.offsetWidth, "profile CSS can restore the full preview");
+        document.body.classList.remove("preview");
+        check(!compactGlosses.offsetWidth && fullSense.offsetWidth, "pin keeps full dictionary senses");
+        compactTurkdict.remove();
         const grammarBox = document.createElement("article");
         grammarBox.style.cssText = "width:360px;height:auto;flex:none";
         appearance.apply(["", "article .grammar { display:block }"]);

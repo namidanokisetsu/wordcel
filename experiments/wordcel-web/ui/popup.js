@@ -407,6 +407,24 @@ function enhancedEntries(block) {
     }
 }
 
+function turkdictPreview(block) {
+    const senses = block.querySelectorAll(".entry-senses [data-preview-meaning]");
+    const meanings = document.createElement("p");
+    meanings.className = "turkdict-preview-glosses";
+    meanings.lang = "en";
+    for (const sense of senses) {
+        const glosses = [...sense.querySelectorAll(".reading-heading .gloss:lang(en)")]
+            .map(gloss => gloss.textContent.trim()).filter(Boolean);
+        if (!glosses.length) continue;
+        const entry = document.createElement("span");
+        entry.dataset.previewMeaning = sense.dataset.previewMeaning;
+        entry.textContent = glosses.join(", ");
+        meanings.append(entry);
+    }
+    if (!meanings.childElementCount) return;
+    block.querySelector(".entry-senses").before(meanings);
+}
+
 function groupExamples(block) {
     if (block.dataset.dictionary?.startsWith("wty-tr-")) {
         for (const section of block.querySelectorAll(".entry-senses details.examples-section")) {
@@ -589,6 +607,7 @@ function display(article, html, page = current) {
         if (enhanced) enhancedEntries(block);
         groupExamples(block);
         markPreviewMeanings(block);
+        if (enhanced && page.data.source === "tr") turkdictPreview(block);
         if (page.data.source === "tr") {
             inlineRelatedWords(block);
         }

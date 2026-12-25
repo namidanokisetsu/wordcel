@@ -191,6 +191,10 @@ article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.rela
   border-inline-start:max(2px,.13em) solid color-mix(in srgb,currentColor 46%,transparent);
   padding-inline-start:.6em; margin-block:.3em
 }
+.turkdict-preview-glosses { display:none }
+:where(.preview) .turkdict-preview-glosses { display:var(--turkdict-preview-glosses,block) }
+:where(.preview .turkdict-preview-glosses) ~ .entry-senses { display:var(--turkdict-preview-senses,none) }
+.turkdict-preview-glosses > span + span::before { content:"; " }
 /* Map the Enhanced structured-content vocabulary to the active popup palette. */
 .turkdict .entry-senses + .entry-senses { border:0; margin-block-start:.4em; padding:0 }
 .turkdict .continued > .reading-heading { display:none }
