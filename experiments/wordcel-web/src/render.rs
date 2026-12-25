@@ -196,7 +196,11 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
                 "tag" => "grammar-label",
                 _ => "",
             };
+            let lookup_href = node["href"]
+                .as_str()
+                .filter(|href| href.starts_with("?query="));
             let tag = match node["tag"].as_str() {
+                Some("a") if lookup_href.is_some() => Some("a"),
                 Some(
                     t @ ("div" | "span" | "ul" | "ol" | "li" | "ruby" | "rt" | "i" | "b" | "em"
                     | "strong" | "sup" | "sub" | "details" | "summary" | "table" | "tr" | "th"
@@ -210,6 +214,9 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
             };
             if let Some(t) = tag {
                 write!(out, "<{t}").unwrap();
+                if t == "a" {
+                    write!(out, r#" href="{}""#, escape(lookup_href.unwrap())).unwrap();
+                }
                 if !class.is_empty() {
                     write!(out, " class=\"{class}\"").unwrap();
                 }
@@ -578,6 +585,21 @@ fn bilingual_gloss_keeps_dictionary_weight() {
     assert_eq!(
         html,
         r#"<div class="sense"><span class="gloss" style="font-weight:bold">to go</span><div class="explanation">Bir yere doğru yönelmek</div></div>"#
+    );
+}
+
+#[test]
+fn structured_references_preserve_only_dictionary_lookup_targets() {
+    let source = serde_json::json!([
+        "► ",
+        {"tag":"a","href":"?query=g%C3%B6z+%C3%B6n%C3%BCnde&mode=exact","content":"göz önünde"},
+        {"tag":"a","href":"https://example.org/","content":"external"}
+    ]);
+    let mut html = String::new();
+    content(&source, &mut html, "", &mut HashSet::new());
+    assert_eq!(
+        html,
+        r#"► <a href="?query=g%C3%B6z+%C3%B6n%C3%BCnde&amp;mode=exact">göz önünde</a>external"#
     );
 }
 

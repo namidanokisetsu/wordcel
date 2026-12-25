@@ -64,6 +64,16 @@ function painted(id, start) {
 function content(html, images = {}) {
     const template = document.createElement("template");
     template.innerHTML = html;
+    function appendChildren(source, target) {
+        for (const child of source.childNodes) {
+            const rendered = copy(child);
+            const previous = target.lastChild;
+            if (rendered.dataset?.lookupTerm && previous?.nodeType === Node.TEXT_NODE && /►\s*$/.test(previous.data)) {
+                rendered.prepend(previous.splitText(previous.data.lastIndexOf("►")));
+            }
+            target.append(rendered);
+        }
+    }
     function copy(node) {
         if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.data);
         const tag = node.localName;
@@ -82,7 +92,14 @@ function content(html, images = {}) {
         if (!tag || ["style", "script", "iframe", "object", "img", "svg", "math"].includes(tag))
             return document.createDocumentFragment();
         const href = tag === "a" ? node.getAttribute("href") || "" : "";
-        const result = document.createElement(tags.has(tag) ? tag : "span");
+        const term = href.startsWith("?query=") ? new URLSearchParams(href.slice(1)).get("query")?.trim() : "";
+        const reference = term && Array.from(term).length <= 2000;
+        const result = document.createElement(reference ? "a" : tags.has(tag) ? tag : "span");
+        if (reference) {
+            result.dataset.lookupTerm = term;
+            result.setAttribute("role", "link");
+            result.tabIndex = 0;
+        }
         if (tag === "section" && node.hasAttribute("data-dictionary")) result.dataset.dictionary = node.dataset.dictionary;
         if (tag === "section" && node.hasAttribute("data-group")) result.dataset.group = "";
         if (["headword", "dictionaries"].includes(node.dataset?.slot)) result.dataset.slot = node.dataset.slot;
@@ -97,7 +114,7 @@ function content(html, images = {}) {
             if (value && (!/[()\\]/.test(value) || /^rgba?\([\d.,%\s]+\)$/.test(value)))
                 result.style.setProperty(key, value);
         }
-        for (const child of node.childNodes) result.append(copy(child));
+        appendChildren(node, result);
         if (/^suggest:\d+$/.test(href)) {
             const button = document.createElement("button");
             button.className = "suggestion";
@@ -108,7 +125,7 @@ function content(html, images = {}) {
         return result;
     }
     const output = document.createDocumentFragment();
-    for (const child of template.content.childNodes) output.append(copy(child));
+    appendChildren(template.content, output);
     return output;
 }
 
@@ -319,6 +336,11 @@ pages.addEventListener("click", event => {
 }, true);
 
 pages.addEventListener("click", event => {
+    const reference = event.target.closest("a[data-lookup-term]");
+    if (reference && current?.article.contains(reference) && event.button === 0 && getSelection().isCollapsed) {
+        lookup(reference.dataset.lookupTerm, {nested:true, preferred:current.profile});
+        return;
+    }
     const button = event.target.closest("button.kanji");
     if (button && current?.article.contains(button)) showKanji(button.closest("h2"), button.textContent);
 });
@@ -1483,7 +1505,7 @@ window.toggleSearch = () => {
     if (!lookupSelection() && !beforeScan) send("close");
 };
 pages.onmouseup = event => {
-    if (event.button === 0 && current?.data.selectionLookup && !event.target.closest("button,summary"))
+    if (event.button === 0 && current?.data.selectionLookup && !event.target.closest("button,summary,a[data-lookup-term]"))
         lookupSelection();
 };
 pages.onkeydown = event => {
@@ -1493,7 +1515,12 @@ pages.onkeydown = event => {
         event.preventDefault();
         scrollEntry(box, code);
     }
-    if (event.key === "Enter" && event.target.tagName === "ARTICLE") lookupSelection();
+    if (event.key === "Enter" && !event.repeat && !event.isComposing) {
+        if (event.target.matches("a[data-lookup-term]")) {
+            event.preventDefault();
+            event.target.click();
+        } else if (event.target.tagName === "ARTICLE") lookupSelection();
+    }
 };
 window.addEventListener("blur", () => {
     if (!beforeScan && !current?.fromHover && !document.querySelector("dialog[open]")) send("blur");

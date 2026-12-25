@@ -47,6 +47,7 @@ article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Word
 input, button, select { font: inherit; color: inherit; background: var(--control); border: 0; padding: .2em .35em }
 input { flex: 1 1 6em; min-width: 3em; border-bottom: 1px solid var(--border) }
 button, select, summary { cursor: pointer }
+a[data-lookup-term] { cursor:pointer }
 button:disabled { color: var(--muted); cursor: default }
 button:hover:enabled, button[aria-pressed=true], summary:hover { background: var(--hover) }
 :focus-visible { outline: 1px solid currentColor; outline-offset: -1px }

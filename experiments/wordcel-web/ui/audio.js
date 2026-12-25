@@ -6,7 +6,7 @@ function localAudio(element, send, page, status) {
     const menu = element("read-menu"), voiceChoices = element("read-voices"), recordingChoices = element("read-recordings");
     const targets = new WeakMap();
     const examples = ".example-original,.example-translation,.example-sentence,.example";
-    const excluded = "rt,summary,button,.source,.part-of-speech,.grammar-label,.sense-tags,.usage,.sense-number,.reading-heading,.related,.example-credit";
+    const excluded = "rt,summary,button,a[data-lookup-term],.source,.part-of-speech,.grammar-label,.sense-tags,.usage,.sense-number,.reading-heading,.related,.example-credit";
     let settings, sequence = 0, active, last, popup;
     let voices = [];
     const base = code => code?.toLowerCase().split(/[-_]/)[0];
