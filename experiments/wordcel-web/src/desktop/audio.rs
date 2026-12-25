@@ -19,16 +19,37 @@ struct Settings {
 #[serde(default)]
 pub struct Playback {
     volume: u8,
-    voice: String,
+    voice: Option<String>,
 }
 
 impl Default for Playback {
     fn default() -> Self {
         Self {
             volume: 80,
-            voice: String::new(),
+            voice: None,
         }
     }
+}
+
+impl Playback {
+    fn resolve_voice(&mut self, language: &str, ema_available: bool) {
+        if self.voice.is_none() && language == "tr" && ema_available {
+            self.voice = Some("wordcel:ema".into());
+        }
+    }
+}
+
+#[test]
+fn turkish_prefers_ema_until_the_user_picks_a_voice() {
+    let mut playback = Playback::default();
+    playback.resolve_voice("ja", true);
+    playback.resolve_voice("tr", false);
+    assert!(playback.voice.is_none());
+    playback.resolve_voice("tr", true);
+    assert_eq!(playback.voice.as_deref(), Some("wordcel:ema"));
+    playback.voice = Some(String::new());
+    playback.resolve_voice("tr", true);
+    assert_eq!(playback.voice.as_deref(), Some(""));
 }
 
 #[derive(Deserialize)]
@@ -58,9 +79,11 @@ impl Desktop {
     }
 
     pub(super) fn recordings_for(&self, profile: &str) -> Value {
-        let settings = self.audio(profile);
+        let mut settings = self.audio(profile);
+        let ema = ema::available();
+        settings.playback.resolve_voice(self.language(profile), ema);
         json!({"playback":settings.playback,"file":settings.path.file_name().and_then(|name| name.to_str()),
-            "names":settings.names,"preferred":settings.preferred,"ema":ema::available()})
+            "names":settings.names,"preferred":settings.preferred,"ema":ema})
     }
 
     pub(super) fn save_recordings(
