@@ -71,6 +71,7 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
     };
     Response::builder()
         .header("Content-Type", mime)
+        .header("Cache-Control", "no-store")
         .header("Content-Security-Policy", CSP)
         .header("X-Content-Type-Options", "nosniff")
         .body(Cow::Borrowed(data))

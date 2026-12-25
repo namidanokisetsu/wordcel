@@ -64,6 +64,7 @@ Use **Active profile** in Settings to switch profiles. Changes save automaticall
 
 Popups stay open when the cursor leaves unless you enable **Close popup when
 cursor leaves**. Set **Cursor grace area** in the same panel.
+Turn on **Show parts of speech** to see grammar labels beside the entries they describe.
 
 ## Popup CSS
 

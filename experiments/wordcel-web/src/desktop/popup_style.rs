@@ -1,8 +1,9 @@
-use super::{profiles::Appearance, *};
+use super::*;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 
-fn managed_css(appearance: &Appearance) -> String {
+fn managed_css(display: &DisplayPrefs) -> String {
+    let appearance = &display.appearance;
     let (scheme, colors) = match appearance.theme.as_str() {
         "Tokyo Night" => ("dark", ["#0B0E18", "#E4E9FF", "#82AAFF", "#86E1FC"]),
         "Dracula" => ("dark", ["#100D17", "#F8F8F2", "#FF92D0", "#C8ACFF"]),
@@ -11,8 +12,13 @@ fn managed_css(appearance: &Appearance) -> String {
         _ => ("dark", ["#1B1C1E", "#ECEDEF", "#F4F4F5", "#B9BEC6"]),
     };
     let scale = f64::from(appearance.scale.clamp(70, 200)) / 100.;
+    let parts = if display.show_parts_of_speech {
+        "inline"
+    } else {
+        "none"
+    };
     format!(
-        ":root, .sample-body {{\n  color-scheme: {scheme};\n  --background: {};\n  --foreground: {};\n  --headword: {};\n  --reading: {};\n  --body-size: {:.2}px;\n  --heading-size: {:.2}px;\n  --reading-size: {:.2}px;\n  --sentence-size: {:.2}px;\n}}\n",
+        ":root, .sample-body {{\n  color-scheme: {scheme};\n  --background: {};\n  --foreground: {};\n  --headword: {};\n  --reading: {};\n  --body-size: {:.2}px;\n  --heading-size: {:.2}px;\n  --reading-size: {:.2}px;\n  --sentence-size: {:.2}px;\n  --part-of-speech: {parts};\n}}\n",
         colors[0], colors[1], colors[2], colors[3], 15. * scale, 20. * scale, 16. * scale, 15. * scale
     )
 }
@@ -40,14 +46,14 @@ impl Desktop {
                 custom.clear();
             }
         }
-        (managed_css(&self.display_prefs(profile).appearance), custom)
+        (managed_css(&self.display_prefs(profile)), custom)
     }
 
-    pub(super) fn write_appearance(&self, profile: &str, appearance: &Appearance) -> Result<()> {
+    pub(super) fn write_appearance(&self, profile: &str, display: &DisplayPrefs) -> Result<()> {
         let folder = self.style_folder(profile);
         fs::create_dir_all(&folder)?;
         let mut file = tempfile::NamedTempFile::new_in(&folder)?;
-        file.write_all(managed_css(appearance).as_bytes())?;
+        file.write_all(managed_css(display).as_bytes())?;
         file.persist(folder.join("appearance.css"))?;
         Ok(())
     }

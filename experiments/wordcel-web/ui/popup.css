@@ -121,7 +121,7 @@ article:not(:lang(ja)) .entry-senses > div > ol > li:only-child { list-style:non
   & > li > * { grid-column:2 }
 }
 article:not(:lang(ja)) li .sense-tags { display:contents }
-article:not(:lang(ja)) li .sense-tags > :is(.grammar-label,.part-of-speech) {
+article:not(:lang(ja)) li .sense-tags > .grammar-label {
   display:inline; margin-inline-start:.35em; line-height:inherit
 }
 article:not(:lang(ja)) .entry-senses li > :is(ul,ol) {
@@ -159,10 +159,12 @@ article::-webkit-scrollbar-thumb:hover { background-color:var(--muted) }
   position:sticky; top:0; z-index:1; background:var(--background,black)
 }
 
-article :is(.part-of-speech, .grammar-label) { display:block }
+article .grammar-label { display:block }
+:where(article .part-of-speech) { display:var(--part-of-speech,none) }
 article :is(.part-of-speech, .grammar-label, .grammar, .source) { font-size:.8em; line-height:1.45; color:var(--muted) }
 .source small { font-size:inherit }
-.part-of-speech::first-letter { text-transform: uppercase }
+.part-of-speech { text-transform:capitalize }
+.source > .part-of-speech { font-size:inherit; margin-inline-start:.45em }
 .topic-label { text-transform:capitalize }
 article .example, rt { color:var(--muted) }
 article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.related) {
@@ -178,7 +180,7 @@ article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.rela
   display:block; position:absolute; inset-inline-start:0; width:1.45em;
   color:var(--muted); text-align:end; font-variant-numeric:tabular-nums
 }
-article .turkdict :is(.usage,.part-of-speech) {
+article .turkdict .usage {
   display:inline-block; padding:.14em .38em; line-height:1.15; border-radius:.25em;
   background:rgba(104,145,204,.19); font-size:.76em; color:inherit; margin-bottom:.2em
 }

@@ -15,6 +15,7 @@ pub struct LookupPrefs {
 pub struct DisplayPrefs {
     pub(super) appearance: Appearance,
     pub snap_scrolling: bool,
+    pub show_parts_of_speech: bool,
     pub close_on_cursor_leave: bool,
     pub cursor_close_margin: u16,
 }
@@ -23,6 +24,7 @@ impl Default for DisplayPrefs {
         Self {
             appearance: Default::default(),
             snap_scrolling: false,
+            show_parts_of_speech: false,
             close_on_cursor_leave: false,
             cursor_close_margin: 60,
         }
@@ -206,7 +208,7 @@ impl Desktop {
         match op {
             "select" => {}
             "popup" => {
-                self.write_appearance(id, &display.appearance)?;
+                self.write_appearance(id, &display)?;
                 next["profiles"][id]["display"] = json!(display);
             }
             "lookup" => {
@@ -224,7 +226,13 @@ impl Desktop {
                     keys["refresh"] = refresh.into();
                 }
             }
-            op if op.starts_with("reset-") => reset(&mut next, id, &op[6..])?,
+            op if op.starts_with("reset-") => {
+                let scope = &op[6..];
+                reset(&mut next, id, scope)?;
+                if matches!(scope, "popup" | "profile") {
+                    self.write_appearance(id, &DisplayPrefs::default())?;
+                }
+            }
             "delete" => {
                 if order.len() == 1 {
                     return Err("Keep at least one profile.".into());

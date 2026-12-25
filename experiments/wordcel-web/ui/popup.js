@@ -386,6 +386,18 @@ function groupEntryLabels(block) {
     }
 }
 
+function compactSourceLabel(block) {
+    const summary = block.querySelector(":scope > details > summary.source");
+    const sections = block.querySelectorAll(":scope > details > .entry-senses");
+    const part = sections.length === 1 && sections[0].querySelector(":scope > .part-of-speech");
+    if (!summary || !part) return;
+    const label = document.createElement("span");
+    label.className = part.className;
+    label.textContent = part.textContent;
+    summary.append(label);
+    part.remove();
+}
+
 // Keep source order. A shared bilingual heading can span multiple tagged rows.
 function enhancedEntries(block) {
     block.classList.add("turkdict");
@@ -517,6 +529,7 @@ function display(article, html, page = current) {
                 }
             }
         }
+        compactSourceLabel(block);
     }
     applyDisplay(article, page);
     linkEnglishForm(body, page);

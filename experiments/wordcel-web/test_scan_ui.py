@@ -77,6 +77,8 @@ window.onload = () => {
         groupEntryLabels(sample);
         document.body.append(sample);
         const part = sample.querySelector(".part-of-speech"), grammar = sample.querySelector(".grammar-label");
+        check(!part.offsetWidth, "parts of speech are hidden by default");
+        appearance.apply([":root { --part-of-speech:inline }", ""]);
         const single = sample.querySelector("li");
         check(part.offsetTop === grammar.offsetTop && part.offsetLeft < grammar.offsetLeft, "inline entry labels");
         check(getComputedStyle(single).listStyleType === "none", "unnumbered single sense");
