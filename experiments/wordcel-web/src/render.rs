@@ -64,6 +64,7 @@ fn children_html(
     out: &mut String,
     owner: &str,
     images: &mut HashSet<String>,
+    compact_labels: bool,
 ) {
     let mut labels = indexmap::IndexSet::new();
     let mut topics = false;
@@ -71,7 +72,10 @@ fn children_html(
         if skip.contains(&i) {
             continue;
         }
-        if child["data"]["content"] == "tag" && child["data"]["category"] != "partOfSpeech" {
+        if !compact_labels
+            && child["data"]["content"] == "tag"
+            && child["data"]["category"] != "partOfSpeech"
+        {
             if let Some(label) = child["content"].as_str() {
                 let topic = child["data"]["category"] == "topic";
                 if topic != topics {
@@ -90,7 +94,7 @@ fn children_html(
             }
         }
         flush_labels(&mut labels, topics, out);
-        content(child, out, owner, images);
+        content(child, out, owner, images, compact_labels);
     }
     flush_labels(&mut labels, topics, out);
 }
@@ -129,11 +133,30 @@ fn example_style(style: &Value, out: &mut String) {
     }
 }
 
-fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<String>) {
+fn content(
+    node: &Value,
+    out: &mut String,
+    owner: &str,
+    images: &mut HashSet<String>,
+    compact_labels: bool,
+) {
     match node {
         Value::String(s) => out.push_str(&escape(s)),
-        Value::Array(children) => children_html(children, &[], out, owner, images),
+        Value::Array(children) => children_html(children, &[], out, owner, images, compact_labels),
         Value::Object(_) => {
+            if compact_labels
+                && node["data"]["content"] == "tag"
+                && node["data"]["category"] != "partOfSpeech"
+            {
+                if let Some(label) = node["content"].as_str() {
+                    write!(out, r#"<span class="usage""#).unwrap();
+                    if let Some(title) = node["title"].as_str() {
+                        write!(out, r#" title="{}""#, escape(title)).unwrap();
+                    }
+                    write!(out, ">{}</span> ", escape(label)).unwrap();
+                    return;
+                }
+            }
             for (field, class) in [
                 ("posLabel", "part-of-speech inline-pos"),
                 ("senseLabel", "usage"),
@@ -172,7 +195,7 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
                 return;
             }
             if node["type"] == "text" {
-                content(&node["text"], out, owner, images);
+                content(&node["text"], out, owner, images, compact_labels);
                 return;
             }
             let kind = node["data"]["content"].as_str().unwrap_or("");
@@ -287,9 +310,9 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
                 .map(Vec::as_slice)
                 .unwrap_or_default();
             if children.is_empty() {
-                content(&node["content"], out, owner, images);
+                content(&node["content"], out, owner, images, compact_labels);
             } else {
-                children_html(children, &[], out, owner, images);
+                children_html(children, &[], out, owner, images, compact_labels);
             }
             if class == "grammar-label" {
                 out.push(']');
@@ -316,14 +339,15 @@ fn definition_section(
     let mut listed = true;
     html.push_str(r#"<div class="entry-senses">"#);
     let skip = entry.map(|e| tags::heading(e, html)).unwrap_or_default();
+    let compact_labels = entry.is_some_and(|e| e.source.starts_with("wty-tr-"));
     for (i, (owner, definition)) in definitions.iter().enumerate() {
         let start = body.len();
         if i == 0 && !skip.is_empty() {
             if let Some(children) = definition["content"].as_array() {
-                children_html(children, &skip, &mut body, owner, images);
+                children_html(children, &skip, &mut body, owner, images, compact_labels);
             }
         } else {
-            content(definition, &mut body, owner, images);
+            content(definition, &mut body, owner, images, compact_labels);
         }
         let fragment = &body[start..];
         listed &= fragment.contains("<ol>")
@@ -505,6 +529,7 @@ fn topic_tags_use_the_publisher_label() {
         &mut html,
         "",
         &mut HashSet::new(),
+        false,
     );
     assert_eq!(
         html,
@@ -526,6 +551,7 @@ fn wiktionary_example_translation_follows_the_sentence() {
             &mut html,
             "",
             &mut HashSet::new(),
+            false,
         );
         html
     };
@@ -556,7 +582,7 @@ fn stressed_reading_and_related_words() {
         {"tag":"div","data":{"content":"synonyms"},"content":"ито́г"}
     ]);
     let mut html = String::new();
-    content(&nodes, &mut html, "", &mut HashSet::new());
+    content(&nodes, &mut html, "", &mut HashSet::new(), false);
     assert!(html.contains("[inanimate · masculine]"));
     assert!(html.contains("Synonyms</small></p>ито́г"));
 }
@@ -591,6 +617,7 @@ fn structured_examples_allow_only_bounded_styles() {
         &mut html,
         "",
         &mut HashSet::new(),
+        false,
     );
     assert_eq!(
         html,
@@ -605,7 +632,7 @@ fn bilingual_gloss_keeps_dictionary_weight() {
         {"tag":"div","data":{"content":"explanation"},"content":"Bir yere doğru yönelmek"}
     ]});
     let mut html = String::new();
-    content(&source, &mut html, "", &mut HashSet::new());
+    content(&source, &mut html, "", &mut HashSet::new(), false);
     assert_eq!(
         html,
         r#"<div class="sense"><span class="gloss" style="font-weight:bold">to go</span><div class="explanation">Bir yere doğru yönelmek</div></div>"#
@@ -620,7 +647,7 @@ fn structured_references_preserve_only_dictionary_lookup_targets() {
         {"tag":"a","href":"https://example.org/","content":"external"}
     ]);
     let mut html = String::new();
-    content(&source, &mut html, "", &mut HashSet::new());
+    content(&source, &mut html, "", &mut HashSet::new(), false);
     assert_eq!(
         html,
         r#"► <a href="?query=g%C3%B6z+%C3%B6n%C3%BCnde&amp;mode=exact">göz önünde</a>external"#
@@ -637,9 +664,24 @@ fn inline_dictionary_labels_stay_in_source_order() {
         ]}
     ]});
     let mut html = String::new();
-    content(&source, &mut html, "", &mut HashSet::new());
+    content(&source, &mut html, "", &mut HashSet::new(), false);
     assert!(html.contains(r#"<span class="sense-number">7.</span>"#));
     assert!(html.contains(r#"<div lang="tr"><span class="part-of-speech inline-pos">(n.)</span> <span class="usage">grammar</span> cümle</div>"#));
+}
+
+#[test]
+fn turkish_wiktionary_renders_each_compact_tag() {
+    let source = serde_json::json!([
+        {"tag":"span","content":"biol","title":"biology","data":{"content":"tag","category":"topic"}},
+        {"tag":"span","content":"🌿","title":"botany","data":{"content":"tag","category":"topic"}},
+        "leaf"
+    ]);
+    let mut html = String::new();
+    content(&source, &mut html, "", &mut HashSet::new(), true);
+    assert_eq!(
+        html,
+        r#"<span class="usage" title="biology">biol</span> <span class="usage" title="botany">🌿</span> leaf"#
+    );
 }
 
 #[test]

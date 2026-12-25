@@ -203,7 +203,7 @@ article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.rela
   display:block; position:absolute; inset-inline-start:0; width:1.45em;
   color:var(--muted); text-align:end; font-variant-numeric:tabular-nums
 }
-article .turkdict .usage {
+article :is(.turkdict,[data-dictionary^="wty-tr-"]) .usage {
   display:inline-block; padding:.14em .38em; line-height:1.15; border-radius:.25em;
   background:rgba(104,145,204,.19); font-size:.76em; color:inherit
 }

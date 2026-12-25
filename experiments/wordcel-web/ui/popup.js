@@ -106,7 +106,7 @@ function content(html, images = {}) {
         if (["rtl", "ltr", "auto"].includes(node.dir)) result.dir = node.dir;
         if (/^[a-z0-9-]{1,35}$/i.test(node.lang)) result.lang = node.lang;
         if (node.className && typeof node.className === "string") result.className = node.className;
-        if (tag === "span" && (["frequency","tr-grammar-tag"].includes(node.className) ||
+        if (tag === "span" && (["frequency","tr-grammar-tag","usage"].includes(node.className) ||
             node.classList.contains("inline-pos"))) result.title = node.title;
         if (tag === "details") result.open = node.open;
         if (tag === "ol" && node.hasAttribute("start")) result.start = node.start;
