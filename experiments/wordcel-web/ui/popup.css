@@ -204,6 +204,7 @@ article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.rela
   display:grid; grid-template-columns:max-content minmax(0,1fr); column-gap:.25em; align-items:baseline
 }
 .turkdict.numbered .sense:has(> .sense-number) > :not(.sense-number) { grid-column:2 }
+.turkdict.numbered .sense:has(> .sense-number) > .entry-senses { margin-block-start:.3em }
 .turkdict.numbered .sense-number {
   display:block; grid-column:1; color:var(--muted); font-variant-numeric:tabular-nums
 }
