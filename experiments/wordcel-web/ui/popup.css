@@ -187,15 +187,15 @@ article .turkdict .usage {
 .turkdict span.part-of-speech { font-weight:400 }
 .turkdict .gloss + .part-of-speech { margin-inline-start:.5em }
 .turkdict div[lang="tr"] > .part-of-speech:first-child { margin-inline-end:.5em }
-article .turkdict .example-card {
+:is(.turkdict,[data-dictionary^="wty-tr-"]) .example-card {
   margin-block-start:.3em; padding:.16em .4em; border-inline-start:.175em solid;
   /* Override the dictionary's inline border color with the active theme. */
   border-inline-start-color:var(--headword,currentColor) !important;
   border-radius:.22em; background:color-mix(in srgb,var(--headword,currentColor) 5%,transparent);
   color:inherit; font-weight:400
 }
-.turkdict .example-keyword { color:var(--headword,inherit); font-weight:600 }
-.turkdict .example-translation { font-size:.92em; color:var(--muted) }
+:is(.turkdict,[data-dictionary^="wty-tr-"]) .example-keyword { color:var(--headword,inherit); font-weight:600 }
+:is(.turkdict,[data-dictionary^="wty-tr-"]) .example-translation { font-size:.92em; color:var(--muted) }
 article .pitch { color:var(--pitch, #f8b457) }
 article .frequency { font-size: .93em }
 article .headword:has(h2[dir="rtl"]) { text-align:right }

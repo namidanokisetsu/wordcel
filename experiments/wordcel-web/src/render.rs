@@ -171,7 +171,7 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
                 "reading-heading" => "reading-heading",
                 "overview" => "overview",
                 "gloss" => "gloss",
-                "example-keyword" => "example-keyword",
+                "example-keyword" | "bold-text" => "example-keyword",
                 "example-translation" | "example-sentence-b" => "example-translation",
                 "example-sentence-a" => "example-original",
                 "example-sentence-c" => "example-credit",

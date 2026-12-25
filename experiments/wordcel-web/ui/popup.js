@@ -465,6 +465,22 @@ function enhancedEntries(block) {
 }
 
 function groupExamples(block) {
+    if (block.dataset.dictionary?.startsWith("wty-tr-")) {
+        for (const section of block.querySelectorAll(".entry-senses details.examples-section")) {
+            if (!section.firstElementChild?.matches("summary")) continue;
+            const pairs = [...section.children].slice(1).map(item => {
+                if (item.matches(".example-pair")) return item;
+                const pair = item.firstElementChild;
+                return item.childNodes.length === 1 && pair?.matches(".example-pair") ? pair : null;
+            });
+            if (!pairs.length || pairs.some(pair => !pair)) continue;
+            for (const pair of pairs) {
+                pair.classList.add("example", "example-card");
+                pair.querySelector(":scope > .example-original")?.style.removeProperty("font-style");
+            }
+            section.replaceWith(...pairs);
+        }
+    }
     for (const examples of block.querySelectorAll(".entry-senses details.example:not(.examples-section)")) {
         const previous = examples.previousSibling;
         if (block.dataset.dictionary === "turkdict" && previous?.matches?.("details.examples-section") &&

@@ -161,6 +161,17 @@ window.onload = () => {
         const nounLine = noun.getBoundingClientRect(), glossLine = noun.previousElementSibling.getBoundingClientRect();
         check(nounLine.width && nounLine.top < glossLine.bottom && nounLine.bottom > glossLine.top, "POS appears on the gloss line");
         enhanced.remove();
+        const wiki = document.createElement("section");
+        wiki.dataset.dictionary = "wty-tr-en";
+        wiki.innerHTML = '<div class="entry-senses">greeting<details class="example examples-section"><summary>2 examples</summary>' +
+            '<div><div class="example-pair"><div class="example-original" lang="tr" style="font-style:italic"><span class="example-keyword">Merhaba</span>!</div>' +
+            '<div class="example-translation" lang="en">Hello!</div></div></div>' +
+            '<div><div class="example-pair"><div class="example-original" lang="tr">Selam!</div></div></div></details></div>';
+        groupExamples(wiki);
+        const cards = wiki.querySelectorAll(".entry-senses > .example-card.example-item");
+        check(cards.length === 2 && !wiki.querySelector("summary"), "Turkish Wiktionary uses inline example cards");
+        check(cards[0].children[0].lang === "tr" && cards[0].children[1].lang === "en" && !cards[0].children[0].style.fontStyle,
+            "same example style with separate original and translation");
         const turkdictBlocks = sample.querySelectorAll("details.example"), turkdictExamples = turkdictBlocks[0];
         check(turkdictBlocks.length === 2 && turkdictExamples.firstElementChild.textContent === "Examples" &&
             turkdictExamples.children.length === 3 && turkdictExamples.open && turkdictBlocks[1].open,
