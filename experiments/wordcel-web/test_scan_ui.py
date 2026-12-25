@@ -504,6 +504,8 @@ window.onload = () => {
                 '<section class="dictionary">two</section></div></section>';
             body.innerHTML = group + group;
             box.classList.add("snap");
+            check(getComputedStyle(box).scrollSnapType === "y" || getComputedStyle(box).scrollSnapType === "y proximity", "wheel uses proximity snapping");
+            check(getComputedStyle(body.firstElementChild).scrollSnapAlign === "start", "snap to the headword boundary");
             box.scrollTop = 0;
             const wheel = dy => box.dispatchEvent(new WheelEvent("wheel",{deltaY:dy,bubbles:true,cancelable:true}));
             check(box.scrollHeight === box.clientHeight, "short results share the same viewport");

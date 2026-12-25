@@ -24,7 +24,7 @@ impl Default for DisplayPrefs {
     fn default() -> Self {
         Self {
             appearance: Default::default(),
-            snap_scrolling: false,
+            snap_scrolling: true,
             dictionary_tabs: false,
             show_parts_of_speech: false,
             close_on_cursor_leave: false,

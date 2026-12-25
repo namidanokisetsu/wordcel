@@ -362,7 +362,7 @@ impl Desktop {
             let result = hit.resolve(&self.search, 25, profile == "tr")?;
             (hit.start, hit.end, result)
         } else {
-            let mut result = self.search.query(
+            let result = self.search.query(
                 text,
                 profile,
                 partner,
@@ -375,16 +375,6 @@ impl Desktop {
                     context: None,
                 },
             )?;
-            if result.source == "tr" {
-                let searched = wordcel_web::lookup::key(text, "tr");
-                let is_headword = |entry: &wordcel_web::lookup::Entry| {
-                    entry.route == "exact"
-                        && wordcel_web::lookup::key(&entry.term, "tr") == searched
-                };
-                if result.entries.iter().any(is_headword) {
-                    result.entries.retain(is_headword);
-                }
-            }
             let start = text.chars().take_while(|c| c.is_whitespace()).count();
             let length = if result.matched_length > 0 {
                 result.matched_length

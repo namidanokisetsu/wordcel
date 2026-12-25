@@ -175,7 +175,8 @@ article::-webkit-scrollbar-track { background:transparent }
 article::-webkit-scrollbar-thumb { background:color-mix(in srgb,var(--foreground,white) 45%,var(--background,black)); border-inline:3px solid transparent; background-clip:padding-box }
 article::-webkit-scrollbar-thumb:hover { background-color:var(--muted) }
 .word-group + .word-group { margin-block-start:.5em; padding-block-start:.5em; border-block-start:1px solid var(--border) }
-:where(article:lang(tr)) .word-group + .word-group { border-block-start:0; padding-block-start:0; margin-block-start:.9em }
+:is(body,.sample-body):not(.preview) article.snap { scroll-snap-type:y proximity }
+:is(body,.sample-body):not(.preview) article.snap .word-group { scroll-snap-align:start }
 :is(body,.sample-body):not(.preview) article.snap .word-group > .headword:first-child {
   position:sticky; top:0; z-index:1; background:var(--background,black)
 }
@@ -189,7 +190,7 @@ article :is(.part-of-speech, .grammar-label, .grammar, .source) { font-size:.8em
 .short-gloss { font-weight:650 }
 article:lang(tr) details.examples-section[open] > summary { display:none }
 article .example, rt { color:var(--muted) }
-article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.related) {
+article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.related:not(.related .related)) {
   border-inline-start:max(2px,.13em) solid color-mix(in srgb,currentColor 46%,transparent);
   padding-inline-start:.6em; margin-block:.3em
 }
