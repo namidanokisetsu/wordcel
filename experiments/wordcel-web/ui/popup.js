@@ -409,14 +409,14 @@ function enhancedEntries(block) {
 
 function turkdictPreview(block) {
     const senses = block.querySelectorAll(".entry-senses [data-preview-meaning]");
-    const meanings = document.createElement("p");
+    const meanings = document.createElement("ol");
     meanings.className = "turkdict-preview-glosses";
     meanings.lang = "en";
     for (const sense of senses) {
         const glosses = [...sense.querySelectorAll(".reading-heading .gloss:lang(en)")]
             .map(gloss => gloss.textContent.trim()).filter(Boolean);
         if (!glosses.length) continue;
-        const entry = document.createElement("span");
+        const entry = document.createElement("li");
         entry.dataset.previewMeaning = sense.dataset.previewMeaning;
         entry.textContent = glosses.join(", ");
         meanings.append(entry);

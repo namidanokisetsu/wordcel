@@ -654,8 +654,8 @@ window.onload = () => {
         document.body.classList.add("preview");
         check(compactGlosses.offsetWidth && !fullSense.offsetWidth &&
             [...compactGlosses.children].filter(node => node.offsetWidth).map(node => node.textContent).join() === "one,two,three" &&
-            getComputedStyle(compactGlosses.children[1],"::before").content.includes(";"),
-            "Turkdict preview contains only English glosses separated by semicolons");
+            getComputedStyle(compactGlosses.children[1]).listStyleType === "decimal",
+            "Turkdict preview numbers only the English glosses");
         appearance.apply(["", "body { --turkdict-preview-glosses:none; --turkdict-preview-senses:block }"]);
         check(!compactGlosses.offsetWidth && fullSense.offsetWidth, "profile CSS can restore the full preview");
         document.body.classList.remove("preview");

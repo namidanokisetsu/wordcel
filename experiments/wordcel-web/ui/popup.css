@@ -194,7 +194,7 @@ article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.rela
 .turkdict-preview-glosses { display:none }
 :where(.preview) .turkdict-preview-glosses { display:var(--turkdict-preview-glosses,block) }
 :where(.preview .turkdict-preview-glosses) ~ .entry-senses { display:var(--turkdict-preview-senses,none) }
-.turkdict-preview-glosses > span + span::before { content:"; " }
+.preview article .turkdict-preview-glosses > li { list-style:decimal inside }
 /* Map the Enhanced structured-content vocabulary to the active popup palette. */
 .turkdict .entry-senses + .entry-senses { border:0; margin-block-start:.4em; padding:0 }
 .turkdict .continued > .reading-heading { display:none }
