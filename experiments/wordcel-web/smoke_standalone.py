@@ -192,7 +192,8 @@ def bundled_smoke(app):
             args = [binary, "--data-dir", directory, "--paint-report", report]
             subprocess.run([*args, "--query", word], cwd=root, env=env, check=True, timeout=100)
             page = json.loads(report.read_bytes())
-            assert page["active"] == language and page["ids"] and f"wty-{language}-en" in page["text"], page
+            assert (page["active"] == language and page["ids"]
+                    and any(dictionary[0] == f"wty-{language}-en" for dictionary in page["css"])), page
             print(f"{language} offline Quick Setup and inflected lookup passed", flush=True)
             if language != "tr" or not (packages / "paddle/rec.onnx").is_file():
                 continue
