@@ -70,6 +70,7 @@ article > section { display:flow-root }
 }
 .dictionary-tabs > button[aria-pressed=true] { background:var(--hover) }
 :where(.lookup-frame:is(.single-dictionary,.with-dictionary-tabs) .dictionary > details > summary.source) { display:none }
+:where(article:lang(tr) .dictionaries:not(:has(> .dictionary + .dictionary)) > .dictionary > details > summary.source) { display:none }
 article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-gutter:stable }
 .from-hover #search { display:none }
 .from-hover main { margin:0 }
@@ -222,6 +223,7 @@ article .headword:has(h2[dir="rtl"]) { text-align:right }
 .compact article :is(.word-group ~ .word-group, .dictionary ~ .dictionary) { display:none }
 .source::marker { font-size: .65em }
 .source { margin: 4px 0 1px }
+:where(article:lang(tr) .dictionary:first-child > details > summary).source { margin-block-start:0 }
 summary { width: fit-content }
 article summary:not(.source) { font-size:.8em; line-height:1.55 }
 article summary:not(.source)::marker { font-size:.8em }

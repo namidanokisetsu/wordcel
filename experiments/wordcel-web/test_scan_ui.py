@@ -202,6 +202,14 @@ window.onload = () => {
         pageWithTabs.data.display.dictionaryTabs = true;
         applyDisplay(tabResult,pageWithTabs);
         check(!original.offsetWidth && tabs[1].offsetWidth, "remember the selected dictionary");
+        const firstSource = sourceMarkup.replace("wty-tr-en", "turkdict");
+        const listPage = {article:tabResult,sample:true,data:{source:"tr"}};
+        display(tabResult, '<section class="word-group"><div class="dictionaries">' + sourceMarkup + firstSource +
+            '</div></section><section class="word-group"><div class="dictionaries">' + sourceMarkup +
+            '</div></section>', listPage);
+        const labels = [...tabResult.querySelectorAll("summary.source")];
+        check(labels[0].offsetWidth && labels[1].offsetWidth && !labels[2].offsetWidth &&
+            getComputedStyle(labels[0]).marginBlockStart === "0px", "only show source labels where they distinguish dictionaries");
         tabResult.remove();
         const turkdictBlocks = sample.querySelectorAll("details.example"), turkdictExamples = turkdictBlocks[0];
         check(turkdictBlocks.length === 2 && turkdictExamples.firstElementChild.textContent === "Examples" &&
