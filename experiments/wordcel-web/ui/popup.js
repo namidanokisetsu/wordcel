@@ -1252,9 +1252,11 @@ function snapping(box) {
     return box === current?.article && box?.classList.contains("snap") && !current.preview && !current.kanjiPanel;
 }
 
+const wheelGestureIdle = 180;
+let wheelGesture;
 pages.addEventListener("wheel", event => {
     const box = event.target.closest("article");
-    if (!event.cancelable || !snapping(box) || !event.deltaY ||
+    if (!event.cancelable || !snapping(box) || !event.deltaY || event.buttons ||
         Math.abs(event.deltaX) > Math.abs(event.deltaY) || chordModifiers(event).length) return;
     const height = box.clientHeight;
     if (box.scrollHeight <= height) return;
@@ -1273,17 +1275,37 @@ pages.addEventListener("wheel", event => {
         start = top;
     }
     if (next === undefined && !start) return;
-    const unit = event.deltaMode === 2 ? height : event.deltaMode === 1 ? parseFloat(getComputedStyle(box).fontSize) : 1;
-    let target = y + event.deltaY * unit;
-    if (event.deltaY > 0 && next !== undefined) {
-        // Stop once with the end of this entry in view, then move to the next headword.
-        const end = next - height;
-        target = end <= y + .5 ? next : Math.min(target, end);
-    } else if (event.deltaY < 0) {
-        target = start >= y - .5 ? Math.max(previous, y - height) : Math.max(start, target);
-    }
+    const direction = Math.sign(event.deltaY);
     event.preventDefault();
+    if (wheelGesture?.box === box && wheelGesture.direction === direction &&
+        wheelGesture.position === y && event.timeStamp - wheelGesture.time < wheelGestureIdle) {
+        wheelGesture.time = event.timeStamp;
+        return;
+    }
+    wheelGesture = null;
+
+    const css = getComputedStyle(box);
+    const line = parseFloat(css.lineHeight) || parseFloat(css.fontSize);
+    const unit = event.deltaMode === 2 ? height : event.deltaMode === 1 ? line : 1;
+    let target = y + event.deltaY * unit;
+    let stop;
+    if (direction > 0 && next !== undefined) {
+        const tail = next - height;
+        if (tail > start && y >= tail - .5) {
+            stop = next;
+            target = next;
+        } else {
+            stop = tail > start ? tail : next;
+            target = Math.min(target, stop);
+        }
+    } else if (direction < 0) {
+        stop = start >= y - .5 ? Math.max(previous, y - height) : start;
+        target = start >= y - .5 ? stop : Math.max(stop, target);
+    }
     box.scrollTop = target;
+    if (stop !== undefined && box.scrollTop !== y && Math.abs(box.scrollTop - stop) < .5) {
+        wheelGesture = {box, direction, position:box.scrollTop, time:event.timeStamp};
+    }
 }, {passive:false});
 
 function scrollEntry(box, code) {
@@ -1315,7 +1337,9 @@ function scrollEntry(box, code) {
         const starts = [bounds.top - origin, ...sources.slice(1).map(node => node.getBoundingClientRect().top - origin - header)];
         starts.forEach((start, i) => {
             stops.add(stop(start));
-            const last = Math.min(max, (starts[i+1] ?? bounds.bottom - origin) - usable);
+            const next = starts[i+1];
+            const end = next === undefined ? bounds.bottom - origin : next + header;
+            const last = Math.min(max, end - height);
             if (last <= start) return;
             for (let position = start + stride; position < last; position += stride)
                 stops.add(stop(position));

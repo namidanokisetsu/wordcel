@@ -547,7 +547,11 @@ window.onload = () => {
             body.innerHTML = group + group;
             box.classList.add("snap");
             box.scrollTop = 0;
-            const wheel = dy => box.dispatchEvent(new WheelEvent("wheel",{deltaY:dy,bubbles:true,cancelable:true}));
+            const wheel = (dy, time = 0) => {
+                const event = new WheelEvent("wheel",{deltaY:dy,bubbles:true,cancelable:true});
+                Object.defineProperty(event,"timeStamp",{value:time});
+                return box.dispatchEvent(event);
+            };
             check(box.scrollHeight === box.clientHeight, "short results share the same viewport");
             scrollScan(34);
             check(box.scrollTop === 0 && wheel(40), "short results have no artificial page stops");
@@ -562,7 +566,10 @@ window.onload = () => {
             const end = boundary - box.clientHeight;
             box.scrollTop = end - 10;
             check(!wheel(40) && box.scrollTop === end, "wheel reaches the end of the current entry");
-            check(!wheel(40) && box.scrollTop === boundary, "next wheel event snaps to the headword");
+            check(!wheel(40,20) && box.scrollTop === end, "inertia stays at the end of the entry");
+            check(!wheel(40,250) && box.scrollTop === boundary, "a new gesture snaps to the adjacent headword");
+            check(next.firstElementChild.getBoundingClientRect().top >= box.getBoundingClientRect().top,
+                "the new heading is fully visible");
             check(!wheel(-40) && box.scrollTop === end, "wheel up returns to the previous entry");
             box.classList.remove("snap");
             check(wheel(40), "wheel is native when snapping is disabled");
