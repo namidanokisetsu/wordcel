@@ -399,7 +399,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "\n",
                 include_str!("../resources/licenses/zemberek.txt"),
                 "\n",
-                include_str!("../resources/licenses/yomitan-audio.txt"),
+                include_str!("../resources/licenses/wiktionary.txt"),
                 "\n",
                 include_str!("../resources/licenses/av1oxide.txt")
             )
