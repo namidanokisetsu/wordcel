@@ -1164,9 +1164,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     session
                         .pinned
                         .store(pinned, std::sync::atomic::Ordering::SeqCst);
-                    if session.excluded {
-                        scan::live::exclude(&window, !pinned || session.copies_automatically());
-                    }
                     if pinned {
                         #[cfg(windows)]
                         popup.remember_source_focus(&window);
@@ -1187,6 +1184,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             .store(0, std::sync::atomic::Ordering::SeqCst);
                         shown = 0;
                         scan::live::visible(&window, false);
+                        // Restore capture exclusion while hidden so pinning never
+                        // changes the compositor mode of the visible preview.
+                        if session.excluded {
+                            scan::live::exclude(&window, true);
+                        }
                         #[cfg(windows)]
                         {
                             window.set_visible(false);
