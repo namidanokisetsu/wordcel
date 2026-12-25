@@ -1,13 +1,13 @@
 "use strict";
 function profileAppearance(element) {
-    const themes = ["Slate","Light","Dracula"];
+    const themes = ["Dark","Light","Dracula"];
     const theme = element("theme"), scale = element("scale");
     for (const name of themes) theme.add(new Option(name,name));
     const managed = document.createElement("style"), custom = document.createElement("style");
     document.head.append(managed,custom);
     return {
         load(value = {}) {
-            theme.value = themes.includes(value.theme) ? value.theme : "Slate";
+            theme.value = themes.includes(value.theme) ? value.theme : "Dark";
             scale.value = value.scale || 100;
         },
         read() { return {theme:theme.value,scale:Number(scale.value)}; },
