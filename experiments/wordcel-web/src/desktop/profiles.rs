@@ -15,6 +15,7 @@ pub struct LookupPrefs {
 pub struct DisplayPrefs {
     pub(super) appearance: Appearance,
     pub snap_scrolling: bool,
+    pub dictionary_tabs: bool,
     pub show_parts_of_speech: bool,
     pub close_on_cursor_leave: bool,
     pub cursor_close_margin: u16,
@@ -24,6 +25,7 @@ impl Default for DisplayPrefs {
         Self {
             appearance: Default::default(),
             snap_scrolling: false,
+            dictionary_tabs: false,
             show_parts_of_speech: false,
             close_on_cursor_leave: false,
             cursor_close_margin: 60,

@@ -67,6 +67,8 @@ Use **Active profile** in Settings to switch profiles. Changes save automaticall
 Popups stay open when the cursor leaves unless you enable **Close popup when
 cursor leaves**. Set **Cursor grace area** in the same panel.
 Turn on **Show parts of speech** to see grammar labels beside the entries they describe.
+Choose **Dictionary layout** in **Popup** to see dictionaries in a list or
+switch between them with vertical tabs.
 
 ## Popup CSS
 
@@ -96,6 +98,8 @@ article .dictionary[data-dictionary="wty-ja-en"] { color: #b9d8ff; }
 
 Other selectors include `.headword`, `.entry-senses`, `.sense`,
 `.grammar-label`, `.example-original`, and `.example-translation`.
+Style the tab layout with `.lookup-frame.with-dictionary-tabs`, `.dictionary-tabs`
+and `.lookup-entries`.
 The stock stylesheet shows the first headword and dictionary and up to three
 top-level meanings in previews. Pinned results show supplied examples inline.
 

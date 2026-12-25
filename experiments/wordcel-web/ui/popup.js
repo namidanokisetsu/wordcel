@@ -154,6 +154,7 @@ function controls() {
     back.hidden = !history.length && !current?.kanjiPanel;
     document.body.classList.toggle("from-hover", Boolean(current?.fromHover));
     displayMode(document.body, current);
+    if (current) applyDisplay(current.article, current);
     recordings.display();
 }
 
@@ -502,6 +503,74 @@ function groupExamples(block) {
         if (!item.closest(".example-item")) item.classList.add("example-item");
 }
 
+function wiktionaryGlosses(block) {
+    const shortPhrase = /^[\p{L}\p{M}’'-]+(?:\s+[\p{L}\p{M}’'-]+){0,2}$/u;
+    for (const definition of block.querySelectorAll(".entry-senses > div > ol > li > div:first-child")) {
+        const text = definition.firstChild;
+        if (text?.nodeType !== Node.TEXT_NODE) continue;
+        const gloss = text.data.split("(", 1)[0].trimEnd();
+        if (!gloss.split(/\s*[,;/]\s*/).every(phrase => shortPhrase.test(phrase.trim()))) continue;
+        const bold = document.createElement("strong");
+        bold.className = "short-gloss";
+        bold.textContent = gloss;
+        text.splitText(gloss.length);
+        text.replaceWith(bold);
+    }
+}
+
+function dictionaryName(title) {
+    if (/^wty-[a-z0-9-]+$/i.test(title)) return "Wiktionary";
+    if (/^turkdict(?:$| (?:Modern|Enhanced) - )/i.test(title)) return "Turkdict";
+    return title;
+}
+
+function prepareDictionaries(frame, body, page) {
+    const blocks = [...body.querySelectorAll(".dictionary[data-dictionary]")];
+    const titles = [...new Set(blocks.map(block=>block.dataset.dictionary))];
+    const names = titles.map(dictionaryName);
+    const name = title => {
+        const label = names[titles.indexOf(title)];
+        return names.indexOf(label) === names.lastIndexOf(label) ? label : title;
+    };
+    if (page.data.source === "tr") {
+        frame.classList.toggle("single-dictionary", titles.length === 1);
+        for (const block of blocks) {
+            const label = block.querySelector(":scope > details > summary.source > small");
+            if (label) {
+                label.textContent = name(block.dataset.dictionary);
+                label.title = block.dataset.dictionary;
+            }
+        }
+    }
+    if (titles.length < 2) return;
+    const nav = document.createElement("nav");
+    nav.className = "dictionary-tabs";
+    nav.setAttribute("aria-label", "Dictionaries");
+    nav.hidden = true;
+    const groups = [...body.querySelectorAll(".word-group")];
+    const state = {
+        frame, nav, blocks, groups, offsets:new Map(), buttons:new Map(),
+        selected:titles.includes(page.dictionaries?.selected) ? page.dictionaries.selected : titles[0],
+        visible:null
+    };
+    for (const title of titles) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.dictionary = title;
+        button.textContent = name(title);
+        button.title = title;
+        button.onclick = () => {
+            state.selected = title;
+            applyDisplay(page.article, page);
+            if (page === current) recordings.display();
+        };
+        state.buttons.set(title, button);
+        nav.append(button);
+    }
+    frame.prepend(nav);
+    return state;
+}
+
 function linkEnglishForm(body, page) {
     const {entries, recordings} = page.data;
     if (page.data.source !== "en" || entries?.[0]?.route !== "exact" || !recordings?.length) return;
@@ -522,6 +591,14 @@ function linkEnglishForm(body, page) {
     link.onclick = () => {
         if (page.preview) page.sample ? popupPreview.mode(true) : togglePin();
         const box = page.article;
+        const state = page.dictionaries;
+        if (state?.visible && groups[index].hidden) {
+            const dictionary = groups[index].querySelector(".dictionary[data-dictionary]");
+            if (dictionary) {
+                state.selected = dictionary.dataset.dictionary;
+                applyDisplay(box, page);
+            }
+        }
         box.scrollTop += groups[index].getBoundingClientRect().top - box.getBoundingClientRect().top;
     };
     groups[0].querySelector(".headword h2").after(link);
@@ -542,10 +619,25 @@ function updatePopup(id, prefs) {
 
 function applyDisplay(article, page) {
     article.classList.toggle("snap", page.data.display?.snapScrolling === true);
+    const state = page.dictionaries;
+    if (!state) return;
+    const visible = !page.preview && page.data.display?.dictionaryTabs ? state.selected : null;
+    if (state.visible === visible) return;
+    state.offsets.set(state.visible, article.hidden ? page.scroll : article.scrollTop);
+    state.visible = visible;
+    state.nav.hidden = !visible;
+    state.frame.classList.toggle("with-dictionary-tabs", Boolean(visible));
+    for (const block of state.blocks) block.hidden = Boolean(visible && block.dataset.dictionary !== visible);
+    for (const group of state.groups) group.hidden = Boolean(visible && !group.querySelector(".dictionary:not([hidden])"));
+    for (const [title, button] of state.buttons) button.setAttribute("aria-pressed", String(title === visible));
+    const offset = state.offsets.get(visible) || 0;
+    if (article.hidden) page.scroll = offset;
+    else article.scrollTop = offset;
 }
 
 function display(article, html, page = current) {
     const body = document.createElement("section");
+    body.className = "lookup-entries";
     body.append(content(html, page.data.images));
     for (const block of body.querySelectorAll("[data-dictionary]")) {
         const name = block.dataset.dictionary;
@@ -557,6 +649,7 @@ function display(article, html, page = current) {
         markPreviewMeanings(block);
         if (page.data.source !== "ja") {
             groupEntryLabels(block);
+            if (name.startsWith("wty-tr-")) wiktionaryGlosses(block);
             for (const tag of block.querySelectorAll("li .sense-tags > .part-of-speech")) {
                 const label = tag.textContent.trim().toLowerCase();
                 if (["vt","vi","vdt","transitive verb","intransitive verb","ditransitive verb"].includes(label)) {
@@ -567,7 +660,6 @@ function display(article, html, page = current) {
             }
         }
     }
-    applyDisplay(article, page);
     linkEnglishForm(body, page);
     const characters = new Set((page.data.kanji || []).map(k => k.character));
     if (characters.size) {
@@ -593,7 +685,12 @@ function display(article, html, page = current) {
         body.prepend(sentence);
         page.sentence = sentence;
     }
-    article.replaceChildren(body);
+    const frame = document.createElement("section");
+    frame.className = "lookup-frame";
+    frame.append(body);
+    page.dictionaries = prepareDictionaries(frame, body, page);
+    article.replaceChildren(frame);
+    applyDisplay(article, page);
 }
 
 function lookup(text, {preview = false, offset = 0, profile = language.value, nested = false, selection = false, vertical = false, preferred = null} = {}) {
@@ -890,7 +987,8 @@ function changeProfile(operation) {
     send("profile", {id:language.value, operation, name:profileName.value, source:profiles?.[language.value]?.language || language.value, target:target.value,
         lookup:{refresh:!element("lookup-freeze").checked, selection:element("selection-lookup").checked, automatic:element("automaticSelection").checked, all:element("search-all").checked, paddle:element("ocr-model").value==="paddle"},
         display:{
-            cursorCloseMargin:Math.min(300,Math.max(0,Math.round(Number(element("cursorCloseMargin").value)))),appearance:appearance.read(), ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
+            cursorCloseMargin:Math.min(300,Math.max(0,Math.round(Number(element("cursorCloseMargin").value)))),appearance:appearance.read(),
+            dictionaryTabs:element("dictionary-layout").value === "tabs", ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
 }
 profileEditor.onchange = event => {
     const field = event.target;
@@ -940,6 +1038,7 @@ element("profile").onclick = () => {
     const partner = profiles[id]?.target || (source === "en" ? "ja" : "en");
     appearance.load(profiles[id]?.display?.appearance);
     element("cursorCloseMargin").value = profiles[id]?.display?.cursorCloseMargin ?? 60;
+    element("dictionary-layout").value = profiles[id]?.display?.dictionaryTabs ? "tabs" : "list";
 
 
     profileName.value = language.selectedOptions[0].text;

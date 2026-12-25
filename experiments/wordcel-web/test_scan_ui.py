@@ -172,6 +172,37 @@ window.onload = () => {
         check(cards.length === 2 && !wiki.querySelector("summary"), "Turkish Wiktionary uses inline example cards");
         check(cards[0].children[0].lang === "tr" && cards[0].children[1].lang === "en" && !cards[0].children[0].style.fontStyle,
             "same example style with separate original and translation");
+        wiki.innerHTML = '<div class="entry-senses"><div><ol><li><div>and (joining two noun phrases)</div></li>' +
+            '<li><div>A full definition with a qualification.</div></li></ol></div></div>';
+        wiktionaryGlosses(wiki);
+        check(wiki.querySelector(".short-gloss").textContent === "and" &&
+            wiki.querySelector(".short-gloss").nextSibling.textContent === " (joining two noun phrases)" &&
+            wiki.querySelectorAll(".short-gloss").length === 1, "emphasize only the compact gloss");
+        const tabResult = document.createElement("article");
+        tabResult.lang = "tr";
+        pages.append(tabResult);
+        const sourceMarkup = '<section class="dictionary" data-dictionary="wty-tr-en"><details open>' +
+            '<summary class="source"><small>wty-tr-en</small></summary><div class="entry-senses">with</div></details></section>';
+        const pageWithTabs = {article:tabResult,sample:true,data:{source:"tr",display:{dictionaryTabs:true}}};
+        display(tabResult, sourceMarkup, pageWithTabs);
+        check(!tabResult.querySelector(".dictionary-tabs") && !tabResult.querySelector("summary.source").offsetWidth, "one Turkish dictionary has no source control");
+        display(tabResult, '<section class="word-group" data-group>' + sourceMarkup +
+            '<section class="dictionary" data-dictionary="turkdict">and</section></section>' +
+            '<section class="word-group" data-group>' + sourceMarkup + '</section>', pageWithTabs);
+        const tabs = [...tabResult.querySelectorAll(".dictionary-tabs button")];
+        const original = tabResult.querySelector(".dictionary");
+        check(tabs.map(tab=>tab.textContent).join() === "Wiktionary,Turkdict" && original.offsetWidth, "first dictionary is active");
+        tabs[1].click();
+        check(!original.offsetWidth && tabResult.querySelectorAll(".word-group[hidden]").length === 1 &&
+            tabs[1].getAttribute("aria-pressed") === "true", "switch source and hide its unmatched headwords");
+        pageWithTabs.data.display.dictionaryTabs = false;
+        applyDisplay(tabResult,pageWithTabs);
+        check(original.offsetWidth && !tabs[0].offsetWidth && tabResult.querySelector(".dictionary") === original,
+            "switch to the list without rebuilding entries");
+        pageWithTabs.data.display.dictionaryTabs = true;
+        applyDisplay(tabResult,pageWithTabs);
+        check(!original.offsetWidth && tabs[1].offsetWidth, "remember the selected dictionary");
+        tabResult.remove();
         const turkdictBlocks = sample.querySelectorAll("details.example"), turkdictExamples = turkdictBlocks[0];
         check(turkdictBlocks.length === 2 && turkdictExamples.firstElementChild.textContent === "Examples" &&
             turkdictExamples.children.length === 3 && turkdictExamples.open && turkdictBlocks[1].open,
@@ -207,6 +238,9 @@ window.onload = () => {
         const update = sent.at(-1);
         check(update.operation === "popup" && update.display.appearance.theme === "Dracula","save selected theme");
         receive({version:1,type:"profileSettings",operation:"popup",language:"ja",profiles:{...profiles,ja:{...profiles.ja,display:update.display,styles:[":root { --background:#100D17 }",""]}}});
+        element("dictionary-layout").value = "tabs";
+        change(element("dictionary-layout"));
+        check(sent.at(-1).operation === "popup" && sent.at(-1).display.dictionaryTabs, "save dictionary layout");
         check(getComputedStyle(document.body).backgroundColor === "rgb(16, 13, 23)" && profileEditor.open, "apply saved theme in place");
         check(popupPreview.page().article === previewArticle, "theme preserves preview");
         element("open-popup-css").click();

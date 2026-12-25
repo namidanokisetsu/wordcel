@@ -53,6 +53,23 @@ button:hover:enabled, button[aria-pressed=true], summary:hover { background: var
 :focus-visible { outline: 1px solid currentColor; outline-offset: -1px }
 main { flex: 1; min-height: 0; margin-top: 3px }
 article > section { display:flow-root }
+.lookup-entries { display:flow-root; min-width:0 }
+.lookup-frame.with-dictionary-tabs {
+  display:grid; grid-template-areas:"sources entries";
+  grid-template-columns:var(--dictionary-tabs-width,minmax(0,min(27%,8em))) minmax(0,1fr);
+  column-gap:var(--dictionary-tabs-gap,.65em)
+}
+.with-dictionary-tabs > .lookup-entries { grid-area:entries }
+.dictionary-tabs:not([hidden]) {
+  grid-area:sources; position:sticky; top:0; align-self:start; display:flex;
+  flex-direction:column; min-width:0; gap:.15em
+}
+.dictionary-tabs > button {
+  background:transparent; border-radius:.25em; padding:.3em .4em; text-align:start;
+  font-size:.84em; overflow-wrap:anywhere
+}
+.dictionary-tabs > button[aria-pressed=true] { background:var(--hover) }
+:where(.lookup-frame:is(.single-dictionary,.with-dictionary-tabs) .dictionary > details > summary.source) { display:none }
 article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-gutter:stable }
 .from-hover #search { display:none }
 .from-hover main { margin:0 }
@@ -166,6 +183,8 @@ article :is(.part-of-speech, .grammar-label, .grammar, .source) { font-size:.8em
 .source small { font-size:inherit }
 .part-of-speech { text-transform:capitalize }
 .topic-label { text-transform:capitalize }
+.short-gloss { font-weight:650 }
+article:lang(tr) details.examples-section[open] > summary { display:none }
 article .example, rt { color:var(--muted) }
 article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.related) {
   border-inline-start:max(2px,.13em) solid color-mix(in srgb,currentColor 46%,transparent);
