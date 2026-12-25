@@ -185,6 +185,13 @@ window.onload = () => {
         const tabResult = document.createElement("article");
         tabResult.lang = "tr";
         pages.append(tabResult);
+        display(tabResult, '<section class="dictionary" data-dictionary="wty-tr-en"><div class="entry-senses"><div>' +
+            '<ol class="glosses"><li><div>causative of karışmak:</div><ul><li>to confuse<div class="example">Example</div></li>' +
+            '<li>to jumble</li></ul></li></ol></div></div></section>', {sample:true,data:{source:"tr"}});
+        const subSense = tabResult.querySelector(".glosses ul > li");
+        const marker = getComputedStyle(subSense,"::marker");
+        check(marker.content === "normal" && getComputedStyle(subSense).listStyleType === "decimal" &&
+            subSense.querySelector(".example"), "number nested Turkish Wiktionary senses in place");
         const sourceMarkup = '<section class="dictionary" data-dictionary="wty-tr-en"><details open>' +
             '<summary class="source"><small>wty-tr-en</small></summary><div class="entry-senses">with</div></details></section>';
         const pageWithTabs = {article:tabResult,sample:true,data:{source:"tr",display:{dictionaryTabs:true}}};

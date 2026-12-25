@@ -210,6 +210,7 @@ fn content(
                 "reading-heading" => "reading-heading",
                 "overview" => "overview",
                 "gloss" => "gloss",
+                "glosses" => "glosses",
                 "example-keyword" | "bold-text" => "example-keyword",
                 "example-translation" | "example-sentence-b" => "example-translation",
                 "example-sentence-a" => "example-original",

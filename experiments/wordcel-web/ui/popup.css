@@ -150,6 +150,8 @@ article:not(:lang(ja)) .entry-senses li > :is(ul,ol) {
 }
 article:not(:lang(ja)) .entry-senses li > :is(ul,ol) > li { list-style-position:outside }
 article:not(:lang(ja)) .entry-senses li > ul > li::marker { content:"•  " }
+article:lang(tr) [data-dictionary^="wty-tr-"] ol.glosses li > ul:not(.related ul) { list-style-type:decimal }
+article:lang(tr) [data-dictionary^="wty-tr-"] ol.glosses li > ul:not(.related ul) > li::marker { content:normal }
 li::marker, summary, .source, .metadata, .part-of-speech { color: var(--muted) }
 /* Each sense can have a different writing direction from its list. */
 li { margin-block: 1px; list-style-position: inside }
