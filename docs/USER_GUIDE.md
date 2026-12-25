@@ -7,8 +7,8 @@ Having trouble? See [Troubleshooting](#troubleshooting).
 ## Get started
 
 Choose your profile language in **Quick Setup**. Wordcel activates the bundled
-Wiktionary for Turkish or Japanese. Use **Dictionaries > Import ZIP…** for
-Turkdict or another Yomitan dictionary. Set dictionary order in **Dictionaries**
+Wiktionary for Turkish or Japanese. Use **Dictionaries > Import ZIPs…** to select
+one or more Yomitan dictionary archives. Set dictionary order in **Dictionaries**
 for each profile. For Turkish, choose the OCR model in **Screen OCR**.
 
 ## Look up words
@@ -57,12 +57,12 @@ Use **Active profile** in Settings to switch profiles. Changes save automaticall
 | --- | --- |
 | OCR and frozen frames | **Screen OCR** |
 | Selected text and cross-profile search | **Text lookup** |
-| Import or remove a dictionary | **Dictionaries** |
+| Import one or more ZIPs, remove dictionaries, or check their sizes | **Dictionaries** |
 | Keyboard and mouse shortcuts | **Shortcuts** |
 | Theme, text size and cursor grace area | **Popup** |
 | Recording database and voice | **Audio** |
 | Start at login and preload OCR | **General** |
-| Dictionary sizes and backups | **Dictionaries > Backup and restore** |
+| Dictionary backups | **Dictionaries > Backup and restore** |
 
 Popups stay open when the cursor leaves unless you enable **Close popup when
 cursor leaves**. Set **Cursor grace area** in the same panel.

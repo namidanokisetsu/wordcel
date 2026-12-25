@@ -66,6 +66,7 @@
 <dialog id="quick-setup" aria-label="Quick Setup">
 <form id="setup-form">
 <label>Profile language <select id="setup-language" required></select></label>
+<progress id="setup-progress" aria-label="Setting up" hidden></progress>
 <p id="setup-status" role="status"></p>
 <div class="buttons"><button type="button" id="setup-close">Close</button><button id="setup-submit">Set up</button></div>
 </form>
@@ -124,19 +125,16 @@
 <div class="buttons"><button id="keep-pack" autofocus>Cancel</button><button id="remove-pack">Remove</button></div>
 </dialog>
 <dialog id="packs" aria-label="Dictionaries">
-<div class="buttons"><button id="open-setup">Quick Setup</button><button id="import">Import ZIP…</button><button id="stop-download" hidden>Stop</button></div>
+<div class="buttons"><button id="import">Import ZIPs…</button><button id="open-setup">Quick Setup</button><button id="stop-download" hidden>Cancel</button></div>
+<progress id="pack-progress" aria-label="Dictionary installation" hidden></progress>
 <p role="status" id="pack-error"></p>
-<section id="installed-packs" hidden>
-<h3>Installed</h3>
 <div id="pack-list"></div>
-<button data-reset="dictionaries">Reset dictionary preferences</button>
-</section>
 <details id="storage">
 <summary>Backup and restore</summary>
-<p id="storage-total"></p>
 <div id="bundle-controls" class="buttons" hidden>
 <button id="bundle-export">Back up library…</button><button id="bundle-import">Restore backup…</button><button id="bundle-stop" hidden>Stop</button></div>
-<p id="bundle-status" role="status"></p><div id="storage-list"></div>
+<progress id="bundle-progress" aria-label="Library transfer" hidden></progress>
+<p id="bundle-status" role="status"></p>
 </details>
 </dialog>
 </body></html>

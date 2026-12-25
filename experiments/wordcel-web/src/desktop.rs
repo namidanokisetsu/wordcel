@@ -520,54 +520,56 @@ pub fn serve(
                 });
                 json!({"version":1,"type":"import","busy":true,"removing":true})
             }
-            Action::Archives { owner, paths, id } if options.writable && job.is_none() => {
+            Action::Archives { owner, paths } if options.writable && job.is_none() => {
                 let source = owner.map(|id| app.language(&id).to_owned());
-                let selected = match &id {
-                    Some(identity) => {
-                        let Some(pack) = app.search.library.packs.iter().find(|pack| {
-                            pack.value("resource_id") == identity
-                                && pack.value("language") == app.language(&app.active)
-                        }) else {
-                            continue;
-                        };
-                        Some(pack.clone())
-                    }
-                    None => None,
-                };
+                let total = paths.len();
                 let cancel = Arc::new(AtomicBool::new(false));
                 job = Some(cancel.clone());
                 let directory = options.library.clone();
                 let sender = commands.clone();
                 std::thread::spawn(move || {
-                    let mut error = None;
-                    for path in paths {
+                    let mut errors = Vec::new();
+                    let cancelled = || cancel.load(Ordering::Relaxed);
+                    for (index, path) in paths.into_iter().enumerate() {
+                        if cancelled() {
+                            break;
+                        }
+                        if index > 0 {
+                            let _ = sender.send(Action::ArchiveProgress {
+                                completed: index,
+                                total,
+                            });
+                        }
                         if let Err(e) = wordcel_web::import::install(
                             &path,
                             &directory,
                             source.as_deref(),
-                            selected.as_ref(),
-                            || cancel.load(Ordering::Relaxed),
+                            None,
+                            cancelled,
                         ) {
-                            eprintln!("Dictionary import: {e}");
-                            error = Some(if cancel.load(Ordering::Relaxed) {
-                                "Import cancelled.".into()
-                            } else if id.is_some()
-                                || e.to_string()
-                                    == "Dictionary language does not match this profile."
-                            {
-                                e.to_string()
+                            if cancelled() {
+                                break;
+                            }
+                            let file = path.file_name().unwrap_or_default().to_string_lossy();
+                            eprintln!("Dictionary import ({file}): {e}");
+                            let message = if e.to_string() == "Dictionary language does not match this profile." {
+                                "Wrong language for this profile"
                             } else {
-                                format!(
-                                    "Could not import {}.",
-                                    path.file_name().unwrap_or_default().to_string_lossy()
-                                )
-                            });
-                            break;
+                                "Could not install"
+                            };
+                            errors.push(format!("{message}: {file}"));
                         }
                     }
+                    if cancelled() {
+                        errors.push("Import cancelled.".into());
+                    }
+                    let error = (!errors.is_empty()).then(|| errors.join("\n"));
                     let _ = sender.send(Action::JobDone(error));
                 });
-                json!({"version":1,"type":"import","busy":true})
+                json!({"version":1,"type":"import","busy":true,"completed":0,"total":total})
+            }
+            Action::ArchiveProgress { completed, total } => {
+                json!({"version":1,"type":"import","busy":true,"completed":completed,"total":total})
             }
             Action::QuickSetup { language, name } if options.writable => {
                 if job.is_some() {
@@ -895,7 +897,6 @@ pub fn serve(
                         .send(Action::Archives {
                             owner: None,
                             paths: std::mem::take(&mut options.archives),
-                            id: None,
                         })
                         .map_err(|_| "Import queue closed")?;
                 }

@@ -19,26 +19,6 @@ function settingsNavigation(tools, element, send) {
             dialog.show();
         }
     }
-    function sizeLabel(bytes) {
-        const [unit, scale] = bytes >= 1e9 ? ["GB",1e9] : bytes >= 1e6 ? ["MB",1e6] : ["KB",1e3];
-        return (bytes / scale).toLocaleString(undefined,{maximumFractionDigits:2}) + " " + unit;
-    }
-    function storage() {
-        const rowsForProfile = profilePacks();
-        const total = rowsForProfile.reduce((sum, pack) => sum + (pack.bytes || 0), 0);
-        element("storage-total").textContent = rowsForProfile.length
-            ? sizeLabel(total) + " in " + rowsForProfile.length +
-                (rowsForProfile.length === 1 ? " dictionary" : " dictionaries")
-            : "No dictionaries installed";
-        element("storage-list").replaceChildren(...rowsForProfile.map(pack => {
-            const row = document.createElement("p");
-            const size = pack.bytes ? sizeLabel(pack.bytes) : "";
-            const usage = document.createElement("span");
-            usage.textContent = size;
-            row.append(pack.title, usage);
-            return row;
-        }));
-    }
     function select(link) {
         section = link.dataset.page;
         tools.dataset.page = section;
@@ -85,5 +65,5 @@ function settingsNavigation(tools, element, send) {
     tools.oncancel = event => { event.preventDefault(); close(); };
     element("tools-close").onclick = close;
     window.closeSettings = close;
-    return {open,present,close,refresh,storage};
+    return {open,present,close,refresh};
 }

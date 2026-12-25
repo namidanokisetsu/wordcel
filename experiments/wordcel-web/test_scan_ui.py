@@ -266,24 +266,35 @@ window.onload = () => {
         check(sent.at(-1).action === "quicksetup" && sent.at(-1).language === "tr", "Quick Setup language");
         receive({version:1,type:"setup",error:"Fixture error"});
         element("setup-close").click();
+        element("import").click();
+        check(sent.at(-1).action === "import" && sent.at(-1).owner === "ja", "import ZIPs into active profile");
+        receive({version:1,type:"import",busy:true,total:2,completed:0});
+        check(!element("pack-progress").hidden && element("pack-progress").max === 2 &&
+            element("import").disabled && element("bundle-import").disabled, "batch import progress");
+        receive({version:1,type:"import",busy:true,total:2,completed:1});
+        check(element("pack-progress").value === 1 && element("pack-error").textContent.includes("2 of 2"), "advance after first archive");
         receive({version:1,type:"import",packs:[
             {id:"wty-en-ja",title:"wty-en-ja",language:"en",enabled:true},
-            {id:"jmdict",title:"JMdict",language:"ja",enabled:true},
+            {id:"jmdict",title:"JMdict",language:"ja",enabled:true,bytes:1250000},
             {id:"wty-ja-en",title:"wty-ja-en",language:"ja",enabled:false}
         ],languages:["ja","en"]});
         check(packList.children.length === 2 && !packList.textContent.includes("wty-en-ja"),"source dictionaries only");
-        check(element("storage-list").children.length === 2 && !element("storage-list").textContent.includes("wty-en-ja"),"active profile storage");
+        check(packList.querySelector("small").textContent.endsWith(" MB") && !packList.textContent.includes("Replace") &&
+            element("pack-progress").hidden && !element("import").disabled, "sizes and controls on installed rows");
         packList.children[1].children[1].click();
         check(sent.at(-1).order.join() === "wty-ja-en,jmdict" && sent.at(-1).disabled.join() === "wty-ja-en","save visible dictionaries");
         packList.querySelector("input").click();
         check(sent.at(-1).disabled.length === 0, "save enabled dictionary");
+        packList.children[0].lastElementChild.click();
+        element("remove-pack").click();
+        check(sent.at(-1).action === "remove" && sent.at(-1).owner === "ja" && sent.at(-1).id === "wty-ja-en", "remove dictionary from active profile");
         element("storage").open = true;
         receive({version:1,type:"bundle",busy:true,export:true});
-        check(element("bundle-import").disabled && !element("bundle-stop").hidden,"bundle progress");
+        check(element("bundle-import").disabled && !element("bundle-stop").hidden && !element("bundle-progress").hidden,"bundle progress");
         element("bundle-stop").click();
         check(sent.at(-1).action === "canceljob","stop bundle");
         receive({version:1,type:"bundle",packs:[{id:"fixture",title:"Words",language:"ja",bytes:1250000}],languages:["ja","en"]});
-        check(element("storage-list").textContent.includes("Words") && element("bundle-stop").hidden,"storage refresh");
+        check(packList.textContent.includes("Words") && element("bundle-stop").hidden && element("bundle-progress").hidden,"refresh restored library");
         element("tools-close").click();
         check(!tools.open && !element("profile-editor").open && !sent.at(-1).open, "restore Search");
         element("profile").click();

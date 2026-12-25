@@ -151,7 +151,7 @@ function matchTabs() {
 function controls() {
     matchTabs();
     if (current?.sentence) current.sentence.hidden = !pinned || !current.fromHover;
-    element("scan").disabled = pinned || Boolean(dictionaries.dataset.busy);
+    element("scan").disabled = pinned || packBusy;
     back.hidden = !history.length && !current?.kanjiPanel;
     document.body.classList.toggle("from-hover", Boolean(current?.fromHover));
     displayMode(document.body, current);
@@ -705,7 +705,6 @@ element("bundle-import").onclick = () => send("bundlepick",{export:false});
 element("bundle-stop").onclick = () => send("canceljob");
 function refreshPacks(data) {
     packs = data.packs;
-    navigation.storage();
     popupPreview.invalidate();
     for (const code of data.languages) {
         if (![...language.options].some(o => o.value === code)) {
@@ -715,24 +714,24 @@ function refreshPacks(data) {
     }
     if (!pinned && !composing && query.value.trim()) lookup(query.value);
 }
-let startupImport = false;
+let startupImport = false, packBusy = false, bundleBusy = false, setupBusy = false;
 element("stop-download").onclick = () => send("canceljob");
 function packControls() {
     const rows = [...packList.children];
-    const busy = Boolean(dictionaries.dataset.busy);
+    const busy = packBusy || bundleBusy || setupBusy;
     element("import").disabled = busy;
     element("open-setup").disabled = busy;
-    element("stop-download").hidden = !busy;
-    element("installed-packs").hidden = !rows.length;
+    element("bundle-import").disabled = element("bundle-export").disabled = busy;
+    element("stop-download").hidden = !packBusy && (!setupBusy || setup.open);
     rows.forEach((row, i) => {
         row.querySelector("input").disabled = busy;
-        row.children[3].disabled = row.children[4].disabled = element("import").disabled;
+        row.children[3].disabled = busy;
         row.children[1].disabled = busy || i === 0;
         row.children[2].disabled = busy || i === rows.length - 1;
     });
 }
 dictionaries.onclick = () => {
-    if (!dictionaries.dataset.busy) element("pack-error").textContent = "";
+    const owner = activeProfile;
     packList.replaceChildren();
     for (const pack of profilePacks()) {
         const row = document.createElement("div"), label = document.createElement("label");
@@ -742,6 +741,12 @@ dictionaries.onclick = () => {
         check.value = pack.id;
         check.onchange = savePacks;
         label.append(check, " " + pack.title);
+        if (pack.bytes) {
+            const [unit, scale] = pack.bytes >= 1e9 ? ["GB",1e9] : pack.bytes >= 1e6 ? ["MB",1e6] : ["KB",1e3];
+            const size = document.createElement("small");
+            size.textContent = (pack.bytes / scale).toLocaleString(undefined,{maximumFractionDigits:2}) + " " + unit;
+            label.append(size);
+        }
         row.append(label);
         for (const up of [true, false]) {
             const button = document.createElement("button");
@@ -760,7 +765,7 @@ dictionaries.onclick = () => {
         remove.textContent = "Remove";
         remove.onclick = () => {
             const confirm = element("confirm-remove");
-            element("remove-title").textContent = "Remove all revisions of " + pack.title + "?";
+            element("remove-title").textContent = "Remove " + pack.title + "?";
             element("keep-pack").onclick = () => confirm.close();
             element("remove-pack").onclick = () => {
                 confirm.close();
@@ -768,14 +773,10 @@ dictionaries.onclick = () => {
             };
             confirm.showModal();
         };
-        const replace = document.createElement("button");
-        replace.textContent = "Replace";
-        replace.onclick = () => send("replace", {owner,id: pack.id});
-        row.append(replace, remove);
+        row.append(remove);
         packList.append(row);
     }
     packControls();
-    navigation.storage();
     navigation.present(packDialog);
 };
 function savePacks() {
@@ -851,6 +852,7 @@ const setup = element("quick-setup"), setupLanguage = element("setup-language");
 function openSetup() {
     fillLanguages(setupLanguage, languageChoices(), profiles[activeProfile]?.language);
     element("setup-status").textContent = "";
+    element("setup-progress").hidden = true;
     element("setup-submit").disabled = setupLanguage.disabled = false;
     setup.showModal();
 }
@@ -1348,17 +1350,25 @@ window.receive = data => {
         else if (data.initial) lookup(data.initial, {preview:data.hover, offset:data.offset, vertical:data.vertical});
         else if (data.quickSetup) openSetup();
     } else if (data.type === "setup" && (data.busy || data.error)) {
+        setupBusy = Boolean(data.busy);
+        packControls();
         if (smokeSetup && data.error)
             send("painted", {id:1,elapsed:0,probe:{error:data.error}});
         if (setup.open) {
+            element("setup-progress").hidden = !setupBusy;
             element("setup-status").textContent = data.error || "Setting up…";
             element("setup-submit").disabled = Boolean(data.busy);
             element("setup-language").disabled = Boolean(data.busy);
+        } else if (!packBusy) {
+            element("pack-progress").removeAttribute("value");
+            element("pack-progress").hidden = !setupBusy;
+            element("pack-error").textContent = setupBusy ? "Setting up…" : data.error || "";
         }
     } else if (data.type === "bundle") {
-        element("bundle-export").disabled = element("bundle-import").disabled = !!data.busy;
-        element("bundle-stop").hidden = !data.busy;
-        navigation.storage();
+        bundleBusy = Boolean(data.busy);
+        if (bundleBusy) element("storage").open = true;
+        element("bundle-stop").hidden = element("bundle-progress").hidden = !bundleBusy;
+        packControls();
         element("bundle-status").textContent = data.error || (data.busy ?
             (data.export ? "Exporting…" : "Importing…") : data.export ? "Exported" : "Imported");
         if (!data.busy && !data.error && !data.export) {
@@ -1407,7 +1417,13 @@ window.receive = data => {
         if (current?.data?.owner === activeProfile) current.data.selectionLookup = profiles[activeProfile].selection;
         if (changed && !pinned && !current?.fromHover) edited();
     } else if (data.type === "profile" || data.type === "setup") {
-        if (data.type === "setup" && setup.open) setup.close();
+        if (data.type === "setup") {
+            setupBusy = false;
+            element("pack-progress").hidden = true;
+            element("pack-error").textContent = "";
+            packControls();
+            if (setup.open) setup.close();
+        }
         const created = data.operation === "new" && createProfile.open;
         if (created) {
             submitProfile.disabled = false;
@@ -1431,7 +1447,6 @@ window.receive = data => {
 
         packs = data.packs;
         populate(data);
-        navigation.storage();
         popupPreview.invalidate();
         navigation.refresh(created && !dictionaries.hidden ? "dictionaries" : undefined);
         if (data.type === "setup" && smokeSetup) {
@@ -1491,18 +1506,26 @@ window.receive = data => {
         if (data.error && packDialog.open) dictionaries.onclick();
         element("pack-error").textContent = data.error || "";
     } else if (data.type === "import") {
-        dictionaries.dataset.busy = data.busy ? "1" : "";
+        packBusy = Boolean(data.busy);
         element("scan").disabled = pinned || data.busy;
         if (!data.busy) refreshPacks(data);
-        if (packDialog.open) {
-            if (!data.busy) dictionaries.onclick();
-            packControls();
-            element("pack-error").textContent = data.busy ? (data.removing ? "Removing…" : "Importing…") : data.error || "";
+        if (packDialog.open && !packBusy) dictionaries.onclick();
+        packControls();
+        const progress = element("pack-progress");
+        progress.hidden = !packBusy;
+        const multiple = data.total > 1;
+        if (multiple) {
+            progress.max = data.total;
+            progress.value = data.completed;
+        } else {
+            progress.removeAttribute("value");
         }
+        const status = data.removing ? "Removing…" :
+            multiple ? `Installing ${data.completed + 1} of ${data.total}…` : "Installing…";
+        element("pack-error").textContent = packBusy ? status : data.error || "";
         if (!startupImport) return;
         if (!data.busy) startupImport = false;
-        importStatus.textContent = data.busy ? (data.removing ? "Removing…" : "Importing…") :
-            data.error || "Dictionaries updated.";
+        importStatus.textContent = packBusy ? status : data.error || "Dictionaries updated.";
         importStatus.hidden = false;
 
     } else if (data.type === "result" && data.id === inFlight) {

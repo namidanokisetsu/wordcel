@@ -126,10 +126,6 @@ enum Action {
     Import {
         owner: String,
     },
-    Replace {
-        owner: String,
-        id: String,
-    },
     CancelJob,
     Remove {
         owner: String,
@@ -146,7 +142,11 @@ enum Action {
     Archives {
         owner: Option<String>,
         paths: Vec<std::path::PathBuf>,
-        id: Option<String>,
+    },
+    #[serde(skip)]
+    ArchiveProgress {
+        completed: usize,
+        total: usize,
     },
     #[serde(skip)]
     JobDone(Option<String>),
@@ -271,7 +271,7 @@ enum Message {
     Live(u64, scan::live::Event),
     PickBundle(bool),
     PickAudio,
-    PickArchives(String, Option<String>),
+    PickArchives(String),
     Result(Value),
     Pin {
         pinned: bool,
@@ -362,10 +362,7 @@ fn build_view(
                     let _ = actions.send_event(Message::PickAudio);
                 }
                 Action::Import { owner } if writable => {
-                    let _ = actions.send_event(Message::PickArchives(owner, None));
-                }
-                Action::Replace { owner, id } if writable => {
-                    let _ = actions.send_event(Message::PickArchives(owner, Some(id)));
+                    let _ = actions.send_event(Message::PickArchives(owner));
                 }
                 #[cfg(any(windows, target_os = "macos"))]
                 Action::Shortcuts { owner, bindings } => {
@@ -487,6 +484,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut gestures: Option<selection::Gestures> = None;
     let mut popup = PopupWindow::default();
     let mut settings_window: Option<(wry::WebView, tao::window::Window)> = None;
+    let mut transfers = None::<serde_json::Value>;
     #[cfg(windows)]
     let mut shape_size = None;
     #[cfg(any(windows, target_os = "macos"))]
@@ -1077,23 +1075,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let _ = commands.send(Action::AudioFile(path));
                 }
             }
-            Event::UserEvent(Message::PickArchives(owner, id)) => {
+            Event::UserEvent(Message::PickArchives(owner)) => {
                 #[cfg(any(windows, target_os = "macos"))]
                 {
-                    let dialog = rfd::FileDialog::new().add_filter("Yomitan", &["zip"]);
-                    let paths = if id.is_some() {
-                        dialog
-                            .set_title("Replace dictionary")
-                            .pick_file()
-                            .map(|p| vec![p])
-                    } else {
-                        dialog.set_title("Import dictionaries").pick_files()
-                    };
+                    let paths = rfd::FileDialog::new()
+                        .add_filter("Yomitan", &["zip"])
+                        .set_title("Import dictionary ZIPs")
+                        .pick_files();
                     if let Some(paths) = paths {
                         let _ = commands.send(Action::Archives {
                             owner: Some(owner),
                             paths,
-                            id,
                         });
                     }
                 }
@@ -1241,6 +1233,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             Event::UserEvent(Message::Result(data)) => {
+                if matches!(data["type"].as_str(), Some("import" | "bundle" | "setup")) {
+                    if data["busy"] == true {
+                        transfers = Some(data.clone());
+                    } else if transfers.as_ref().is_some_and(|job| job["type"] == data["type"]) {
+                        transfers = None;
+                    }
+                }
                 if data["type"] == "sample" {
                     if let Some((page, _)) = &settings_window {
                         let _ = page.evaluate_script(&format!("window.receive({data})"));
@@ -1250,6 +1249,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if data["settingsOnly"] == true {
                     if let Some((page, panel)) = &settings_window {
                         let _ = page.evaluate_script(&format!("window.receive({data})"));
+                        if let Some(job) = &transfers {
+                            let _ = page.evaluate_script(&format!("window.receive({job})"));
+                        }
                         panel.set_visible(true);
                         panel.set_focus();
                     }
