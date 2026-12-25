@@ -517,8 +517,6 @@ window.onload = () => {
                 '<section class="dictionary">two</section></div></section>';
             body.innerHTML = group + group;
             box.classList.add("snap");
-            check(getComputedStyle(box).scrollSnapType === "y" || getComputedStyle(box).scrollSnapType === "y proximity", "wheel uses proximity snapping");
-            check(getComputedStyle(body.firstElementChild).scrollSnapAlign === "start", "snap to the headword boundary");
             box.scrollTop = 0;
             const wheel = dy => box.dispatchEvent(new WheelEvent("wheel",{deltaY:dy,bubbles:true,cancelable:true}));
             check(box.scrollHeight === box.clientHeight, "short results share the same viewport");
@@ -528,7 +526,18 @@ window.onload = () => {
             scrollScan(34);
             check(box.scrollTop > 0 && box.scrollTop < box.clientHeight, "long definition keeps page overlap");
             scrollScan(33);
-            check(!box.scrollTop && wheel(40), "wheel stays native with keyboard snapping");
+            check(!box.scrollTop, "page up returns to start");
+            const next = body.lastElementChild;
+            next.style.minHeight = box.clientHeight + "px";
+            const boundary = Math.round(next.getBoundingClientRect().top - box.getBoundingClientRect().top);
+            const end = boundary - box.clientHeight;
+            box.scrollTop = end - 10;
+            check(!wheel(40) && box.scrollTop === end, "wheel reaches the end of the current entry");
+            check(!wheel(40) && box.scrollTop === boundary, "next wheel event snaps to the headword");
+            check(!wheel(-40) && box.scrollTop === end, "wheel up returns to the previous entry");
+            box.classList.remove("snap");
+            check(wheel(40), "wheel is native when snapping is disabled");
+            box.classList.add("snap");
             body.replaceChildren(...saved);
             box.scrollTop = 0;
         }

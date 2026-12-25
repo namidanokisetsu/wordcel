@@ -1238,8 +1238,42 @@ window.endScan = (error, restoreFocus = false) => {
     if (restoreFocus) query.focus();
 };
 function snapping(box) {
-    return box?.classList.contains("snap") && !current.preview && !current.kanjiPanel;
+    return box === current?.article && box?.classList.contains("snap") && !current.preview && !current.kanjiPanel;
 }
+
+pages.addEventListener("wheel", event => {
+    const box = event.target.closest("article");
+    if (!event.cancelable || !snapping(box) || !event.deltaY ||
+        Math.abs(event.deltaX) > Math.abs(event.deltaY) || chordModifiers(event).length) return;
+    const height = box.clientHeight;
+    if (box.scrollHeight <= height) return;
+    const y = box.scrollTop;
+    const origin = box.getBoundingClientRect().top - y;
+    let start = 0, previous = 0, next;
+    for (const group of box.querySelectorAll(".word-group")) {
+        const bounds = group.getBoundingClientRect();
+        if (!bounds.height) continue;
+        const top = Math.round(bounds.top - origin);
+        if (top > y + .5) {
+            next = top;
+            break;
+        }
+        previous = start;
+        start = top;
+    }
+    if (next === undefined && !start) return;
+    const unit = event.deltaMode === 2 ? height : event.deltaMode === 1 ? parseFloat(getComputedStyle(box).fontSize) : 1;
+    let target = y + event.deltaY * unit;
+    if (event.deltaY > 0 && next !== undefined) {
+        // Stop once with the end of this entry in view, then move to the next headword.
+        const end = next - height;
+        target = end <= y + .5 ? next : Math.min(target, end);
+    } else if (event.deltaY < 0) {
+        target = start >= y - .5 ? Math.max(previous, y - height) : Math.max(start, target);
+    }
+    event.preventDefault();
+    box.scrollTop = target;
+}, {passive:false});
 
 function scrollEntry(box, code) {
     if (code === 35 || code === 36) {
