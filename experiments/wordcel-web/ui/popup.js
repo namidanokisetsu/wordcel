@@ -381,6 +381,12 @@ function groupEntryLabels(block) {
 function enhancedEntries(block) {
     block.classList.add("turkdict");
     block.classList.toggle("numbered", Boolean(block.querySelector(".sense-number")));
+    for (const gloss of block.querySelectorAll(".gloss")) {
+        for (const node of gloss.childNodes) {
+            if (node.nodeType === Node.TEXT_NODE && node.data.includes(" · "))
+                node.data = node.data.replaceAll(" · ", ", ");
+        }
+    }
     for (const row of block.querySelectorAll(".entry-senses")) {
         const sense = row.querySelector(":scope > .sense");
         if (!sense) continue;

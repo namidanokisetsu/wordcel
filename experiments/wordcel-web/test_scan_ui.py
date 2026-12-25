@@ -127,7 +127,7 @@ window.onload = () => {
         pages.append(enhanced);
         const rows = ["adjective","adjective","noun","adjective","adjective","adjective"].map((part,i) =>
             '<div class="entry-senses"><div class="part-of-speech">' + part + '</div><div class="sense">' +
-            '<span class="grammar-label">[figurative · dated]</span><div class="sense"><span class="sense-number">' + (i+1) + '.</span><div class="reading-heading"><span class="gloss" style="font-weight:bold">there is</span></div><div lang="tr"><span class="usage">figurative</span><span class="usage">dated</span>Meaning</div>' +
+            '<span class="grammar-label">[figurative · dated]</span><div class="sense"><span class="sense-number">' + (i+1) + '.</span><div class="reading-heading"><span class="gloss" style="font-weight:bold">durable</span><span class="gloss" style="font-weight:bold"> · resistant</span></div><div lang="tr"><span class="usage">figurative</span><span class="usage">dated</span>Meaning</div>' +
             '<div class="example example-card" style="border-color:#429e93"><span class="example-keyword">Bir</span><div class="example-translation">One</div></div>' +
             '<div class="example example-card">Two</div></div></div></div>').join("");
         display(enhanced, '<section class="dictionary" data-dictionary="turkdict">' +
@@ -143,7 +143,10 @@ window.onload = () => {
         const badge = taggedDefinition.firstElementChild.getBoundingClientRect();
         check(badge.bottom > firstLine.top && badge.top < firstLine.bottom, "tag shares the definition line");
         check(enhanced.querySelectorAll(".usage").length === 12 && enhanced.querySelectorAll(".example-card.example-item").length === 12, "usage and example limit");
-        check(getComputedStyle(enhanced.querySelector(".gloss")).fontWeight === "400", "regular gloss weight");
+        const heading = enhanced.querySelector(".reading-heading");
+        check(heading.textContent === "durable, resistant" &&
+            [...heading.children].every(gloss => getComputedStyle(gloss).fontWeight === "700"),
+            "use commas and preserve the dictionary's bold glosses");
         const card = enhanced.querySelector(".example-card");
         for (const accent of ["rgb(130, 170, 255)", "rgb(255, 146, 208)"]) {
             enhanced.style.setProperty("--headword", accent);
@@ -181,6 +184,8 @@ window.onload = () => {
         check(wiki.querySelector(".inline-related").textContent === "Synonyms: karıştırmak, katmak" &&
             wiki.querySelector(".inline-related i").textContent === "karıştırmak" &&
             wiki.querySelectorAll(".inline-related").length === 1, "only flatten simple related lists");
+        check(getComputedStyle(wiki.querySelector(".inline-related .source")).fontSize ===
+            getComputedStyle(wiki.querySelector(".inline-related i")).fontSize, "synonym labels share the text size");
         const tabResult = document.createElement("article");
         tabResult.lang = "tr";
         pages.append(tabResult);
