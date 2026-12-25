@@ -386,18 +386,6 @@ function groupEntryLabels(block) {
     }
 }
 
-function compactSourceLabel(block) {
-    const summary = block.querySelector(":scope > details > summary.source");
-    const sections = block.querySelectorAll(":scope > details > .entry-senses");
-    const part = sections.length === 1 && sections[0].querySelector(":scope > .part-of-speech");
-    if (!summary || !part) return;
-    const label = document.createElement("span");
-    label.className = part.className;
-    label.textContent = part.textContent;
-    summary.append(label);
-    part.remove();
-}
-
 // Keep source order. A shared bilingual heading can span multiple tagged rows.
 function enhancedEntries(block) {
     block.classList.add("turkdict");
@@ -413,7 +401,8 @@ function enhancedEntries(block) {
         }
         const part = row.querySelector(":scope > .part-of-speech");
         const label = part?.textContent || "";
-        if (part && label === lastPart) part.remove();
+        const showPart = part && label !== lastPart;
+        if (part && !showPart) part.remove();
         lastPart = label;
         const heading = sense.querySelector(".reading-heading");
         const continued = heading?.parentElement.classList.contains("continued") && number > 0;
@@ -424,9 +413,9 @@ function enhancedEntries(block) {
             marker.textContent = ++number + ".";
             sense.prepend(marker);
         }
+        const definition = sense.querySelector('div[lang="tr"]:not(.example *)');
         const usage = sense.querySelector(":scope > .grammar-label");
         if (usage) {
-            const definition = sense.querySelector('div[lang="tr"]:not(.example *)');
             const badges = document.createDocumentFragment();
             for (const text of usage.textContent.replace(/^\[|\]$/g, "").split(" \u00b7 ")) {
                 const tag = document.createElement("span");
@@ -438,6 +427,16 @@ function enhancedEntries(block) {
                 usage.remove();
                 definition.prepend(badges);
             } else usage.replaceWith(badges);
+        }
+        if (showPart) {
+            const gloss = sense.querySelector(".gloss");
+            if (!gloss && !definition) continue;
+            const inline = document.createElement("span");
+            inline.className = part.className;
+            inline.textContent = label;
+            if (gloss) gloss.after(inline);
+            else definition.prepend(inline);
+            part.remove();
         }
     }
     block.classList.toggle("numbered", number > 1);
@@ -529,7 +528,6 @@ function display(article, html, page = current) {
                 }
             }
         }
-        compactSourceLabel(block);
     }
     applyDisplay(article, page);
     linkEnglishForm(body, page);

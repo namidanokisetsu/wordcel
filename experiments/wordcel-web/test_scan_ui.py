@@ -134,6 +134,7 @@ window.onload = () => {
             '<div class="entry-senses"><div class="sense"><div class="overview">Overview</div></div></div>' + rows + '</section>',
             {data:{source:"tr",display:{}}});
         check([...enhanced.querySelectorAll(".part-of-speech")].map(t=>t.textContent).join() === "adjective,noun,adjective", "adjacent POS");
+        check(enhanced.querySelectorAll(".gloss + span.part-of-speech").length === 3, "POS stays beside the first gloss of each group");
         check([...enhanced.querySelectorAll(".sense-number")].map(t=>t.textContent).join() === "1.,2.,3.,4.,5.,6.", "overview and numbering");
         const taggedDefinition = enhanced.querySelector('div[lang="tr"]');
         check(taggedDefinition.textContent === "figurative dated Meaning" && taggedDefinition.children.length === 2, "inline sense badges");
@@ -150,6 +151,15 @@ window.onload = () => {
             check(getComputedStyle(card).borderInlineStartColor === accent &&
                 getComputedStyle(card.querySelector(".example-keyword")).color === accent, "live example accent");
         }
+        display(enhanced, '<section data-dictionary="turkdict"><details open><summary class="source"><small>turkdict</small></summary>' +
+            '<div class="entry-senses"><div class="part-of-speech">noun</div><div class="sense">' +
+            '<div><span class="gloss" lang="en">memory</span></div><div lang="tr">bellek</div></div></div></details></section>',
+            {sample:true,data:{source:"tr"}});
+        const noun = enhanced.querySelector(".gloss + span.part-of-speech");
+        check(noun && !noun.offsetWidth && enhanced.querySelector("summary.source").textContent === "turkdict", "POS stays out of the source");
+        enhanced.style.setProperty("--part-of-speech","inline");
+        const nounLine = noun.getBoundingClientRect(), glossLine = noun.previousElementSibling.getBoundingClientRect();
+        check(nounLine.width && nounLine.top < glossLine.bottom && nounLine.bottom > glossLine.top, "POS appears on the gloss line");
         enhanced.remove();
         const turkdictBlocks = sample.querySelectorAll("details.example"), turkdictExamples = turkdictBlocks[0];
         check(turkdictBlocks.length === 2 && turkdictExamples.firstElementChild.textContent === "Examples" &&
