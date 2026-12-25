@@ -127,7 +127,7 @@ window.onload = () => {
         pages.append(enhanced);
         const rows = ["adjective","adjective","noun","adjective","adjective","adjective"].map((part,i) =>
             '<div class="entry-senses"><div class="part-of-speech">' + part + '</div><div class="sense">' +
-            '<span class="grammar-label">[figurative · dated]</span><div class="sense"><span class="sense-number">' + (i+1) + '.</span><div class="reading-heading"><span class="gloss">there is</span></div><div lang="tr"><span class="usage">figurative</span><span class="usage">dated</span>Meaning</div>' +
+            '<span class="grammar-label">[figurative · dated]</span><div class="sense"><span class="sense-number">' + (i+1) + '.</span><div class="reading-heading"><span class="gloss" style="font-weight:bold">there is</span></div><div lang="tr"><span class="usage">figurative</span><span class="usage">dated</span>Meaning</div>' +
             '<div class="example example-card" style="border-color:#429e93"><span class="example-keyword">Bir</span><div class="example-translation">One</div></div>' +
             '<div class="example example-card">Two</div></div></div></div>').join("");
         display(enhanced, '<section class="dictionary" data-dictionary="turkdict">' +
@@ -143,7 +143,7 @@ window.onload = () => {
         const badge = taggedDefinition.firstElementChild.getBoundingClientRect();
         check(badge.bottom > firstLine.top && badge.top < firstLine.bottom, "tag shares the definition line");
         check(enhanced.querySelectorAll(".usage").length === 12 && enhanced.querySelectorAll(".example-card.example-item").length === 12, "usage and example limit");
-        check(getComputedStyle(enhanced.querySelector(".gloss")).fontWeight >= 600, "gloss emphasis");
+        check(getComputedStyle(enhanced.querySelector(".gloss")).fontWeight === "400", "regular gloss weight");
         const card = enhanced.querySelector(".example-card");
         for (const accent of ["rgb(130, 170, 255)", "rgb(255, 146, 208)"]) {
             enhanced.style.setProperty("--headword", accent);
@@ -161,21 +161,20 @@ window.onload = () => {
         enhanced.remove();
         const wiki = document.createElement("section");
         wiki.dataset.dictionary = "wty-tr-en";
+        sample.append(wiki);
         wiki.innerHTML = '<div class="entry-senses">greeting<details class="example examples-section"><summary>2 examples</summary>' +
             '<div><div class="example-pair"><div class="example-original" lang="tr" style="font-style:italic"><span class="example-keyword">Merhaba</span>!</div>' +
-            '<div class="example-translation" lang="en">Hello!</div></div></div>' +
+            '<div class="example-translation" lang="en">Hello!</div><div class="example-credit">1997, “Şımarık”, performed by Tarkan</div></div></div>' +
             '<div><div class="example-pair"><div class="example-original" lang="tr">Selam!</div></div></div></details></div>';
         groupExamples(wiki);
         const cards = wiki.querySelectorAll(".entry-senses > .example-card.example-item");
         check(cards.length === 2 && !wiki.querySelector("summary"), "Turkish Wiktionary uses inline example cards");
         check(cards[0].children[0].lang === "tr" && cards[0].children[1].lang === "en" && !cards[0].children[0].style.fontStyle,
             "same example style with separate original and translation");
-        wiki.innerHTML = '<div class="entry-senses"><div><ol><li><div>and (joining two noun phrases)</div></li>' +
-            '<li><div>A full definition with a qualification.</div></li></ol></div></div>';
-        wiktionaryGlosses(wiki);
-        check(wiki.querySelector(".short-gloss").textContent === "and" &&
-            wiki.querySelector(".short-gloss").nextSibling.textContent === " (joining two noun phrases)" &&
-            wiki.querySelectorAll(".short-gloss").length === 1, "emphasize only the compact gloss");
+        const credit = cards[0].querySelector(".example-credit");
+        check(credit.previousElementSibling.matches(".example-translation") &&
+            parseFloat(getComputedStyle(credit).fontSize) < parseFloat(getComputedStyle(credit.previousElementSibling).fontSize),
+            "credit appears below the translation in smaller type");
         wiki.innerHTML = '<div class="related"><p class="source">Synonyms</p><ul><li><i>karıştırmak</i></li><li>katmak</li></ul>' +
             '<ul><li>other<ul><li>nested</li></ul></li></ul></div>';
         inlineRelatedWords(wiki);

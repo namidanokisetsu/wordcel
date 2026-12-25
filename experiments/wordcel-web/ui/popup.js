@@ -419,22 +419,6 @@ function groupExamples(block) {
         if (!item.closest(".example-item")) item.classList.add("example-item");
 }
 
-function wiktionaryGlosses(block) {
-    const shortPhrase = /^[\p{L}\p{M}’'-]+(?:\s+[\p{L}\p{M}’'-]+){0,2}$/u;
-    for (const definition of block.querySelectorAll(".entry-senses > div > ol > li > div:first-child")) {
-        const text = definition.firstElementChild?.classList.contains("sense-tags") && definition.firstChild === definition.firstElementChild
-            ? definition.firstElementChild.nextSibling : definition.firstChild;
-        if (text?.nodeType !== Node.TEXT_NODE) continue;
-        const gloss = text.data.split("(", 1)[0].trimEnd();
-        if (!gloss.split(/\s*[,;/]\s*/).every(phrase => shortPhrase.test(phrase.trim()))) continue;
-        const bold = document.createElement("strong");
-        bold.className = "short-gloss";
-        bold.textContent = gloss;
-        text.splitText(gloss.length);
-        text.replaceWith(bold);
-    }
-}
-
 function inlineRelatedWords(block) {
     for (const list of block.querySelectorAll(".related > ul")) {
         const items = [...list.children];
@@ -589,7 +573,6 @@ function display(article, html, page = current) {
         markPreviewMeanings(block);
         if (page.data.source === "tr") {
             inlineRelatedWords(block);
-            if (name.startsWith("wty-tr-")) wiktionaryGlosses(block);
         }
         if (!["ja","tr"].includes(page.data.source) && !enhanced) {
             groupEntryLabels(block);

@@ -188,7 +188,6 @@ article :is(.part-of-speech, .grammar-label, .grammar, .source) { font-size:.8em
 .source small { font-size:inherit }
 .part-of-speech { text-transform:capitalize }
 .topic-label { text-transform:capitalize }
-.short-gloss { font-weight:650 }
 article:lang(tr) details.examples-section[open] > summary { display:none }
 article .example, rt { color:var(--muted) }
 article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.related:not(.related .related, :has(.inline-related))) {
@@ -197,7 +196,8 @@ article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.rela
 }
 /* Map the Enhanced structured-content vocabulary to the active popup palette. */
 .turkdict .entry-senses + .entry-senses { border:0; margin-block-start:.4em; padding:0 }
-.turkdict .gloss, .turkdict .reading-heading { font-weight:700 }
+/* Enhanced glosses can also carry an inline weight from the pack. */
+.turkdict :is(.gloss, .reading-heading) { font-weight:normal !important }
 .turkdict .continued > .reading-heading { display:none }
 .turkdict .sense-number { display:none }
 .turkdict.numbered .entry-senses > .sense { padding-inline-start:1.75em; position:relative }
@@ -219,6 +219,9 @@ article .inline-pos { font-size:.86em; font-weight:400; text-transform:none; whi
 }
 :is(.turkdict,[data-dictionary^="wty-tr-"]) .example-keyword { color:var(--headword,inherit); font-weight:600 }
 :is(.turkdict,[data-dictionary^="wty-tr-"]) .example-translation { font-size:.92em; color:var(--muted) }
+article:lang(tr) [data-dictionary^="wty-tr-"] .example-credit {
+  margin-block-start:.25em; color:var(--muted); font-size:.8em
+}
 article .pitch { color:var(--pitch, #f8b457) }
 article .frequency { font-size: .93em }
 article .headword:has(h2[dir="rtl"]) { text-align:right }
