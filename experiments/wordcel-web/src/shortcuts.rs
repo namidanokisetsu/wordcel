@@ -14,6 +14,13 @@ pub fn uses_chord<'a>(bindings: impl Iterator<Item = &'a str>, chord: &str) -> b
         .any(|binding| binding.id == key.id)
 }
 
+pub fn supported(name: &str) -> bool {
+    matches!(
+        name,
+        "back" | "replay" | "search" | "hover" | "copyHover" | "grab" | "scan" | "next" | "previous"
+    )
+}
+
 fn parse(bindings: &Bindings) -> Result<Map, &'static str> {
     let mut map = Map::new();
     let mut ids = std::collections::BTreeSet::new();
@@ -22,12 +29,7 @@ fn parse(bindings: &Bindings) -> Result<Map, &'static str> {
     }
     for (name, chord) in bindings {
         let popup = matches!(name.as_str(), "back" | "replay");
-        if !popup
-            && !matches!(
-                name.as_str(),
-                "search" | "hover" | "copyHover" | "grab" | "scan" | "next" | "previous"
-            )
-        {
+        if !supported(name) {
             return Err("Unknown shortcut.");
         }
         if chord.is_empty() {

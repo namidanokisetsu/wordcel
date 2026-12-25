@@ -76,6 +76,8 @@ fn effective_shortcuts(settings: &Value, id: &str) -> Value {
         .as_object()
         .cloned()
         .unwrap_or_default();
+    #[cfg(any(windows, target_os = "macos"))]
+    bindings.retain(|name, _| crate::shortcuts::supported(name));
     if !bindings.contains_key("search") {
         #[cfg(any(windows, target_os = "macos"))]
         let taken = crate::shortcuts::uses_chord(
@@ -408,4 +410,16 @@ fn search_default_respects_saved_and_conflicting_shortcuts() {
     );
     #[cfg(any(windows, target_os = "macos"))]
     assert_eq!(effective_shortcuts(&settings, "conflict")["search"], "");
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn legacy_shortcuts_do_not_block_current_bindings() {
+    let settings = json!({"shortcuts":{"tr":{
+        "anki":"Alt+KeyA", "history":"Alt+KeyH", "translate":SEARCH_SHORTCUT,
+        "hover":"Alt+KeyO"
+    }}});
+    assert_eq!(effective_shortcuts(&settings, "tr"), json!({
+        "search":SEARCH_SHORTCUT, "hover":"Alt+KeyO", "back":"Alt+ArrowLeft"
+    }));
 }
