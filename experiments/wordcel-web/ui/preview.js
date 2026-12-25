@@ -61,8 +61,6 @@ function settingsPreview(element, send) {
         actions = element("actions").cloneNode(true);
         actions.querySelector("#more").remove();
         actions.querySelector("#dismiss").onclick = () => mode(false);
-        actions.querySelector("#sentence-audio").append(element("audio-mark").content.cloneNode(true));
-        actions.querySelector("#sentence-audio").disabled = true;
         frame.append(pages, actions);
         shadow.append(sheet,style,frame);
         frame.onclick = event => {
@@ -78,7 +76,6 @@ function settingsPreview(element, send) {
         element("tools").classList.toggle("show-pinned", pinned);
         element("hover-mode").setAttribute("aria-pressed", String(!pinned));
         element("pin-mode").setAttribute("aria-pressed", String(pinned));
-        element("display-options").querySelector("summary").textContent = pinned ? "Pinned content" : "Hover content";
         update();
     }
     element("hover-mode").onclick = () => mode(false);
@@ -87,8 +84,9 @@ function settingsPreview(element, send) {
     function update() {
         if (panel.hidden || !profiles?.[activeProfile]) return;
         const profile = profiles[activeProfile], prefs = profile.display || {};
+        style.textContent = (profile.styles || []).join("\n");
         const source = profile.language || activeProfile;
-        const next = JSON.stringify([activeProfile, source, !!prefs.headwordFurigana]);
+        const next = JSON.stringify([activeProfile, source]);
         if (key !== next) {
             key = next;
             const localized = ({nb:"no",nn:"no",arz:"ar",afb:"ar"})[source] || source;
@@ -107,16 +105,11 @@ function settingsPreview(element, send) {
             return;
         }
         if (!page) return;
-        const old = page.data.display;
         page.preview = !pinned;
         page.data.display = prefs;
-        applyDisplay(page.article, page.article, page, old);
+        applyDisplay(page.article, page);
         displayMode(frame, page);
-        actions.querySelector("#dismiss").hidden = prefs.closeButton === false;
-        actions.querySelector("#sentence-audio").hidden = !prefs.sentenceAudioButton;
-        actions.querySelector("#translate").hidden = prefs.translateButton === false;
-        actions.querySelector("#copy").hidden = !prefs.copyButton;
-        if (page.sentence) page.sentence.hidden = !pinned || !prefs.pinnedSentence;
+        if (page.sentence) page.sentence.hidden = !pinned;
     }
     function receive(data) {
         if (data.id !== request || data.owner !== activeProfile || !example) return;
@@ -140,8 +133,6 @@ function settingsPreview(element, send) {
         display(article, data.full, page);
         pages.replaceChildren(article);
         host.hidden = false;
-        editor.render(page);
-        if (element("editor").open) editor.preview();
         update();
     }
     return {
@@ -150,7 +141,6 @@ function settingsPreview(element, send) {
         present(visible) {
             panel.hidden = !visible;
             if (!visible) return;
-            if (page?.layout === "draft" && element("tools").dataset.page !== "layout") editor.render(page);
             if (!frame) setup();
             update();
         }

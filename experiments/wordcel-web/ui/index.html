@@ -1,43 +1,24 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Wordcel</title><link rel="stylesheet" href="/popup.css"><script defer src="/layouts.js"></script><script defer src="/history.js"></script><script defer src="/anki.js"></script><script defer src="/translation.js"></script><script defer src="/audio.js"></script><script defer src="/appearance.js"></script><script defer src="/settings.js"></script><link rel="stylesheet" href="/settings.css"><script defer src="/preview.js"></script><script defer src="/popup.js"></script></head>
+<title>Wordcel</title><link rel="stylesheet" href="/popup.css"><script defer src="/audio.js"></script><script defer src="/appearance.js"></script><script defer src="/settings.js"></script><link rel="stylesheet" href="/settings.css"><script defer src="/preview.js"></script><script defer src="/popup.js"></script></head>
 <body>
 <form id="search"><input id="query" dir="auto" aria-label="Search" placeholder="Search" autocomplete="off" disabled></form>
 <nav id="matches" aria-label="Matching profiles" hidden></nav>
 <main id="pages" aria-label="Definitions"></main>
-<section id="translated" hidden><button id="translation-close" title="Close">×</button><span dir="auto"></span></section>
 <output id="import-status" hidden></output>
 <p id="status" role="status"></p>
 <footer id="actions">
 <button id="back" title="Back" aria-label="Back" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
 <button id="more" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h5m4 0h9M3 18h9m4 0h5M3 12h12m4 0h2"/><circle cx="10" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="14" cy="18" r="2"/></svg></button>
 <span class="spacer"></span>
-<button id="sentence-audio" aria-label="Read sentence" title="Read sentence" hidden></button>
-<button id="translate" title="Translate" aria-label="Translate" hidden disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h12M8 2v3M5 8q2 5 7 8M12 5Q10 13 2 17m10 5 5-13 5 13m-8-4h6"/></svg></button>
 <button id="copy" title="Copy sentence" aria-label="Copy sentence" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="1"/><path d="M5 16H3V3h13v2"/></svg></button>
 <button id="dismiss" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
 </footer>
-<template id="audio-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-12q7 8 0 16"/></svg></template>
-<template id="anki-checking"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 12h.1M12 12h.1M17 12h.1"/></svg></template>
-<template id="anki-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 12h10M12 7v10"/></svg></template>
-<dialog id="history-panel" aria-label="History">
-<div class="buttons"><input id="history-query" type="search" maxlength="2000" aria-label="Search history" placeholder="Search history">
-<select id="history-language" aria-label="Language"></select><button id="history-close">Close</button></div>
-<details><summary>Recording</summary>
-<label><input id="record-enabled" type="checkbox"> Save history</label>
-<label><input id="record-manual" type="checkbox"> Search</label>
-<label><input id="record-pinned" type="checkbox"> Pinned</label>
-<label><input id="record-hover" type="checkbox"> Hover
-<input id="record-delay" aria-label="Hover seconds" type="number" min="0.1" max="60" step="0.1"> s</label>
-<label>Keep <select id="record-retention"><option value="0">Forever</option><option value="30">30 days</option>
-<option value="90">90 days</option><option value="365">1 year</option></select></label>
-<button id="history-clear">Clear history</button>
-</details>
-<p id="history-count" role="status"></p><div id="history-list"></div>
-<div class="buttons"><button id="history-more">More</button></div>
-</dialog>
-<dialog id="confirm-clear"><p>Delete all encounters?</p>
-<div class="buttons"><button id="keep-history" autofocus>Cancel</button><button id="delete-history">Delete</button></div></dialog>
+<div id="read-menu" aria-label="Audio and text actions" hidden>
+<button id="read-copy">Copy</button>
+<div id="read-recordings" role="group" aria-label="Recordings"></div>
+<div id="read-voices" role="group" aria-label="Read with"></div>
+</div>
 <dialog id="tools" aria-label="Wordcel Settings">
 <nav>
 <header><svg xmlns="http://www.w3.org/2000/svg" viewBox="1 1 32 32">
@@ -60,12 +41,8 @@
 <button data-page="startup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18M8 4v6M16 14v6"/></svg>General</button>
 <details id="extras"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 17.5h7M17.5 14v7"/></svg>Extras</summary>
 <button data-page="audio" id="audio-options" hidden>Audio</button>
-<button data-page="translation" id="translation-options" hidden>Translation</button>
-<button data-page="anki" id="anki-options" hidden>Anki</button>
-<button data-page="history" id="visits" hidden>History</button>
 </details>
 <details id="advanced"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/></svg>Advanced</summary>
-<button data-page="layout" id="layouts">HTML &amp; CSS</button>
 <button data-page="about">About</button>
 </details>
 </nav>
@@ -95,71 +72,32 @@
 <button id="reset-lookup">Reset Lookup…</button><button id="tools-close">Close</button>
 </dialog>
 <dialog id="storage"><h3 id="storage-total"></h3>
-<div id="bundle-controls" class="buttons" hidden><button id="check-updates">Check for updates</button><button id="update-all" disabled>Update all</button>
+<div id="bundle-controls" class="buttons" hidden>
 <button id="bundle-export">Back up all…</button><button id="bundle-import">Restore backup…</button><button id="bundle-stop" hidden>Stop</button></div>
 <p id="bundle-status" role="status"></p><div id="storage-list"></div><button id="manage-dictionaries">Manage dictionaries</button></dialog>
 <dialog id="about"><h3>Wordcel Rust Dev</h3><p>Wordcel contributors</p><p>GNU General Public License v3.0</p></dialog>
 <dialog id="audio-panel" aria-label="Audio">
-<div class="buttons"><button id="audio-pick">Open database</button><button id="audio-remove">Disconnect</button></div>
-<p id="audio-name"></p><div id="audio-list"></div>
-<label>Autoplay <select id="autoplay"><option value="off">Off</option><option value="lookup">On lookup</option><option value="pin">When pinned</option></select></label>
+<div class="buttons"><button id="audio-pick">Open audio database</button><button id="audio-remove">Disconnect</button></div>
+<p id="audio-name"></p>
+<label id="preferred-source-row" hidden>Preferred recording source <select id="preferred-source"></select></label>
 <label>Volume <input id="audio-volume" type="number" min="0" max="100"> %</label>
-<label>Speech fallback <select id="speech"><option value="auto">Reading or word</option><option value="term">Word</option><option value="reading">Reading</option><option value="off">Off</option></select></label>
 <label>Voice <select id="voice"></select></label>
 <p id="audio-error" role="status"></p><button id="audio-close">Close</button></dialog>
-<dialog id="translation-panel" aria-label="Translation">
-<label><input id="translation-enabled" type="checkbox"> Local translation</label>
-<label>Provider <select id="translation-provider"><option value="server">Hy-MT3</option><option value="custom">Custom server</option></select></label>
-<div id="managed-model">
-<label>Model <select id="translation-profile"><option value="compact">Compact (1.35 GB)</option><option value="lightweight">Lightweight (1.91 GB)</option><option value="quality">Quality (8.73 GB)</option></select></label>
-<div class="buttons"><button id="model-download" hidden>Download</button><button id="model-pick" hidden>Import GGUF…</button>
-<progress id="model-progress" hidden max="100"></progress><button id="model-stop" hidden>Stop</button></div>
-<details id="model-files" hidden><summary>Imported models</summary>
-<select id="model-file" aria-label="Imported model"></select><button id="model-remove">Remove</button></details>
-<label>Backend <select id="translation-backend"><option value="automatic">Automatic</option><option value="cpu">CPU</option><option value="vulkan">Vulkan</option><option value="cuda">CUDA</option></select></label>
-<label><input id="translation-auto_start" type="checkbox"> Start server on demand</label>
-<label><input id="translation-keep_warm" type="checkbox"> Keep model loaded</label>
-</div>
-<div id="custom-server">
-<label>Server <input id="translation-endpoint"></label>
-<label>Model <input id="translation-model"></label>
-</div>
-<label>Passage size <input id="translation-chunk_size" type="number" min="256" max="2000"></label>
-<label><input id="translation-auto_sentences" type="checkbox"> Translate selected sentences automatically</label>
-<label><input id="translation-auto_miss" type="checkbox"> Translate unmatched selections automatically</label>
-<label><input id="translation-stream" type="checkbox"> Stream translation</label>
-<p id="translation-error" role="status"></p>
-<button id="translation-cancel">Close</button>
-</dialog>
-<dialog id="anki-panel" aria-label="Anki">
-<label><input id="anki-enabled" type="checkbox"> AnkiConnect</label>
-<label>Address <input id="anki-endpoint" placeholder="http://127.0.0.1:8765"></label>
-<div><label>API key <input id="anki-key" type="password" autocomplete="off"></label>
-<button id="anki-clear-key" hidden>Remove key</button></div>
-<div><label>Deck <input id="anki-deck" list="anki-decks"></label>
-<button id="anki-refresh" title="Load decks and note types from Anki">Refresh</button></div>
-<datalist id="anki-decks"></datalist><datalist id="anki-models"></datalist><datalist id="anki-names"></datalist>
-<label>Note type <input id="anki-model" list="anki-models"></label>
-<label>Tags <input id="anki-tags"></label>
-<label><input id="anki-allow" type="checkbox"> Allow duplicates</label>
-<div id="anki-prevent">
-<label>Check <select id="anki-scope">
-<option value="deck">Current deck</option><option value="deckroot">Deck tree</option>
-<option value="decks">Selected decks</option><option value="collection">Collection</option></select></label>
-<label id="anki-extra" hidden>Additional decks <textarea id="anki-other" rows="2" placeholder="One per line"></textarea></label>
-<label><input id="anki-all-models" type="checkbox"> All note types</label>
-</div>
-<details open><summary>Fields</summary><div id="anki-fields"></div><button id="anki-add">Add field</button></details>
-<p id="anki-error" role="status"></p>
-<button id="anki-close">Close</button></dialog>
 <dialog id="create-profile" aria-labelledby="create-title">
 <form id="create-form">
 <h2 id="create-title">New profile</h2>
 <label>Lookup language<select id="profile-source" required></select></label>
 <label>Name<input id="create-name" maxlength="100"></label>
-<label>Translate to<select id="create-target" required></select></label>
+<label>Definition language<select id="create-target" required></select></label>
 <p id="create-error" role="status"></p>
 <div class="buttons"><button type="button" id="cancel-create">Cancel</button><button id="create-submit">Create profile</button></div>
+</form>
+</dialog>
+<dialog id="quick-setup" aria-label="Quick Setup">
+<form id="setup-form">
+<label>Profile language <select id="setup-language" required></select></label>
+<p id="setup-status" role="status"></p>
+<div class="buttons"><button type="button" id="setup-close">Close</button><button id="setup-submit">Set up</button></div>
 </form>
 </dialog>
 <dialog id="profile-editor" aria-label="Profiles">
@@ -167,7 +105,7 @@
 <label class="startup"><input type="checkbox" id="preload"> Preload OCR</label>
 <label class="startup">Start with profile <select id="startup"></select></label>
 <label class="switching">Name <input id="profile-name" autocomplete="off"></label>
-<label class="switching">Translate to <select id="profile-target"></select></label>
+<label class="switching">Definition language <select id="profile-target"></select></label>
 <label class="lookup"><input id="search-all" type="checkbox"> Search all profiles</label>
 <label class="lookup"><input id="automaticSelection" type="checkbox"> Look up selected text automatically</label>
 <label class="lookup"><input id="selection-lookup" type="checkbox"> Look up selection inside results</label>
@@ -175,64 +113,22 @@
 <label id="ocr-choice">OCR model <select id="ocr-model"><option value="system">System OCR</option><option value="paddle">PaddleOCR</option></select></label>
 <label><input id="lookup-freeze" type="checkbox"> Freeze while held</label>
 <button id="scan" title="Hold Shift to scan · Click to pin · Esc to return" hidden>Scan</button></div>
-<details id="appearance" open><summary>Appearance</summary>
+<section id="appearance">
 <label>Theme <select id="theme"></select></label>
-<div id="custom-colors" hidden>
-<label>Background <input type="color"></label><label>Text <input type="color"></label>
-<label>Word <input type="color"></label><label>Reading <input type="color"></label></div>
 <label>Text size <span id="zoom"><input type="range" id="scale-range" aria-label="Text size" min="70" max="200" step="5"><input id="scale" type="number" min="70" max="200" value="100"> %</span></label>
-<details><summary>Fonts</summary>
-<label>Font <input id="font" list="fonts" placeholder="Default" maxlength="128"></label>
-<datalist id="fonts"><option>Noto Sans</option><option>Noto Sans JP</option><option>Noto Naskh Arabic</option></datalist>
-<div id="font-sizes">
-
-<label>Definitions <input id="bodySize" type="number" min="10" max="48" value="15"></label>
-<label>Word <input id="headingSize" type="number" min="10" max="72" value="20"></label>
-<label>Reading <input id="readingSize" type="number" min="10" max="48" value="16"></label>
-<label>Sentence <input id="sentenceSize" type="number" min="10" max="48" value="15"></label>
-<label data-japanese>Furigana <input id="ruby" type="number" min="30" max="100" value="50">%</label></div>
-</details></details>
-<details id="display-options" open><summary>Hover content</summary>
-<label class="on-hover">Main meanings <select id="previewDefinitions"><option value="0">All</option></select></label>
-<label class="on-pin">Examples per meaning <select id="examplesPerMeaning"><option value="">Collapsed</option><option value="0">All</option></select></label>
-<label class="on-hover"><input type="checkbox" id="previewPartsOfSpeech"> Part of speech</label>
-<label class="on-pin"><input type="checkbox" id="pinnedPartsOfSpeech"> Part of speech</label>
-<label class="on-hover"><input type="checkbox" id="previewGrammar"> Grammar labels</label>
-<label class="on-pin"><input type="checkbox" id="pinnedGrammar"> Grammar labels</label>
-<label class="on-hover" data-japanese><input type="checkbox" id="previewPitch"> Pitch</label>
-<label class="on-pin" data-japanese><input type="checkbox" id="pinnedPitch"> Pitch</label>
-<label class="on-hover"><input type="checkbox" id="previewFrequency"> Frequency</label>
-<label class="on-pin"><input type="checkbox" id="pinnedFrequency"> Frequency</label>
-<label class="on-hover"><input type="checkbox" id="previewInflections"> Inflection chains</label>
-<label class="on-pin"><input type="checkbox" id="pinnedInflections"> Inflection chains</label>
-<label><input id="dictionaryLabels" type="checkbox"> Dictionary labels</label>
-<details><summary>Behavior</summary>
-<label><input id="compactPreview" type="checkbox"> Compact preview</label>
-<label title="Includes pinned popups"><input id="closeOnCursorLeave" type="checkbox"> Close popup when cursor leaves</label>
+<p>Theme and text size write appearance.css. Your popup.css is loaded afterward.</p>
+<div class="buttons"><button id="open-popup-css">Open popup.css</button><button id="reload-popup-css">Reload CSS</button></div>
+</section>
+<section id="display-options">
+<label><input id="closeOnCursorLeave" type="checkbox"> Close popup when cursor leaves</label>
 <label>Cursor grace area <input type="number" id="cursorCloseMargin" min="0" max="300" value="60"> px</label>
 <label><input id="snapScrolling" type="checkbox" title="Page between dictionary sections"> Snap scrolling</label>
-<label data-japanese><input type="checkbox" id="headwordFurigana"> Headword furigana</label>
-<label data-japanese><input type="checkbox" id="definitionFurigana"> Definition furigana</label>
-<label><input id="pinnedSentence" type="checkbox"> Show sentence when pinned</label>
-</details>
-<details><summary>Buttons</summary><div id="popup-buttons">
-<label><input id="sentenceAudioButton" type="checkbox"> Sentence audio</label>
-<label><input id="wordAudioButton" type="checkbox"> Word audio</label>
-<label><input id="ankiButton" type="checkbox"> Add to Anki</label>
-<label><input id="translateButton" type="checkbox"> Translate</label>
-<label><input id="copyButton" type="checkbox"> Copy</label>
-<label><input id="closeButton" type="checkbox"> Close</label>
-<label><input id="backButton" type="checkbox"> Back</label>
-</div></details>
-</details>
-<details id="sections"><summary>Wiktionary sections</summary>
-<table><thead><tr><th>Dictionary</th><th>Grammar</th><th>Etymology</th><th>Examples</th></tr></thead>
-<tbody id="section-list"></tbody></table></details>
+</section>
 <details id="profile-reset"><summary>Restore defaults</summary>
 <select id="reset-scope" aria-label="Reset settings">
 <option value="popup">Popup</option><option value="shortcuts">Shortcuts</option>
 <option value="dictionaries">Dictionaries</option><option value="audio">Audio</option>
-<option value="translation">Translation</option><option value="anki">Anki</option>
+
 <option value="profile">Entire profile</option></select>
 <button id="reset-profile">Reset</button></details>
 <p id="profile-error" role="status"></p>
@@ -262,28 +158,11 @@
 <div class="buttons"><button id="keep-pack" autofocus>Cancel</button><button id="remove-pack">Remove</button></div>
 </dialog>
 <dialog id="packs" aria-label="Dictionaries">
-<section id="recommended" hidden>
-<h3>Recommended</h3>
-<div id="recommended-packs"></div>
-</section>
-<div class="buttons"><button id="import">Import ZIP…</button><button id="stop-download" hidden>Stop</button></div>
+<div class="buttons"><button id="open-setup">Quick Setup</button><button id="import">Import ZIP…</button><button id="stop-download" hidden>Stop</button></div>
 <p role="status" id="pack-error"></p>
 <section id="installed-packs" hidden>
 <h3>Installed</h3>
 <div id="pack-list"></div>
 </section>
-</dialog>
-<dialog id="editor" aria-label="Popup layouts">
-<div class="buttons"><label>Layout <select id="preset"></select></label><button id="duplicate">Duplicate</button></div>
-<div id="name-row" class="buttons" hidden><label>Name <input id="preset-name"></label><button id="apply-layout">Create</button></div>
-<label>Style for <select id="style-source"></select></label>
-<label>Grammar labels <select id="labels-rule"></select></label>
-<label>Examples <select id="examples-rule"></select></label>
-
-<label>HTML <textarea id="html-code" spellcheck="false"></textarea></label>
-<label>CSS <textarea id="css-code" spellcheck="false"></textarea></label>
-<p id="layout-error" role="status"></p>
-<div class="buttons"><button id="reset-layout">Reset</button>
-<button id="cancel-layout">Close</button></div>
 </dialog>
 </body></html>

@@ -10,6 +10,7 @@ pub struct Clip {
     pub filename: String,
     pub data: Vec<u8>,
 }
+type Match = (String, i64, String);
 
 impl Repository {
     pub fn open(path: &Path) -> Result<Self> {
@@ -44,19 +45,10 @@ impl Repository {
             .collect::<rusqlite::Result<_>>()?;
         Ok(names)
     }
-    pub fn load(
-        &self,
-        word: &str,
-        reading: &str,
-        sources: &[String],
-        strict: bool,
-    ) -> Result<Option<Clip>> {
-        let mut preference = HashMap::new();
-        for (i, source) in sources.iter().enumerate() {
-            preference.entry(source).or_insert(i);
-        }
+    fn matches(&self, word: &str, reading: &str) -> Result<Vec<Match>> {
         let mut stmt = self.0.prepare_cached(
-            "SELECT id,file,source FROM entries WHERE expression=?1 AND reading IS ?2",
+            "SELECT id,file,source FROM entries WHERE expression=?1 AND reading IS ?2
+             AND EXISTS (SELECT 1 FROM android WHERE android.file=entries.file AND android.source=entries.source)",
         )?;
         let variants = [Some(word), Some(""), None];
         let exact = [Some(reading)];
@@ -68,23 +60,50 @@ impl Repository {
         } {
             let mut rows = stmt.query((word, variant))?;
             while let Some(row) = rows.next()? {
-                let source: String = row.get(2)?;
-                if strict && !preference.contains_key(&source) {
-                    continue;
-                }
-                candidates.push((
-                    preference.get(&source).copied().unwrap_or(preference.len()),
-                    source,
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, String>(1)?,
-                ));
+                candidates.push((row.get(2)?, row.get(0)?, row.get(1)?));
             }
         }
-        candidates.sort_unstable();
+        Ok(candidates)
+    }
+
+    pub fn matching_sources(&self, word: &str, reading: &str) -> Result<Vec<String>> {
+        let mut sources: Vec<_> = self
+            .matches(word, reading)?
+            .into_iter()
+            .map(|(source, _, _)| source)
+            .collect();
+        sources.sort_unstable();
+        sources.dedup();
+        Ok(sources)
+    }
+
+    pub fn load(
+        &self,
+        word: &str,
+        reading: &str,
+        sources: &[String],
+        strict: bool,
+    ) -> Result<Option<Clip>> {
+        let mut preference = HashMap::new();
+        for (i, source) in sources.iter().enumerate() {
+            preference.entry(source).or_insert(i);
+        }
+        let mut candidates = self.matches(word, reading)?;
+        if strict {
+            candidates.retain(|(source, _, _)| preference.contains_key(source));
+        }
+        candidates.sort_unstable_by(|a, b| {
+            preference
+                .get(&a.0)
+                .copied()
+                .unwrap_or(preference.len())
+                .cmp(&preference.get(&b.0).copied().unwrap_or(preference.len()))
+                .then_with(|| a.cmp(b))
+        });
         let mut clips = self.0.prepare_cached(
             "SELECT data FROM android WHERE file=? AND source=? ORDER BY id LIMIT 1",
         )?;
-        for (_, source, _, filename) in candidates {
+        for (source, _, filename) in candidates {
             if let Some(data) = clips
                 .query_row([&filename, &source], |row| row.get(0))
                 .optional()?

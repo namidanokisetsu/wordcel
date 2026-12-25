@@ -339,7 +339,7 @@ fn automatic_copy_requires_stable_new_text() {
 }
 
 pub enum Event {
-    Start(super::Provider, Keys, bool, bool),
+    Start(super::Provider, Keys, bool),
     Capture(u64, Display, bool, Sender<Request>),
     Copied(std::result::Result<String, String>),
     AutoCapture,
@@ -379,6 +379,10 @@ impl Drop for Session {
 }
 
 impl Session {
+    pub fn copies_automatically(&self) -> bool {
+        self.region.is_some() && self.auto_copy.load(SeqCst)
+    }
+
     #[cfg(windows)]
     pub fn watch_click(&self, shown: u64, proxy: &EventLoopProxy<Message>) {
         if self.pinned.load(SeqCst) {
@@ -414,7 +418,7 @@ impl Session {
                 .filter_map(|m| Display::from_handle(&m).ok())
                 .find(|s| region.screen.same_monitor(*s))
             {
-                if !self.excluded || self.pinned.load(SeqCst) {
+                if !self.excluded || (self.pinned.load(SeqCst) && !self.copies_automatically()) {
                     visible(window, false);
                 }
                 let _ = self.capture.send(Request::Copy(screen));
@@ -428,8 +432,7 @@ impl Session {
     ) {
         if let Some(region) = self.region.filter(|region| {
             self.auto_copy.load(SeqCst)
-                && ((self.excluded && self.peek_until.is_none() && !self.pinned.load(SeqCst))
-                    || !region.overlaps(window))
+                && (!region.overlaps(window) || (self.excluded && exclude(window, true)))
                 && !settings.is_some_and(|panel| region.overlaps(panel))
         }) {
             if let Some(screen) = window
@@ -448,7 +451,6 @@ impl Session {
     pub fn start(
         provider: super::Provider,
         keys: Keys,
-        screenshot: bool,
         automatic: bool,
         restore_search: bool,
         region: Option<Region>,
@@ -546,12 +548,8 @@ impl Session {
                 let scan = (|| {
                     if regional {
                         frozen = None;
-                        return Scan::recognize(
-                            &engine,
-                            region.unwrap().capture(screen)?,
-                            screenshot,
-                        )
-                        .map(Some);
+                        return Scan::recognize(&engine, region.unwrap().capture(screen)?)
+                            .map(Some);
                     }
                     if let Some(point) = moved {
                         let image = frozen.as_ref().ok_or("Missing frozen screen")?;
@@ -560,7 +558,6 @@ impl Session {
                             Arc::clone(image),
                             screen,
                             point,
-                            screenshot,
                         )
                         .map(Some);
                     }
@@ -601,11 +598,10 @@ impl Session {
                                 pixels.clone(),
                                 screen,
                                 p,
-                                screenshot,
                             )?;
                             Ok((scan, Some(pixels)))
                         } else {
-                            Ok((Scan::recognize(&engine, image, screenshot)?, None))
+                            Ok((Scan::recognize(&engine, image)?, None))
                         }
                     };
                     let primary = recognize(image)?;
@@ -891,7 +887,6 @@ fn refreshed_hover_tracks_one_occurrence_across_crops() {
             source_start: None,
         };
         Scan {
-            snapshot: None,
             size: [400, 100],
             crop: Some([left, 0, left + 200, 100]),
             frame: Frame::new(vec![Paragraph {

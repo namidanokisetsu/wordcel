@@ -19,7 +19,7 @@ const tags = new Set("section header div p h2 h3 ol ul li span small b strong i 
 const styles = "color background-color font-size font-weight font-style text-decoration border border-color border-radius margin margin-left margin-top padding-left padding-right padding-top padding-bottom text-align".split(" ");
 let revision = 0, pinned = false, current = null, pending = null;
 let inFlight = null, composing = false;
-let timing = false, probe = false;
+let timing = false, probe = false, trace = false, smokeSetup, smokeVoice;
 const history = [];
 const tools = element("tools");
 const copy = element("copy");
@@ -29,44 +29,37 @@ copy.onclick = () => {
 };
 const navigation = settingsNavigation(tools,element,send);
 const recordings = localAudio(element, send, () => current, statusText);
-const translations = localTranslation(element, send, () => current);
 const appearance = profileAppearance(element);
-const cards = ankiCards(element, send, statusText, recordings);
 const popupPreview = settingsPreview(element, send);
-const editor = layoutEditor(() => popupPreview.page() || current, () => language.value, (language, name, layout) =>
-    send("preset", {language, name, layout}));
-
-const visits = historyBrowser(element, send, item => {
-    const profile = Object.keys(profiles).find(id => profiles[id].language === item.language);
-    const id = profiles[language.value]?.language === item.language ? language.value : profile;
-    if (!id) { statusText.textContent = "Profile unavailable."; return; }
-    if (id !== language.value) {
-        language.value = id;
-        restoredVisit = item;
-        changeProfile("select");
-    } else lookup(item.form, {profile:id, nested:true, restored:item});
-});
-let restoredVisit = null;
-
 function painted(id, start) {
-    const layout = current?.layout || "";
     if (!timing) return;
     const ready = [document.fonts.ready];
     let playback;
     if (probe && current) {
-        const play = current.article.querySelector(".play-clip");
-        if (play?.dataset.recording && id) ready.push(recordings.exercise(play).then(result => { playback = result; }));
+        if (smokeVoice && current.preview) togglePin(false);
+        const play = current.article.querySelector('[data-speak="headword"]');
+        if (play && id && (smokeVoice || recordings.hasDatabase(current))) {
+            ready.push(recordings.exercise(play, smokeVoice).then(result => { playback = result; }));
+        }
         for (const image of current.article.querySelectorAll("img")) ready.push(image.decode().catch(() => {}));
     }
     requestAnimationFrame(() => Promise.all(ready).then(() => requestAnimationFrame(() => {
-        const page = probe && id && current ? {text: current.article.innerText, playback, layout,
+        const css = () => [...current.article.querySelectorAll(".dictionary")].map(block => [
+            block.dataset.dictionary, getComputedStyle(block).color, getComputedStyle(block).fontSize,
+            ...[".part-of-speech", ".example-item"].map(selector => {
+                const nodes = [...block.querySelectorAll(selector)];
+                return [nodes.length, nodes.filter(node => node.getClientRects().length).length];
+            })
+        ]);
+        const page = probe && id && current ? {text: current.article.innerText, playback,
             pitch: [...current.article.querySelectorAll(".mora")].map(m => [m.textContent, m.className]),
             ruby: [...current.article.querySelectorAll("h2 rt")].map(rt => rt.textContent),
-            kanji: [...current.article.querySelectorAll("button.kanji")].map(b => b.textContent),
+            kanji: [...current.article.querySelectorAll(".kanji-cards button")].map(b => b.textContent),
             headings: [...current.article.querySelectorAll("h2")].map(h => [h.textContent, h.dir]),
             senses: [...current.article.querySelectorAll("li")].map(li => getComputedStyle(li).direction),
             images: [...current.article.querySelectorAll("img")].map(i => [i.alt, i.naturalWidth, i.naturalHeight]), span: current.data.span,
-            ids: current.data.entries.map(entry => entry.id), language: current.profile, active:language.value, matches:current.data.matches, query: query.value} : undefined;
+            ids: current.data.entries.map(entry => entry.id), language: current.profile, active:language.value,
+            matches:current.data.matches, query: query.value, css:css()} : undefined;
         send("painted", {id, elapsed: performance.now() - start, probe:page});
     })));
 }
@@ -98,7 +91,7 @@ function content(html, images = {}) {
         if (tag === "section" && node.hasAttribute("data-group")) result.dataset.group = "";
         if (["headword", "dictionaries"].includes(node.dataset?.slot)) result.dataset.slot = node.dataset.slot;
         if (["rtl", "ltr", "auto"].includes(node.dir)) result.dir = node.dir;
-        if (["en","tr"].includes(node.lang)) result.lang = node.lang;
+        if (/^[a-z0-9-]{1,35}$/i.test(node.lang)) result.lang = node.lang;
         if (node.className && typeof node.className === "string") result.className = node.className;
         if (tag === "span" && ["frequency","tr-grammar-tag"].includes(node.className)) result.title = node.title;
         if (tag === "details") result.open = node.open;
@@ -143,30 +136,20 @@ function matchTabs() {
 }
 function controls() {
     matchTabs();
-    if (!probe) cards.check(current);
-    recordings.display();
-    translations.display();
     if (current?.sentence) current.sentence.hidden = !pinned || !current.fromHover;
     element("scan").disabled = pinned || Boolean(dictionaries.dataset.busy);
-    copy.hidden = !current?.data.display?.copyButton || !current?.data.context || Boolean(current.kanjiPanel);
+    copy.hidden = !current?.data.context || Boolean(current.kanjiPanel);
     copy.disabled = !current;
     copy.title = current ? "Copy sentence\n\n" + (current.data.context || current.data.text) : "Copy sentence";
-    const display = current?.data.display || profiles?.[language.value]?.display;
-    back.hidden = display?.backButton === false || (!history.length && !current?.kanjiPanel);
-    element("dismiss").hidden = display?.closeButton === false;
+    back.hidden = !history.length && !current?.kanjiPanel;
     document.body.classList.toggle("from-hover", Boolean(current?.fromHover));
     displayMode(document.body, current);
+    recordings.display();
 }
 
 function displayMode(root, page) {
     root.classList.toggle("preview", Boolean(page?.preview));
-    root.classList.toggle("compact", Boolean(page?.preview && page.data.display?.compactPreview !== false));
-    if (page?.data.display) {
-        const mode = page.preview ? "preview" : "pinned";
-        for (const key of ["Pitch", "Frequency", "PartsOfSpeech", "Grammar", "Inflections"])
-            page.article.classList.toggle("hide" + key, !page.data.display[mode + key]);
-        page.article.classList.toggle("hideRuby", !page.data.display.definitionFurigana);
-    }
+    root.classList.toggle("compact", Boolean(page?.preview));
 }
 
 async function fit(placeAtSource = false) {
@@ -222,8 +205,8 @@ function kanjiCards(body, rows, characters, page) {
         button.title = "Details";
         button.onmousedown = e => e.preventDefault();
         button.onclick = () => {
-            const head = [...body.querySelectorAll("h2 button.kanji")].find(b => b.textContent === char);
-            const heading = head?.closest("h2") || document.createElement("h2");
+            const head = [...body.querySelectorAll("h2")].find(h => (h.querySelector("ruby > span") || h).textContent.includes(char));
+            const heading = head || document.createElement("h2");
             if (!head) heading.textContent = char;
             showKanji(heading, char, page);
         };
@@ -247,6 +230,18 @@ function kanjiCards(body, rows, characters, page) {
     body.append(grid);
 }
 
+function kanjiButtons(heading, characters) {
+    const base = heading.querySelector("ruby > span") || heading;
+    base.replaceChildren(...Array.from(base.textContent, char => {
+        if (!characters.has(char)) return char;
+        const button = document.createElement("button");
+        button.className = "kanji";
+        button.textContent = char;
+        button.onmousedown = event => event.preventDefault();
+        return button;
+    }));
+}
+
 function showKanji(heading, character, page = current) {
     if (page.preview) page.sample ? popupPreview.mode(true) : togglePin();
     const article = page.article;
@@ -263,6 +258,9 @@ function showKanji(heading, character, page = current) {
     }
     const panel = page.kanjiPanel;
     const title = heading.cloneNode(true);
+    title.removeAttribute("data-speak");
+    title.removeAttribute("tabindex");
+    kanjiButtons(title, new Set(page.data.kanji.map(row => row.character)));
     for (const button of title.querySelectorAll("button"))
         button.setAttribute("aria-pressed", String(button.textContent === character));
     panel.replaceChildren(title);
@@ -364,16 +362,15 @@ function groupHomonyms(block, word) {
     }
 }
 
-function previewMeanings(block, maximum) {
-    if (!maximum) return;
-    let count = 0;
-    const shown = new Set();
+function markPreviewMeanings(block) {
+    let index = 0;
     for (const item of block.querySelectorAll("li,.sense")) {
         if (item.closest(".related,.example,.grammar,details:not(.dictionary > details)")) continue;
         if (item.parentElement.closest("li,.sense") || item.matches(":has(> details:only-child, > .meaning > details:only-child)")) continue;
-        const section = item.closest(".entry-senses");
-        if (++count <= maximum) shown.add(section);
-        else (section && !shown.has(section) ? section : item).classList.add("extra-meaning");
+        const group = item.closest(".entry-senses");
+        const order = String(++index);
+        if (group && !group.dataset.previewGroup) group.dataset.previewGroup = order;
+        item.dataset.previewMeaning = order;
     }
 }
 function groupEntryLabels(block) {
@@ -454,6 +451,13 @@ function groupExamples(block) {
             examples.classList.add("examples-section");
         }
     }
+    for (const section of block.querySelectorAll("details.examples-section")) {
+        section.open = true;
+        for (const item of section.children)
+            if (!item.matches("summary")) item.classList.add("example-item");
+    }
+    for (const item of block.querySelectorAll(".example-card,.example-pair"))
+        if (!item.closest(".example-item")) item.classList.add("example-item");
 }
 
 function linkEnglishForm(body, page) {
@@ -484,50 +488,18 @@ function linkEnglishForm(body, page) {
 function updatePopup(id, prefs) {
     for (const page of [current, ...history, beforeScan?.current, ...(beforeScan?.history || [])]) {
         if (page?.profile !== id || page.data.display === prefs) continue;
-        const old = page.data.display;
         page.data.display = prefs;
-        applyDisplay(page.article, page.article, page, old);
+        applyDisplay(page.article, page);
     }
     if (!current || current.profile === id) {
-        appearance.apply(prefs.appearance);
+        appearance.apply(profiles[id]?.styles);
         controls();
         if (current?.fromHover) fit();
     }
 }
 
-function applyDisplay(article, body, page, old) {
-    const prefs = page.data.display || {};
-    article.classList.toggle("snap", prefs.snapScrolling !== false);
-    article.classList.toggle("hideSources", prefs.dictionaryLabels === false);
-    const limit = prefs.examplesPerMeaning;
-    if ((old?.examplesPerMeaning ?? null) !== (limit ?? null)) {
-        article.classList.toggle("inline-examples", limit != null);
-        for (const row of body.querySelectorAll(".turkdict .entry-senses")) {
-            row.querySelectorAll(".example-card").forEach((card, i) => card.hidden = limit > 0 && i >= limit);
-        }
-        for (const examples of body.querySelectorAll("details.examples-section")) {
-            examples.open = limit != null;
-            let index = 0;
-            for (const item of examples.children) {
-                if (item.localName !== "summary") item.hidden = limit > 0 && ++index > limit;
-            }
-        }
-    }
-    for (const button of body.querySelectorAll(".save-note")) button.hidden = prefs.ankiButton === false;
-    for (const button of body.querySelectorAll(".play-clip,.audio-settings")) button.hidden = prefs.wordAudioButton === false;
-    for (const block of body.querySelectorAll("[data-dictionary]")) {
-        const name = block.dataset.dictionary;
-        if ((page.preview || page.sample) && (!old || old.previewDefinitions !== prefs.previewDefinitions)) {
-            for (const item of block.querySelectorAll(".extra-meaning")) item.classList.remove("extra-meaning");
-            previewMeanings(block, prefs.previewDefinitions ?? 3);
-        }
-        if (!wiktionary(name)) continue;
-        const pack = packs.find(p => p.title === name && p.language === page.data.source);
-        for (const [key, selector] of sections) {
-            const hidden = !sectionVisible(prefs, key, name, pack?.id);
-            for (const node of block.querySelectorAll(selector)) node.hidden = hidden;
-        }
-    }
+function applyDisplay(article, page) {
+    article.classList.toggle("snap", page.data.display?.snapScrolling !== false);
 }
 
 function display(article, html, page = current) {
@@ -535,12 +507,13 @@ function display(article, html, page = current) {
     body.append(content(html, page.data.images));
     for (const block of body.querySelectorAll("[data-dictionary]")) {
         const name = block.dataset.dictionary;
-        const enhanced = name.startsWith("turkdict Enhanced - ") ||
-            (name === "turkdict" && block.querySelector(".reading-heading, .overview, .gloss, .example-card"));
+        const enhanced = /^turkdict(?:$| (?:Modern|Enhanced) - )/i.test(name) &&
+            block.querySelector(".reading-heading, .overview, .gloss, .example-card");
         if (enhanced) enhancedEntries(block);
         else if (name === "turkdict") groupHomonyms(block, block.closest("[data-group]")?.querySelector("h2")?.textContent.trim());
+        groupExamples(block);
+        markPreviewMeanings(block);
         if (page.data.source !== "ja") {
-            groupExamples(block);
             groupEntryLabels(block);
             for (const tag of block.querySelectorAll("li .sense-tags > .part-of-speech")) {
                 const label = tag.textContent.trim().toLowerCase();
@@ -552,7 +525,7 @@ function display(article, html, page = current) {
             }
         }
     }
-    applyDisplay(article, body, page);
+    applyDisplay(article, page);
     linkEnglishForm(body, page);
     const characters = new Set((page.data.kanji || []).map(k => k.character));
     if (characters.size) {
@@ -564,55 +537,28 @@ function display(article, html, page = current) {
             headings = [heading];
         }
         for (const heading of headings) {
-            const base = heading.querySelector("ruby > span") || heading;
-            base.replaceChildren(...Array.from(base.textContent, char => {
-                if (!characters.has(char)) return char;
-                const button = document.createElement("button");
-                button.className = "kanji";
-                button.textContent = char;
-                button.onmousedown = event => event.preventDefault();
-                return button;
-            }));
+            if (heading.closest(".headword") && page.data.recordings?.length && !page.sample) continue;
+            kanjiButtons(heading, characters);
         }
         kanjiCards(body, page.data.kanji, characters, page);
     }
     page.passage = body.querySelector(".lookup-text");
-    if (!page.passage && page.fromHover && (page.sample || page.data.display?.pinnedSentence) && page.data.context) {
-        const sentence = document.createElement("button");
+    if (!page.passage && page.fromHover && page.data.context) {
+        const sentence = document.createElement("p");
         sentence.className = "context";
         sentence.dir = "auto";
         sentence.textContent = page.data.context;
-        if (!page.sample) sentence.onclick = () => window.translateCurrent();
         body.prepend(sentence);
         page.sentence = sentence;
-    }
-    if (page.sample) {
-        for (const header of body.querySelectorAll("[data-group] > .headword")) {
-            const audio = document.createElement("button");
-            audio.className = "play-clip";
-            audio.title = "Word audio";
-            audio.disabled = true;
-            audio.append(element("audio-mark").content.cloneNode(true));
-            header.append(audio);
-        }
-    } else {
-        cards.attach(body, page.data.ankiToken, page);
-        recordings.attach(body, page);
-    }
-    for (const header of body.querySelectorAll("[data-group] > .headword")) {
-        const icons = document.createElement("span");
-        icons.className = "entry-actions";
-        for (const button of header.querySelectorAll(".save-note,.play-clip,.audio-settings")) icons.append(button);
-        if (icons.childElementCount) header.prepend(icons);
     }
     article.replaceChildren(body);
 }
 
-function lookup(text, {preview = false, offset = 0, profile = language.value, nested = false, selection = false, vertical = false, restored = null, preferred = null} = {}) {
+function lookup(text, {preview = false, offset = 0, profile = language.value, nested = false, selection = false, vertical = false, preferred = null} = {}) {
     if (preview && pinned) return;
     if (pending && pending.text === text && pending.preview === preview && pending.offset === offset
-        && pending.profile === profile && pending.nested === nested && pending.vertical === vertical && pending.restored === restored && pending.preferred === preferred) return;
-    pending = {id: ++revision, text, preview, offset, profile, nested, selection, vertical, restored, preferred, start: performance.now()};
+        && pending.profile === profile && pending.nested === nested && pending.vertical === vertical && pending.preferred === preferred) return;
+    pending = {id: ++revision, text, preview, offset, profile, nested, selection, vertical, preferred, start: performance.now()};
     statusText.textContent = "";
     dispatch();
 }
@@ -621,10 +567,7 @@ function dispatch() {
     if (inFlight !== null || !pending) return;
     const {id, text, profile, preview, offset, vertical} = pending;
     inFlight = id;
-    const visit = pending.restored;
-    const restored = visit && Number.isInteger(visit.start) && Number.isInteger(visit.end)
-        ? [visit.context, visit.start, visit.end] : undefined;
-    send("lookup", {id, text, language: profile, preview, offset, vertical, restored, preferred:pending.preferred});
+    send("lookup", {id, text, language: profile, preview, offset, vertical, preferred:pending.preferred});
 }
 
 function remember() {
@@ -640,7 +583,7 @@ function remember() {
 
 function show(data) {
     if (!pending || data.id !== revision || pinned && pending.preview) return;
-    const {preview, profile, start, nested, restored, translate, selection} = pending;
+    const {preview, profile, start, nested} = pending;
     pending = null;
     if (data.error) {
         if (!nested && !beforeScan && !pinned) {
@@ -666,23 +609,16 @@ function show(data) {
     const article = document.createElement("article");
     article.lang = data.source;
     article.tabIndex = 0;
-    if (restored) {
-        data.context = restored.context;
-        data.span = [restored.start, restored.end];
-    }
     current = {article, data, preview, profile:data.owner || profile, fromHover:preview || Boolean(nested && beforeScan)};
     display(article, data.full);
     pages.append(article);
-    editor.render(current);
-    appearance.apply(data.display?.appearance);
+
+    appearance.apply(profiles?.[current.profile]?.styles);
     if (preview || nested || query.value.trim() !== data.text) query.value = data.text;
     language.value = profile;
     controls();
+    if (trace) send("trace", {phase:preview ? "preview" : "result",text:data.text});
     if (!nested) fit(preview);
-    visits.display(current, preview ? "hover" : "manual", Boolean(restored));
-    if (!probe && (current.fromHover || selection)) recordings.autoplay(current, "lookup", beforeScan?.played);
-    if (translate || (!preview && !restored && selection && data.autoTranslate))
-        window.translateCurrent();
     painted(data.id, start);
 }
 
@@ -708,14 +644,13 @@ function refreshPacks(data) {
     }
     if (!pinned && !composing && query.value.trim()) lookup(query.value);
 }
-const recommended = element("recommended-packs");
-let downloading = false, startupImport = false;
+let startupImport = false;
 element("stop-download").onclick = () => send("canceljob");
 function packControls() {
     const rows = [...packList.children];
-    const busy = downloading || Boolean(dictionaries.dataset.busy);
+    const busy = Boolean(dictionaries.dataset.busy);
     element("import").disabled = busy;
-    for (const button of recommended.querySelectorAll("button")) button.disabled = busy;
+    element("open-setup").disabled = busy;
     element("stop-download").hidden = !busy;
     element("installed-packs").hidden = !rows.length;
     rows.forEach((row, i) => {
@@ -726,19 +661,7 @@ function packControls() {
     });
 }
 dictionaries.onclick = () => {
-    const owner=activeProfile;
-    const available = (profiles?.[owner]?.recommendations || []).filter(d => !profilePacks().some(p => p.id === d.id));
-    recommended.replaceChildren(...available.map(item => {
-        const row = document.createElement("div");
-        const button = document.createElement("button");
-        button.value = item.id;
-        button.textContent = "Download";
-        button.onclick = () => send("downloaddictionary",{owner,id:item.id});
-        row.append(item.title, button);
-        return row;
-    }));
-    element("recommended").hidden = !available.length;
-    if (!downloading && !dictionaries.dataset.busy) element("pack-error").textContent = "";
+    if (!dictionaries.dataset.busy) element("pack-error").textContent = "";
     packList.replaceChildren();
     for (const pack of profilePacks()) {
         const row = document.createElement("div"), label = document.createElement("label");
@@ -852,6 +775,29 @@ function fillLanguages(select, codes, selected) {
     select.replaceChildren(...codes.map(code => new Option(languageName(code),code)));
     select.value = selected;
 }
+const setup = element("quick-setup"), setupLanguage = element("setup-language");
+function openSetup() {
+    fillLanguages(setupLanguage, languageChoices(), profiles[activeProfile]?.language);
+    element("setup-status").textContent = "";
+    element("setup-submit").disabled = setupLanguage.disabled = false;
+    setup.showModal();
+}
+element("open-setup").onclick = openSetup;
+element("setup-close").onclick = () => {
+    if (setupLanguage.disabled) send("canceljob");
+    else setup.close();
+};
+setup.oncancel = event => {
+    if (!setupLanguage.disabled) return;
+    event.preventDefault();
+    send("canceljob");
+};
+element("setup-form").onsubmit = event => {
+    event.preventDefault();
+    if (!setupLanguage.value || setupLanguage.disabled) return;
+    setupLanguage.disabled = element("setup-submit").disabled = true;
+    send("quicksetup", {language:setupLanguage.value,name:languageName(setupLanguage.value)});
+};
 const createProfile = element("create-profile"), createName = element("create-name");
 const createTarget = element("create-target"), submitProfile = element("create-submit");
 element("new-profile").onclick = () => {
@@ -886,57 +832,21 @@ element("create-form").onsubmit = event => {
     send("profile",{id:activeProfile,operation:"new",name,source:sourceSelect.value,target:createTarget.value,
         lookup:{paddle:sourceSelect.value === "tr" && !!profiles[activeProfile]?.paddleInstalled}});
 };
-const previewLimit = element("previewDefinitions");
-const exampleLimit = element("examplesPerMeaning");
-for (const select of [previewLimit, exampleLimit])
-    for (let n = 1; n <= 50; n++) select.add(new Option(String(n), String(n)));
 const displayOptions = [...element("display-options").querySelectorAll("input[type=checkbox]")];
-const sections = [["shownGrammar",".grammar-section"],["shownEtymology",".etymology-section"],["hiddenExamples",".examples-section"]];
-const wiktionary = title => /wiktionary|^wty-[a-z-]+$/i.test(title);
-function sectionVisible(prefs, key, title, id) {
-    return (prefs[key] || []).some(v => v === title || v === id) !== (key === "hiddenExamples");
-}
-function editSections(prefs) {
-    const list = element("section-list");
-    list.replaceChildren();
-    for (const pack of profilePacks().filter(p => wiktionary(p.title))) {
-        const row = list.insertRow();
-        row.insertCell().textContent = pack.title;
-        for (const [key] of sections) {
-            const box = document.createElement("input");
-            box.type = "checkbox";
-            box.dataset.key = key;
-            box.dataset.title = pack.title;
-            box.value = pack.id;
-            box.checked = sectionVisible(prefs, key, pack.title, pack.id);
-            row.insertCell().append(box);
-        }
-    }
-    element("sections").hidden = !list.rows.length;
-}
-function sectionPrefs() {
-    const prefs = profiles?.[language.value]?.display || {};
-    const choices = Object.fromEntries(sections.map(([key]) => [key,new Set(prefs[key] || [])]));
-    for (const box of element("section-list").querySelectorAll("input")) {
-        const key = box.dataset.key;
-        choices[key].delete(box.dataset.title);
-        choices[key].delete(box.value);
-        if (box.checked !== (key === "hiddenExamples")) choices[key].add(box.value);
-    }
-    return Object.fromEntries(sections.map(([key]) => [key,[...choices[key]]]));
-}
+element("open-popup-css").onclick = () => send("popupcss", {profile:activeProfile,open:true});
+element("reload-popup-css").onclick = () => send("popupcss", {profile:activeProfile,open:false});
 function changeProfile(operation) {
     if (!["lookup","popup","save"].includes(operation)) { ++revision; pending = null; }
     send("profile", {id:language.value, operation, name:profileName.value, source:profiles?.[language.value]?.language || language.value, target:target.value,
         lookup:{refresh:!element("lookup-freeze").checked, selection:element("selection-lookup").checked, automatic:element("automaticSelection").checked, all:element("search-all").checked, paddle:element("ocr-model").value==="paddle"},
-        display:{...sectionPrefs(),examplesPerMeaning:exampleLimit.value === "" ? null : Number(exampleLimit.value),
-            cursorCloseMargin:Math.min(300,Math.max(0,Math.round(Number(element("cursorCloseMargin").value)))),previewDefinitions:Number(previewLimit.value),appearance:appearance.read(), ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
+        display:{
+            cursorCloseMargin:Math.min(300,Math.max(0,Math.round(Number(element("cursorCloseMargin").value)))),appearance:appearance.read(), ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
 }
 profileEditor.onchange = event => {
     const field = event.target;
     if (!field.reportValidity()) return;
     if (field.closest(".lookup")) changeProfile("lookup");
-    else if (field.closest("#appearance,#display-options,#sections")) changeProfile("popup");
+    else if (field.closest("#appearance,#display-options")) changeProfile("popup");
     else if (field === profileName || field === target) changeProfile("save");
 };
 element("reset-lookup").onclick = () => {
@@ -947,7 +857,7 @@ function populate(data) {
     profiles = data.profiles;
     if (data.catalogLanguages) catalogLanguages = data.catalogLanguages;
     activeProfile = data.language;
-    appearance.apply(profiles?.[activeProfile]?.display?.appearance);
+    appearance.apply(profiles?.[activeProfile]?.styles);
     const login = element("login");
     if (typeof data.login === "boolean") {
         login.parentElement.hidden = false;
@@ -976,12 +886,11 @@ element("profile").onclick = () => {
     const source = profiles[id]?.language || id;
     const partner = profiles[id]?.target || (source === "en" ? "ja" : "en");
     appearance.load(profiles[id]?.display?.appearance);
-    editSections(profiles[id]?.display || {});
     element("cursorCloseMargin").value = profiles[id]?.display?.cursorCloseMargin ?? 60;
-    exampleLimit.value = profiles[id]?.display?.examplesPerMeaning ?? "";
-    previewLimit.value = String(profiles[id]?.display?.previewDefinitions ?? 3);
+
+
     profileName.value = language.selectedOptions[0].text;
-    for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? !["closeOnCursorLeave","headwordFurigana","pinnedSentence","sentenceAudioButton","copyButton","previewGrammar","pinnedGrammar","previewInflections","pinnedInflections"].includes(field.id);
+    for (const field of displayOptions) field.checked = profiles[id]?.display?.[field.id] ?? field.id === "snapScrolling";
     const showJapanese = () => {
         for (const node of profileEditor.querySelectorAll("[data-japanese]"))
             node.hidden = ![source, target.value].includes("ja");
@@ -1026,8 +935,8 @@ let scanKeys = {}, draftKeys, recording, hoverStartup = false;
 const keyLabel = code => code.split(",").map(group => group.split("+").map(key =>
     key.replace(/^Key/, "").replace(/(Left|Right)$/, " $1")).join("+")).join(" / ");
 let shortcuts = {}, draftShortcuts = {}, shortcutKey = null;
-const shortcutLabels = {search:"Search", translate:"Translate", grab:"Grab text", hover:"Hover scan", copyHover:"Copy hover area", scan:"Toggle Scan", next:"Next profile", previous:"Previous profile"};
-const popupLabels = {back:"Back", anki:"Anki", replay:"Replay", history:"History"};
+const shortcutLabels = {search:"Search", grab:"Grab text", hover:"Hover scan", copyHover:"Copy hover area", scan:"Toggle Scan", next:"Next profile", previous:"Previous profile"};
+const popupLabels = {back:"Back", replay:"Replay"};
 let shortcutPreset = {};
 function shortcutSettings(data) {
     element("shortcut-options").hidden = !Object.hasOwn(data,"shortcuts");
@@ -1164,7 +1073,7 @@ window.switchProfile = id => {
     profileEditor.close();
     keyEditor.close();
     packDialog.close();
-    element("editor").close();
+    setup.close();
     if (pinned) togglePin();
     language.value = id;
     changeProfile("select");
@@ -1181,12 +1090,11 @@ function startScan(automatic) {
     navigation.close();
     if (pinned || composing || beforeScan) return;
     ++revision; pending = null;
-    beforeScan = {current, played:automatic ? new Set() : null, history: history.slice(), text: query.value, scroll: current?.article.scrollTop};
+    beforeScan = {current, history: history.slice(), text: query.value, scroll: current?.article.scrollTop};
     send("scan", {language: language.value, automatic});
 }
 window.endScan = (error, restoreFocus = false) => {
     if (!beforeScan) return;
-    visits.reset();
     ++revision; pending = null;
     pinned = false;
     current = beforeScan.current;
@@ -1195,7 +1103,7 @@ window.endScan = (error, restoreFocus = false) => {
     if (current) {
         pages.append(current.article);
         current.article.scrollTop = beforeScan.scroll;
-        appearance.apply(current.data.display?.appearance);
+        appearance.apply(profiles?.[current.profile]?.styles);
     }
     query.value = beforeScan.text;
     const refresh = beforeScan.refresh;
@@ -1291,55 +1199,47 @@ window.receive = data => {
     if (data.type === "init") {
         element("more").hidden = !!data.tray;
         recordings.configure(data.audio);
-        translations.configure(data.translation);
         shortcutSettings(data);
-        cards.configure(data.anki);
         hoverStartup = Boolean(data.hoverStartup);
-        visits.preferences(data.history);
         element("reserve-option").hidden = element("scroll-option").hidden = !data.scrollKeys;
         element("scan").hidden = element("keys").hidden = !data.scan;
         scanKeys = data.scanKeys || {};
         element("bundle-controls").hidden = dictionaries.hidden = !data.writable;
-        translations.models(data.modelChoices, data.manageModels);
         startupImport = Boolean(data.importing);
         packs = data.packs || [];
-        editor.init(data.layouts);
-        if (data.css) {
-            const style = document.createElement("style");
-            style.textContent = data.css;
-            document.head.append(style);
-        }
+
+
         element("profile").hidden = !data.profiles;
         populate(data);
         if (data.settingsOnly) { element("more").click(); return; }
         timing = data.timing;
         probe = data.probe;
+        trace = Boolean(data.trace);
+        smokeSetup = data.smokeSetup && data.initial;
+        smokeVoice = data.smokeVoice;
         query.disabled = false;
         if (!data.hover && !data.startScan) query.focus();
         painted(0, performance.now());
         if (data.startScan) element("scan").click();
         else if (data.importing) query.value = data.initial;
+        else if (smokeSetup) {
+            openSetup();
+            setupLanguage.value = data.smokeSetup;
+            element("setup-form").requestSubmit();
+        }
         else if (data.initial) lookup(data.initial, {preview:data.hover, offset:data.offset, vertical:data.vertical});
-    } else if (data.type === "download") {
-        if (downloading !== !!data.busy) {
-            downloading = !!data.busy;
-            if (packDialog.open) packControls();
+        else if (data.quickSetup) openSetup();
+    } else if (data.type === "setup" && (data.busy || data.error)) {
+        if (smokeSetup && data.error)
+            send("painted", {id:1,elapsed:0,probe:{error:data.error}});
+        if (setup.open) {
+            element("setup-status").textContent = data.error || "Setting up…";
+            element("setup-submit").disabled = Boolean(data.busy);
+            element("setup-language").disabled = Boolean(data.busy);
         }
-        if (!data.busy && !data.error) {
-            refreshPacks(data);
-            if (packDialog.open) dictionaries.onclick();
-        }
-        element("pack-error").textContent = data.error || (!data.busy ? "" : data.bytes === 0 ?
-            "Importing…" : data.bytes ? "Downloading… " + Math.floor(data.bytes / 1e6) + " MB" : "Downloading…");
-    } else if (data.type === "bundle" || data.type === "updates") {
-        element("check-updates").disabled = element("bundle-export").disabled = element("bundle-import").disabled = !!data.busy;
+    } else if (data.type === "bundle") {
+        element("bundle-export").disabled = element("bundle-import").disabled = !!data.busy;
         element("bundle-stop").hidden = !data.busy;
-        if (data.type === "updates") {
-            if (data.install && data.packs) refreshPacks(data);
-            navigation.storage(data.rows);
-            element("bundle-status").textContent = data.error || (data.cancelled ? "Cancelled" : !data.busy ? "" : data.install ? "Updating…" : "Checking…");
-            return;
-        }
         navigation.storage();
         element("bundle-status").textContent = data.error || (data.busy ?
             (data.export ? "Exporting…" : "Importing…") : data.export ? "Exported" : "Imported");
@@ -1347,26 +1247,22 @@ window.receive = data => {
             refreshPacks(data);
             if (element("storage").open) navigation.refresh();
         }
-    } else if (data.type === "audio" || data.type === "clip") recordings.receive(data);
-    else if (data.type.startsWith("translation")) translations.receive(data);
-    else if (data.type === "ankiBrowse") cards.discovered(data);
-    else if (data.type === "ankiStatus") cards.checked(current, data);
-    else if (data.type === "ankiSaved") cards.saved(data);
-    else if (data.type === "ankiSettings") {
-        element("anki-error").textContent = data.error || "";
-        if (!data.error) {
-            cards.configure(data.anki);
-            if (current && !pinned && !current.fromHover) edited();
-        }
-    } else if (data.type.startsWith("history")) {
-        visits.receive(data);
-    } else if (data.type === "login") {
+    } else if (["audio","clip","audioChoices"].includes(data.type)) recordings.receive(data);
+    else if (data.type === "login") {
         element("login").checked = data.login;
         element("profile-error").textContent = data.error || "";
     } else if (data.type === "startup") {
         element("preload").checked = data.preload !== false;
         element("startup").value = data.startup || "";
         element("profile-error").textContent = data.error || "";
+    } else if (data.type === "popupCss") {
+        if (data.profile !== activeProfile) return;
+        element("profile-error").textContent = data.error || "";
+        if (!data.error) {
+            profiles[data.profile].styles = data.styles;
+            updatePopup(data.profile, profiles[data.profile].display);
+            popupPreview.update();
+        }
     } else if (data.type === "profileSettings") {
         if (data.language !== activeProfile) return;
         element("profile-error").textContent = data.error || "";
@@ -1392,7 +1288,8 @@ window.receive = data => {
         element("profile-error").textContent = data.error || data.shortcutError || "";
         if (current?.data?.owner === activeProfile) current.data.selectionLookup = profiles[activeProfile].selection;
         if (changed && !pinned && !current?.fromHover) edited();
-    } else if (data.type === "profile") {
+    } else if (data.type === "profile" || data.type === "setup") {
+        if (data.type === "setup" && setup.open) setup.close();
         const created = data.operation === "new" && createProfile.open;
         if (created) {
             submitProfile.disabled = false;
@@ -1401,7 +1298,6 @@ window.receive = data => {
         }
         if (data.error) {
             (profileEditor.open ? element("profile-error") : statusText).textContent = data.error;
-            restoredVisit = null;
             language.value = activeProfile;
             if (resumeScan) {
                 resumeScan = false;
@@ -1410,18 +1306,20 @@ window.receive = data => {
             return;
         }
         recordings.configure(data.audio);
-        translations.configure(data.translation);
         shortcutSettings(data);
-        cards.configure(data.anki, true);
         element("confirm-remove").close();
         profileEditor.close();
         scanKeys = data.scanKeys || {};
-        editor.init(data.layouts);
+
         packs = data.packs;
         populate(data);
         navigation.storage({});
         popupPreview.invalidate();
         navigation.refresh(created && !dictionaries.hidden ? "dictionaries" : undefined);
+        if (data.type === "setup" && smokeSetup) {
+            query.value = smokeSetup;
+            smokeSetup = null;
+        }
         if (resumeScan) {
             resumeScan = false;
             current = null;
@@ -1430,10 +1328,6 @@ window.receive = data => {
             controls();
             element("scan").click();
             beforeScan.refresh = true;
-        } else if (restoredVisit) {
-            const item = restoredVisit;
-            restoredVisit = null;
-            lookup(item.form, {restored:item});
         } else edited();
     } else if (data.type === "shortcuts") {
         element("key-error").textContent = data.error || data.shortcutError || "";
@@ -1459,14 +1353,12 @@ window.receive = data => {
             ((prior.context === data.context && prior.span?.[0] === data.span?.[0] && prior.span?.[1] === data.span?.[1]) ||
              (data.anchor && JSON.stringify(prior.anchor) === JSON.stringify(data.anchor) &&
               Boolean(prior.context) === Boolean(data.context))) &&
-            Boolean(prior.ankiToken) === Boolean(data.ankiToken) &&
             prior.full === data.full && JSON.stringify(prior.display) === JSON.stringify(data.display) &&
             JSON.stringify(prior.kanji) === JSON.stringify(data.kanji)) {
             // A new native generation still needs a fit acknowledgement. Keep the
             // existing nodes, selection, scroll and audio state.
             current.data = data;
             if (current.sentence && prior.context !== data.context) current.sentence.textContent = data.context;
-            visits.display(current, "hover");
             fit(true);
             return;
         }
@@ -1491,8 +1383,8 @@ window.receive = data => {
         importStatus.textContent = data.busy ? (data.removing ? "Removing…" : "Importing…") :
             data.error || "Dictionaries updated.";
         importStatus.hidden = false;
-    } else if (data.type === "preset") editor.saved(data);
-    else if (data.type === "result" && data.id === inFlight) {
+
+    } else if (data.type === "result" && data.id === inFlight) {
         inFlight = null;
         show(data);
         dispatch();
@@ -1501,17 +1393,13 @@ window.receive = data => {
 window.openPanel = id => {
     if (!document.querySelector("dialog[open]")) element(id).click();
 };
-window.translateCurrent = () => {
-    if (!document.querySelector("dialog[open]") && !element("translate").disabled) element("translate").click();
-};
-window.activateSearch = (text, translate = false, passive = false) => {
+window.activateSearch = (text, passive = false) => {
     if (document.querySelector("dialog[open]")) return;
     if (pinned) togglePin();
     if (current?.fromHover) openSearch();
     query.value = text;
     edited();
     if (pending && text) pending.selection = true;
-    if (pending && translate) pending.translate = true;
     if (passive) return;
     query.focus();
     query.select();
@@ -1522,9 +1410,7 @@ element("search").onsubmit = event => {
 };
 function edited() {
     recordings.stop();
-    translations.cancel();
     ++revision; pending = null; statusText.textContent = "";
-    visits.reset();
     if (composing) return;
     if (query.value.trim()) lookup(query.value);
     else {
@@ -1555,11 +1441,8 @@ function togglePin(focus = true) {
     if (current.fromHover && (!beforeScan || !history.length)) {
         current.preview = !pinned;
     }
-    if (pinned) {
-        visits.display(current, "pinned");
-        if (current.fromHover && !probe) recordings.autoplay(current, "pin", beforeScan?.played);
-    }
     send("pin", {pinned, focus});
+    if (trace && pinned) send("trace", {phase:"pinned",text:current.data.text});
     controls();
     if (top !== null && anchor.isConnected && anchor.getClientRects().length)
         article.scrollTop += anchor.getBoundingClientRect().top - top;
@@ -1582,14 +1465,13 @@ back.onclick = () => {
     current.article.remove();
     current = history.pop();
     current.article.hidden = false;
-    appearance.apply(current.data.display?.appearance);
-    editor.render(current);
+    appearance.apply(profiles?.[current.profile]?.styles);
+
     current.article.scrollTop = current.scroll;
     query.value = current.data.text;
     language.value = activeProfile || current.profile;
     statusText.textContent = "";
     controls();
-    visits.display(current, "manual", true);
     if (current.selection && current.selection[0].isConnected && current.selection[2].isConnected)
         getSelection().setBaseAndExtent(...current.selection);
 };
@@ -1632,6 +1514,7 @@ window.addEventListener("blur", () => {
 window.dismissInactive = () => {
     if (!document.hasFocus() && !beforeScan && !current?.fromHover && !document.querySelector("dialog[open]")) send("close");
 };
+window.stopPlayback = () => recordings.stop();
 element("dismiss").onclick = () => beforeScan && pinned ? togglePin() : send("close");
 function chordModifiers(event) {
     return ["Control","Shift","Alt","Meta"].filter(key => event.getModifierState(key));
@@ -1659,9 +1542,7 @@ document.onkeydown = event => {
     let button;
     if (chord === shortcuts.back && (history.length || current?.kanjiPanel)) button = back;
     else if (event.target.closest?.("input,textarea,select,[contenteditable]")) return;
-    else if (chord === shortcuts.anki) button = current?.article.querySelector(".save-note");
-    else if (chord === shortcuts.replay) button = current?.article.querySelector(".play-clip");
-    else if (chord === shortcuts.history) button = element("visits");
+    else if (chord === shortcuts.replay && recordings.replay(current)) event.preventDefault();
     if (button && !button.disabled) {
         event.preventDefault();
         button.click();

@@ -22,14 +22,13 @@ impl Capture {
         &mut self,
         _window: &tao::window::Window,
         proxy: EventLoopProxy<Message>,
-        translate: bool,
         passive: bool,
     ) {
         self.passive = passive;
         self.generation += 1;
         let id = self.generation;
         if self.busy.swap(true, Ordering::SeqCst) {
-            let _ = proxy.send_event(Message::Selected(id, String::new(), translate));
+            let _ = proxy.send_event(Message::Selected(id, String::new()));
             return;
         }
         let (tx, rx) = mpsc::channel();
@@ -67,7 +66,6 @@ impl Capture {
             let _ = proxy.send_event(Message::Selected(
                 id,
                 text.trim().chars().take(2000).collect(),
-                translate,
             ));
         });
     }

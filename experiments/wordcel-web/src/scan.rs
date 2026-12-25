@@ -54,7 +54,6 @@ impl Engine {
 }
 
 pub struct Selection {
-    pub snapshot: Option<Arc<DynamicImage>>,
     pub anchor: Option<serde_json::Value>,
     pub generation: u64,
     pub text: String,
@@ -82,7 +81,6 @@ impl Selection {
 
 #[derive(Clone)]
 struct Scan {
-    snapshot: Option<Arc<DynamicImage>>,
     frame: Arc<Frame>,
     crop: Option<[i32; 4]>,
     size: [u32; 2],
@@ -152,10 +150,9 @@ fn expand(
 }
 
 impl Scan {
-    fn recognize(engine: &Recognizer, image: DynamicImage, screenshot: bool) -> Result<Self> {
+    fn recognize(engine: &Recognizer, image: DynamicImage) -> Result<Self> {
         let size = [image.width(), image.height()];
         Ok(Self {
-            snapshot: screenshot.then(|| Arc::new(image.clone())),
             frame: Frame::new(engine.scan(image)?).into(),
             crop: None,
             size,
@@ -167,11 +164,10 @@ impl Scan {
         image: Arc<DynamicImage>,
         screen: Display,
         point: [i32; 2],
-        screenshot: bool,
     ) -> Result<Self> {
         let size = [image.width(), image.height()];
         // One in-memory Turkish Paddle result across holds. Keep a digest,
-        // never the user's screenshot. A new capture supplies any Anki image.
+        // never the user's screenshot.
         use sha2::{Digest, Sha256};
         static LAST: std::sync::Mutex<Option<(Scan, [u8; 32])>> = std::sync::Mutex::new(None);
         let fingerprint = |[l, t, r, b]: [i32; 4]| -> [u8; 32] {
@@ -180,13 +176,12 @@ impl Scan {
         };
         let [x, y] = screen.pixel(point, size);
         let previous = LAST.lock().unwrap().clone();
-        if let Some((mut scan, digest)) = previous {
+        if let Some((scan, digest)) = previous {
             if scan.size == size
                 && scan.covers(screen, point)
                 && scan.hit([x, y], "tr").is_some()
                 && scan.crop.is_some_and(|crop| fingerprint(crop) == digest)
             {
-                scan.snapshot = screenshot.then_some(image);
                 return Ok(scan);
             }
         }
@@ -211,14 +206,12 @@ impl Scan {
                     continue;
                 }
             }
-            let mut scan = Self {
-                snapshot: None,
+            let scan = Self {
                 frame: Frame::new(lines).into(),
                 crop: Some(crop),
                 size,
             };
             *LAST.lock().unwrap() = Some((scan.clone(), fingerprint(crop)));
-            scan.snapshot = screenshot.then_some(image);
             return Ok(scan);
         }
     }
@@ -264,7 +257,6 @@ impl Scan {
 
     fn selection(&self, hit: Hit<'_>) -> Selection {
         Selection {
-            snapshot: self.snapshot.clone(),
             anchor: None,
             generation: 0,
             text: hit.text.into(),
@@ -277,17 +269,11 @@ impl Scan {
     }
 }
 
-pub fn replay(
-    path: PathBuf,
-    point: [i32; 2],
-    provider: Provider,
-    screenshot: bool,
-    commands: Sender<Action>,
-) {
+pub fn replay(path: PathBuf, point: [i32; 2], provider: Provider, commands: Sender<Action>) {
     std::thread::spawn(move || {
         let run = || -> Result<Selection> {
             let engine = Recognizer::new(&provider)?;
-            let scan = Scan::recognize(&engine, image::open(path)?, screenshot)?;
+            let scan = Scan::recognize(&engine, image::open(path)?)?;
             scan.select(point, &provider.language)
                 .ok_or_else(|| "Point at a word.".into())
         };
@@ -305,7 +291,6 @@ fn pointed_frame_reuses_the_crop_until_its_inner_edge() {
         scale: 1.5,
     };
     let frame = Scan {
-        snapshot: None,
         frame: Frame::new(vec![]).into(),
         crop: Some([0, 0, 1800, 720]),
         size: [3840, 2160],
@@ -317,7 +302,7 @@ fn pointed_frame_reuses_the_crop_until_its_inner_edge() {
 
 #[cfg(windows)]
 #[test]
-fn repeat_hold_requires_identical_pixels_and_uses_current_snapshot() {
+fn repeat_hold_only_reuses_identical_pixels() {
     let screen = Display {
         bounds: [0, 0, 320, 120],
         work: [0, 0, 320, 120],
@@ -346,14 +331,13 @@ fn repeat_hold_requires_identical_pixels_and_uses_current_snapshot() {
     };
     let capture = || Arc::new(DynamicImage::new_rgba8(320, 120));
     let first = capture();
-    Scan::pointed(&infer, first.clone(), screen, [150, 60], true).unwrap();
+    Scan::pointed(&infer, first.clone(), screen, [150, 60]).unwrap();
     assert_eq!(Arc::strong_count(&first), 1);
     let current = capture();
-    let next = Scan::pointed(&infer, current.clone(), screen, [160, 60], true).unwrap();
-    assert!(Arc::ptr_eq(next.snapshot.as_ref().unwrap(), &current));
+    Scan::pointed(&infer, current, screen, [160, 60]).unwrap();
     assert_eq!(count.get(), 1);
     let mut changed = DynamicImage::new_rgba8(320, 120);
     changed.as_mut_rgba8().unwrap().get_pixel_mut(160, 60).0[0] = 255;
-    Scan::pointed(&infer, Arc::new(changed), screen, [160, 60], false).unwrap();
+    Scan::pointed(&infer, Arc::new(changed), screen, [160, 60]).unwrap();
     assert_eq!(count.get(), 2);
 }

@@ -1,4 +1,3 @@
-pub mod anki;
 mod metadata;
 mod pitch;
 mod tags;
@@ -160,7 +159,15 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
                 "overview" => "overview",
                 "gloss" => "gloss",
                 "example-keyword" => "example-keyword",
-                "example-translation" => "example-translation",
+                "example-translation" | "example-sentence-b" => "example-translation",
+                "example-sentence-a" => "example-original",
+                "example-sentence-c" => "example-credit",
+                "example-sentence"
+                    if node["content"][0]["data"]["content"] == "example-sentence-a" =>
+                {
+                    "example-pair"
+                }
+                "example-sentence" => "example-original",
                 "examples" if node["content"][0]["data"]["content"] == "example-sentence" => {
                     "example example-card"
                 }
@@ -196,7 +203,11 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
                 if let Some(dir @ ("rtl" | "ltr")) = node["dir"].as_str() {
                     write!(out, " dir=\"{dir}\"").unwrap();
                 }
-                if let Some(lang @ ("tr" | "en")) = node["lang"].as_str() {
+                if let Some(lang) = node["lang"].as_str().filter(|code| {
+                    !code.is_empty()
+                        && code.len() <= 35
+                        && code.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+                }) {
                     write!(out, r#" lang="{lang}""#).unwrap();
                 }
                 let italic = kind == "example-sentence-a" || style["fontStyle"] == "italic";
@@ -231,19 +242,10 @@ fn content(node: &Value, out: &mut String, owner: &str, images: &mut HashSet<Str
                 .as_array()
                 .map(Vec::as_slice)
                 .unwrap_or_default();
-            match (kind, children) {
-                ("example-sentence", [source, translation, rest @ ..])
-                    if source["data"]["content"] == "example-sentence-a"
-                        && translation["data"]["content"] == "example-sentence-b" =>
-                {
-                    out.push_str("<i dir=\"auto\">");
-                    content(&source["content"], out, owner, images);
-                    out.push_str("</i> – <bdi>");
-                    content(&translation["content"], out, owner, images);
-                    out.push_str("</bdi>");
-                    children_html(rest, &[], out, owner, images);
-                }
-                _ => content(&node["content"], out, owner, images),
+            if children.is_empty() {
+                content(&node["content"], out, owner, images);
+            } else {
+                children_html(children, &[], out, owner, images);
             }
             if class == "grammar-label" {
                 out.push(']');
@@ -350,7 +352,7 @@ pub fn render<'a>(
             .flat_map(|e| &e.pitches)
             .collect();
         let mut metadata = indexmap::IndexSet::new();
-        if !reading.is_empty() && reading != word && !ruby {
+        if !reading.is_empty() && reading != word {
             metadata.insert(if result.source == "ja" {
                 let class = if pitches
                     .iter()
@@ -467,11 +469,11 @@ fn wiktionary_example_translation_follows_the_sentence() {
     };
     assert_eq!(
         render(json!([source, translation, credit])),
-        r#"<div><i dir="auto">Ему́ <span>не</span> сде́лать.</i> – <bdi>He won't &lt;do&gt; it.</bdi><div>Book</div></div>"#
+        r#"<div class="example-pair"><div class="example-original" style="font-style:italic">Ему́ <span>не</span> сде́лать.</div><div class="example-translation">He won't &lt;do&gt; it.</div><div class="example-credit">Book</div></div>"#
     );
     assert_eq!(
         render(json!([source, credit])),
-        r#"<div><div style="font-style:italic">Ему́ <span>не</span> сде́лать.</div><div>Book</div></div>"#
+        r#"<div class="example-pair"><div class="example-original" style="font-style:italic">Ему́ <span>не</span> сде́лать.</div><div class="example-credit">Book</div></div>"#
     );
 }
 

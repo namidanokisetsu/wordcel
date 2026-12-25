@@ -1,0 +1,74 @@
+use super::{profiles::Appearance, *};
+use sha2::{Digest, Sha256};
+use std::io::{Read, Write};
+
+fn managed_css(appearance: &Appearance) -> String {
+    let (scheme, colors) = match appearance.theme.as_str() {
+        "Tokyo Night" => ("dark", ["#0B0E18", "#E4E9FF", "#82AAFF", "#86E1FC"]),
+        "Dracula" => ("dark", ["#100D17", "#F8F8F2", "#FF92D0", "#C8ACFF"]),
+        "EVA" => ("dark", ["#1C102D", "#F4F1FF", "#B8FF3D", "#C09AFF"]),
+        "Light" => ("light", ["#FFFFFF", "#202020", "#202020", "#606060"]),
+        _ => ("dark", ["#000000", "#FFFFFF", "#FFFFFF", "#B8B8B8"]),
+    };
+    let scale = f64::from(appearance.scale.clamp(70, 200)) / 100.;
+    format!(
+        ":root, .sample-body {{\n  color-scheme: {scheme};\n  --background: {};\n  --foreground: {};\n  --headword: {};\n  --reading: {};\n  --body-size: {:.2}px;\n  --heading-size: {:.2}px;\n  --reading-size: {:.2}px;\n  --sentence-size: {:.2}px;\n}}\n",
+        colors[0], colors[1], colors[2], colors[3], 15. * scale, 20. * scale, 16. * scale, 15. * scale
+    )
+}
+
+impl Desktop {
+    fn style_folder(&self, profile: &str) -> PathBuf {
+        let name = if profile
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+            && !profile.is_empty()
+            && profile.len() <= 64
+        {
+            format!("profile-{profile}")
+        } else {
+            format!("profile-{:x}", Sha256::digest(profile))
+        };
+        self.settings_path.with_file_name("profiles").join(name)
+    }
+
+    pub(super) fn popup_styles(&self, profile: &str) -> (String, String) {
+        let path = self.style_folder(profile).join("popup.css");
+        let mut custom = String::new();
+        if let Ok(file) = fs::File::open(path) {
+            if file.take(262_145).read_to_string(&mut custom).is_err() || custom.len() > 262_144 {
+                custom.clear();
+            }
+        }
+        (managed_css(&self.display_prefs(profile).appearance), custom)
+    }
+
+    pub(super) fn write_appearance(&self, profile: &str, appearance: &Appearance) -> Result<()> {
+        let folder = self.style_folder(profile);
+        fs::create_dir_all(&folder)?;
+        let mut file = tempfile::NamedTempFile::new_in(&folder)?;
+        file.write_all(managed_css(appearance).as_bytes())?;
+        file.persist(folder.join("appearance.css"))?;
+        Ok(())
+    }
+
+    pub(super) fn open_popup_css(&self, profile: &str) -> Result<()> {
+        let folder = self.style_folder(profile);
+        fs::create_dir_all(&folder)?;
+        let path = folder.join("popup.css");
+        fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)?;
+        #[cfg(windows)]
+        std::process::Command::new("notepad.exe")
+            .arg(path)
+            .spawn()?;
+        #[cfg(target_os = "macos")]
+        std::process::Command::new("open")
+            .arg("-t")
+            .arg(path)
+            .spawn()?;
+        Ok(())
+    }
+}

@@ -1,184 +1,271 @@
 "use strict";
 function localAudio(element, send, page, status) {
-    const panel = element("audio-panel"), list = element("audio-list");
-    const volume = element("audio-volume"), mode = element("speech"), voice = element("voice");
+    const panel = element("audio-panel"), volume = element("audio-volume");
+    const preferred = element("preferred-source"), voice = element("voice");
     const synth = window.speechSynthesis;
-    let settings, request = 0, player, entry, probe, fallback, utterance;
+    const menu = element("read-menu"), voiceChoices = element("read-voices"), recordingChoices = element("read-recordings");
+    const targets = new WeakMap();
+    const examples = ".example-original,.example-translation,.example-sentence,.example";
+    const excluded = "rt,summary,button,.source,.part-of-speech,.grammar-label,.sense-tags,.usage,.sense-number,.reading-heading,.related,.example-credit";
+    let settings, sequence = 0, active, last, popup;
     let voices = [];
+    const base = code => code?.toLowerCase().split(/[-_]/)[0];
+    const visible = node => node.getClientRects().length && getComputedStyle(node).visibility === "visible" &&
+        (!node.checkVisibility || node.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}));
+    const ready = (block, item) => item === page() && !item.preview && visible(block);
+    const config = item => item?.data.otherAudio || settings;
+    function available(language, options) {
+        const list = voices.filter(v => !language || base(v.lang) === base(language));
+        if (options?.ema && (!language || base(language) === "tr"))
+            list.push({name:"EMA Lightning",voiceURI:"wordcel:ema",lang:"tr"});
+        return list;
+    }
+    function renderVoices(saved) {
+        const lang = typeof profiles === "undefined" ? null : profiles?.[activeProfile]?.language;
+        voice.replaceChildren(new Option("System default", ""));
+        for (const v of available(lang, settings)) voice.add(new Option(v.name, v.voiceURI));
+        if (saved && ![...voice.options].some(option => option.value === saved))
+            voice.add(new Option(saved, saved));
+        voice.value = saved || "";
+    }
     function loadVoices() {
         voices = synth?.getVoices().filter(v => v.localService) || [];
-        if (panel.open) showVoices(voice.value);
-    }
-    function showVoices(saved) {
-        voice.replaceChildren(new Option("System default", ""));
-        for (const v of voices) voice.add(new Option(v.name, v.voiceURI));
-        if (saved && !voices.some(v => v.voiceURI === saved)) voice.add(new Option(saved, saved));
-        voice.value = saved || "";
-        voice.disabled = mode.value === "off";
+        if (panel.open) renderVoices(settings?.playback?.voice);
     }
     synth?.addEventListener("voiceschanged", loadVoices);
     loadVoices();
-    mode.onchange = () => voice.disabled = mode.value === "off";
-    function speak(text, language, playback) {
-        const lang = language.toLowerCase().split("-")[0];
-        const selected = voices.find(v => playback.voice ? v.voiceURI === playback.voice :
-            v.lang.toLowerCase().split(/[-_]/)[0] === lang);
-        if (!selected) {
-            status.textContent = "No local voice for this language.";
-            return;
-        }
-        const speech = new SpeechSynthesisUtterance(text);
-        speech.lang = selected.lang;
-        speech.voice = selected;
-        speech.volume = playback.volume / 100;
-        speech.onerror = () => {
-            if (utterance === speech) status.textContent = "Speech unavailable.";
-        };
-        speech.onend = () => { if (utterance === speech) utterance = null; };
-        utterance = speech;
-        synth.speak(speech);
-    }
-    function stop() {
-        request++;
-        entry = fallback = null;
-        if (utterance) {
-            utterance = null;
-            synth.cancel();
-        }
-        if (player) {
-            player.pause();
-            player.removeAttribute("src");
-            player = null;
-        }
-    }
-    const sentence = element("sentence-audio");
-    sentence.append(element("audio-mark").content.cloneNode(true));
-    sentence.onclick = () => {
-        const item = page();
-        const text = item?.data.context || item?.data.text;
-        if (!text?.trim()) return;
-        stop();
-        entry = item;
-        status.textContent = "";
-        const playback = (item.data.otherAudio || settings).playback;
-        speak(text, item.data.source, {volume:playback.volume});
-    };
-    function render() {
+
+    function renderSettings() {
         element("audio-name").textContent = settings.file || "";
         element("audio-remove").disabled = !settings.file;
-        element("autoplay").value = settings.playback?.autoplay ?? "pin";
         volume.value = settings.playback?.volume ?? 80;
-        mode.value = settings.playback?.speech || "auto";
-        showVoices(settings.playback?.voice);
-        list.replaceChildren();
-        const order = new Set([...settings.enabled, ...settings.names]);
-        for (const name of order) {
-            const row = document.createElement("div"), label = document.createElement("label");
-            const enabled = document.createElement("input"), up = document.createElement("button");
-            up.textContent = "↑";
-            up.title = "Move up";
-            up.onclick = () => {
-                if (!row.previousElementSibling) return;
-                list.insertBefore(row,row.previousElementSibling);
-                save();
-            };
-            enabled.type = "checkbox";
-            enabled.value = name;
-            enabled.checked = settings.enabled.includes(name);
-            label.append(enabled, name);
-            row.append(up,label);
-            list.append(row);
-        }
+        preferred.replaceChildren(new Option("Any source", ""));
+        for (const name of settings.names || []) preferred.add(new Option(name, name));
+        preferred.value = settings.preferred || "";
+        if (preferred.selectedIndex < 0) preferred.selectedIndex = 0;
+        element("preferred-source-row").hidden = (settings.names?.length || 0) < 2;
+        renderVoices(settings.playback?.voice);
     }
     element("audio-options").onclick = () => {
-        render();
+        renderSettings();
         element("audio-error").textContent = "";
         navigation.present(panel);
     };
     element("audio-pick").onclick = () => send("audiopick");
-    element("audio-remove").onclick = () => send("audiosources",{owner:activeProfile,enabled:null});
+    element("audio-remove").onclick = () => send("audiosources", {owner:activeProfile,remove:true});
     element("audio-close").onclick = () => panel.close();
-    panel.onchange = save;
-    function save() {
-        if (!volume.reportValidity() || !volume.value) return;
-        send("audiosources", {
-            owner:activeProfile,
-            playback:{autoplay:element("autoplay").value, volume:Number(volume.value), speech:mode.value, voice:voice.value},
-            enabled:[...list.querySelectorAll("input:checked")].map(v => v.value)
-        });
+    panel.onchange = () => {
+        if (!volume.reportValidity() || volume.value === "") return;
+        send("audiosources", {owner:activeProfile,preferred:preferred.value,
+            playback:{volume:Number(volume.value),voice:voice.value}});
+    };
+
+    function spokenText(block, painted = true) {
+        const pieces = [];
+        function visit(node) {
+            if (node.nodeType === Node.TEXT_NODE) {
+                pieces.push(node.data);
+            } else if (node.nodeType === Node.ELEMENT_NODE) {
+                if (node !== block && (node.matches(excluded + ",[data-speak],[hidden]") ||
+                    (painted && (node.closest("details:not([open])") ||
+                        getComputedStyle(node).display === "none" ||
+                        getComputedStyle(node).visibility !== "visible")))) return;
+                if (node.matches("div,p,li,br")) pieces.push(" ");
+                for (const child of node.childNodes) visit(child);
+                if (node.matches("div,p,li")) pieces.push(" ");
+            }
+        }
+        visit(block);
+        return pieces.join("").replace(/\s+/g, " ").trim();
+    }
+    function mark(block, item, pair) {
+        const tagged = block.closest("[lang]");
+        const explicit = tagged && item.article.contains(tagged) && tagged !== item.article ? tagged.lang : "";
+        const dictionary = block.closest("[data-dictionary]")?.dataset.dictionary;
+        const definitionLanguage = item.data.definitionLanguages?.[dictionary] || item.data.target;
+        const language = pair || block.matches(".context,.lookup-text,.example-original") ? explicit || item.data.source :
+            explicit || (block.matches(".example-translation") ? item.data.target :
+                block.matches(".example,.example-item") ? item.data.source :
+                definitionLanguage || item.data.source);
+        block.dataset.speak = pair ? "headword" : "text";
+        targets.set(block, {item, pair, language});
     }
     function attach(body, item) {
-        body.querySelectorAll(".play-clip,.audio-settings").forEach(button => button.remove());
-        const sources = item.data.otherAudio || settings;
-        if (!sources) return;
-        const playback = sources.playback;
-        const recordings = sources.enabled.length > 0;
-        body.querySelectorAll("[data-group] > .headword").forEach((header, i) => {
-            const pair = item.data.recordings?.[i];
-            if (!pair) return;
-            const [term,reading] = pair;
-            const button = document.createElement("button");
-            button.hidden = item.data.display?.wordAudioButton === false;
-            const text = !playback || playback.speech === "off" ? "" :
-                playback.speech === "term" ? term : playback.speech === "reading" ? reading : reading || term;
-            const icons = header.querySelector(".entry-actions") || header;
-            if (!recordings && !text) {
-                if (!item.data.otherAudio) {
-                    button.className = "audio-settings";
-                    button.title = "Audio settings";
-                    button.append(element("audio-mark").content.cloneNode(true));
-                    button.onclick = () => element("audio-options").click();
-                    icons.append(button);
-                }
-                return;
-            }
-            button.className = "play-clip";
-            if (recordings) button.dataset.recording = "true";
-            button.append(element("audio-mark").content.cloneNode(true));
-            button.title = recordings ? "Play recording" : "Speak";
-            const play = (source, speechOnly = false) => {
-                stop();
-                entry = item;
-                status.textContent = "";
-                const speech = () => speak(text, item.data.source, playback);
-                if (speechOnly || !recordings) return speech();
-                if (text && !source && !probe) fallback = speech;
-                send("play", {request,term,reading,source,language:item.data.source,profile:item.profile});
-            };
-            button.onmousedown = e => e.preventDefault();
-            button.onclick = e => { e.stopPropagation(); play(null); };
-            button.oncontextmenu = e => {
-                e.preventDefault();
-                if (!recordings) return;
-                const select = document.createElement("select");
-                select.add(new Option("Source",""));
-                for (const name of sources.enabled) select.add(new Option(name,name));
-                if (text) select.add(new Option("System voice", ""));
-                select.onchange = () => { if (select.selectedIndex) play(select.value, !select.value); select.remove(); };
-                select.onblur = () => select.remove();
-                button.after(select);
-                select.focus();
-            };
-            icons.append(button);
+        body.querySelectorAll("[data-group] > .headword h2").forEach((heading, index) => {
+            const pair = item.data.recordings?.[index];
+            if (pair) mark(heading, item, pair);
         });
+        const blocks = body.querySelectorAll(".context,.lookup-text,.entry-senses :is(li,.sense,.meaning,.gloss,.explanation,[lang],.example-item,.example,.example-original,.example-translation)");
+        for (const block of [...blocks].reverse()) {
+            if (block.closest(excluded) || block.matches("ol,ul,details") ||
+                (block.closest(".example") && !block.matches(examples))) continue;
+            if (block.matches(".example,.example-item") && block.querySelector(".example-original,.example-translation,.example-card")) continue;
+            if (block.matches(".sense,.meaning,.explanation") && block.querySelector(":scope > :is(ol,ul)")) continue;
+            if (!spokenText(block, false)) continue;
+            mark(block, item);
+        }
     }
+    function finish(job, result) {
+        if (active !== job) return;
+        active = null;
+        job.block.classList.remove("speaking");
+        job.report?.(result);
+    }
+    function stop() {
+        const job = active;
+        if (!job) return;
+        finish(job, {error:"stopped"});
+        if (job.native) send("stopaudio");
+        if (job.utterance) synth.cancel();
+        if (job.player) {
+            job.player.pause();
+            job.player.removeAttribute("src");
+        }
+    }
+    function fail(job, error) {
+        if (active !== job) return;
+        status.textContent = error;
+        finish(job, {error});
+    }
+    function request(job, audio) {
+        job.native = true;
+        send("play", {request:job.id,profile:job.target.item.profile,audio});
+    }
+    function speak(job, chosen) {
+        const {language, item} = job.target;
+        const options = config(item);
+        const list = available(language, options);
+        const voiceId = chosen || options?.playback?.voice;
+        const selected = list.find(v => v.voiceURI === voiceId) ||
+            list.find(v => v.default) || list.find(v => v.voiceURI !== "wordcel:ema");
+        if (!selected) return fail(job, "No local voice for this language.");
+        if (selected.voiceURI === "wordcel:ema") {
+            job.fallback = false;
+            request(job, {kind:"ema",text:job.text});
+            return;
+        }
+        const utterance = new SpeechSynthesisUtterance(job.text);
+        utterance.lang = selected.lang;
+        utterance.voice = selected;
+        utterance.volume = job.volume;
+        utterance.onend = () => finish(job);
+        utterance.onerror = () => fail(job, "Speech unavailable.");
+        job.utterance = utterance;
+        synth.speak(utterance);
+    }
+    function play(block, {source, voice:chosen, report, replay = false} = {}) {
+        const target = targets.get(block);
+        if (!target || !ready(block, target.item)) return false;
+        if (active?.block === block && !replay && !source && !chosen) {
+            stop();
+            return true;
+        }
+        const [term, reading] = target.pair || [];
+        const text = reading || term || spokenText(block);
+        if (!text) return false;
+        stop();
+        status.textContent = "";
+        last = block;
+        const options = config(target.item);
+        const job = {id:++sequence, block, target, text, report, volume:(options?.playback?.volume ?? 80)/100};
+        active = job;
+        block.classList.add("speaking");
+        if (term && options?.file && !chosen) {
+            job.fallback = !source && !report;
+            request(job, {kind:"recording",term,reading,source});
+        } else speak(job, chosen);
+        return true;
+    }
+
+    function closeMenu(restoreFocus = false) {
+        if (!popup) return;
+        const block = popup.block;
+        popup = null;
+        menu.hidden = true;
+        if (restoreFocus && block.isConnected) block.focus({preventScroll:true});
+    }
+    function placeMenu() {
+        menu.style.left = Math.max(0, Math.min(popup.x, innerWidth - menu.offsetWidth)) + "px";
+        menu.style.top = Math.max(0, Math.min(popup.y, innerHeight - menu.offsetHeight)) + "px";
+    }
+    function choices(host, values, action) {
+        host.replaceChildren(...values.map(([value, title]) => {
+            const button = document.createElement("button");
+            button.textContent = title;
+            button.onclick = () => { const block = popup.block; closeMenu(true); action(block, value); };
+            return button;
+        }));
+        host.hidden = !values.length;
+    }
+    function context(block, x, y) {
+        const target = targets.get(block);
+        if (!target || !ready(block, target.item)) return false;
+        const options = config(target.item);
+        const selection = getSelection();
+        const text = (!selection.isCollapsed && target.item.article.contains(selection.anchorNode) &&
+            target.item.article.contains(selection.focusNode) ? selection.toString() : spokenText(block));
+        popup = {id:++sequence,block,x,y};
+        element("read-copy").onclick = () => { if (text) send("copy", {text}); closeMenu(true); };
+        choices(recordingChoices, [], () => {});
+        const list = available(target.language, options);
+        choices(voiceChoices, target.pair || list.length > 1 ? list.map(v => [v.voiceURI, v.name]) : [],
+            (block, voice) => play(block, {voice}));
+        menu.hidden = false;
+        placeMenu();
+        element("read-copy").focus({preventScroll:true});
+        if (target.pair && options?.file) {
+            const [term,reading] = target.pair;
+            send("play", {request:popup.id,profile:target.item.profile,audio:{kind:"sources",term,reading}});
+        }
+        return true;
+    }
+    const host = element("pages");
+    function blockAt(node) {
+        return !node.closest(excluded + ",a,.form-link") && node.closest("[data-speak]");
+    }
+    host.addEventListener("click", event => {
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey ||
+            event.altKey || !getSelection().isCollapsed) return;
+        const block = blockAt(event.target);
+        if (block) play(block);
+    });
+    host.addEventListener("contextmenu", event => {
+        const block = blockAt(event.target);
+        if (block && context(block,event.clientX,event.clientY)) event.preventDefault();
+    });
+    host.addEventListener("keydown", event => {
+        const block = event.target.closest("[data-speak]");
+        if (event.target !== block || event.repeat || event.isComposing || !getSelection().isCollapsed) return;
+        if ([" ","Enter"].includes(event.key) && play(block)) event.preventDefault();
+        if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") {
+            const rect = block.getBoundingClientRect();
+            if (context(block,rect.left,rect.bottom)) event.preventDefault();
+        }
+    });
+    document.addEventListener("pointerdown", event => {
+        if (popup && !menu.contains(event.target)) closeMenu();
+    });
+    document.addEventListener("keydown", event => {
+        if (popup && event.key === "Escape") {
+            closeMenu(true);
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }
+    }, true);
+    host.addEventListener("scroll", () => closeMenu(), true);
+    host.addEventListener("toggle", () => { if (active && !ready(active.block,active.target.item)) stop(); }, true);
+    window.addEventListener("blur", () => closeMenu());
+
     return {
-        stop, attach,
-        autoplay(item, event, played) {
-            const source = item.data.otherAudio || settings;
-            const pair = item.data.recordings?.[0];
-            if (source?.playback?.autoplay !== event || !pair) return;
-            const button = item.article.querySelector("[data-group] .play-clip");
-            const key = JSON.stringify([item.data.source, ...pair]);
-            if (!button || played?.has(key)) return;
-            played?.add(key);
-            button.click();
+        stop,
+        hasDatabase(item) { return Boolean(config(item)?.file); },
+        replay(item) {
+            const block = targets.get(last)?.item === item && visible(last) ? last : item?.article.querySelector("[data-speak]");
+            return Boolean(block && play(block, {replay:true}));
         },
-        clip() { return player && entry === page() ? request : undefined; },
-        exercise(button) {
+        exercise(block, voice) {
             return new Promise(resolve => {
-                probe = resolve;
-                button.click();
+                if (!play(block, {report:resolve,voice})) resolve({error:"unavailable"});
             });
         },
         configure(value) {
@@ -188,55 +275,55 @@ function localAudio(element, send, page, status) {
         },
         display() {
             const item = page();
-            if (entry && item !== entry) stop();
-            sentence.hidden = !item?.data.display?.sentenceAudioButton || !!item.kanjiPanel ||
-                !(item.data.otherAudio || settings)?.playback;
-            sentence.disabled = !(item?.data.context || item?.data.text)?.trim();
-            const icons = !sentence.hidden && item.fromHover && item.article.querySelector(".entry-actions");
-            const container = icons || element("actions");
-            if (sentence.parentNode !== container) {
-                const before = icons ? icons.querySelector(".play-clip,.audio-settings") : element("translate");
-                container.insertBefore(sentence, before);
+            if (active && !ready(active.block, active.target.item)) stop();
+            if (popup && !ready(popup.block,targets.get(popup.block).item)) closeMenu();
+            if (item && item.speechPreview !== item.preview) {
+                item.speechPreview = item.preview;
+                if (!item.preview && !item.speechAttached) {
+                    attach(item.article, item);
+                    item.speechAttached = true;
+                }
+                for (const block of item.article.querySelectorAll("[data-speak]"))
+                    block.tabIndex = item.preview ? -1 : 0;
             }
         },
         receive(data) {
             if (data.type === "audio") {
                 element("audio-error").textContent = data.error || "";
                 if (!data.error) {
-                    const changed = settings?.file !== data.audio.file || JSON.stringify(settings?.names) !== JSON.stringify(data.audio.names);
                     this.configure(data.audio);
-                    if (changed && panel.open) render();
-                    if (page()) attach(page().article,page());
+                    if (panel.open) renderSettings();
                 }
                 return;
             }
-            if (data.request !== request || !entry || entry !== page()) return;
-            const report = probe;
-            probe = null;
-            if (data.data.error) {
-                if (fallback) return fallback();
-                status.textContent = data.data.error;
-                report?.({error:data.data.error});
+            if (data.type === "audioChoices") {
+                if (popup?.id === data.request) {
+                    choices(recordingChoices, (data.data.sources || []).map(source => [source,source]),
+                        (block, source) => play(block, {source}));
+                    placeMenu();
+                }
                 return;
             }
+            const job = active;
+            if (!job || job.id !== data.request || !ready(job.block,job.target.item)) return;
+            job.native = false;
+            const failed = error => {
+                if (active !== job) return;
+                if (job.fallback) {
+                    job.fallback = false;
+                    return speak(job);
+                }
+                fail(job, error);
+            };
+            if (data.data.error) return failed(data.data.error);
             const uri = data.data.uri;
-            if (!uri?.startsWith("data:audio/")) return;
-            if (data.data.source?.includes(" · ")) status.textContent = data.data.source;
-            player = new Audio(uri);
-            player.volume = ((entry.data.otherAudio || settings).playback?.volume ?? 80) / 100;
-            if (report) {
-                const clip = player;
-                clip.muted = true;
-                clip.onended = () => report({source:data.data.source, duration:clip.duration, ended:clip.ended});
-                clip.onerror = () => report({error:"decode"});
-            }
-            player.play().catch(error => {
-                report?.({error:error.name});
-                if (request !== data.request) return;
-                player = null;
-                if (fallback) return fallback();
-                status.textContent = "Cannot play this recording.";
-            });
+            if (!uri?.startsWith("data:audio/")) return failed("Audio unavailable.");
+            const player = job.player = new Audio(uri);
+            player.volume = job.volume;
+            player.muted = Boolean(job.report);
+            player.onended = () => finish(job, {source:data.data.source,duration:player.duration,ended:player.ended});
+            player.onerror = () => failed("Cannot play this recording.");
+            player.play().catch(() => { if (!job.utterance && !job.native) failed("Cannot play this recording."); });
         }
     };
 }

@@ -158,7 +158,6 @@ pub fn build(proxy: EventLoopProxy<Message>) -> Result<Tray> {
         ("search", "Search"),
         ("scan", "Scan"),
         ("grab", "Grab text"),
-        ("visits", "History"),
         ("more", "Settings"),
         ("quit", "Quit"),
     ] {

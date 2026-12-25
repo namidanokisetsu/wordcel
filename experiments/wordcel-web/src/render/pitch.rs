@@ -20,14 +20,6 @@ pub(super) fn morae(reading: &str) -> Vec<String> {
 }
 
 pub(super) fn notation(pitch: &Value) -> Option<String> {
-    render(pitch, false)
-}
-
-pub(super) fn card(pitch: &Value) -> Option<String> {
-    render(pitch, true)
-}
-
-fn render(pitch: &Value, card: bool) -> Option<String> {
     let reading = pitch["reading"].as_str()?;
     if !(1..=256).contains(&reading.chars().count()) {
         return None;
@@ -55,11 +47,7 @@ fn render(pitch: &Value, card: bool) -> Option<String> {
         position = pattern.into();
         levels = pattern.bytes().map(|c| c == b'H').collect();
     }
-    let mut out = if card {
-        String::new()
-    } else {
-        String::from("<span class=\"pitch\">")
-    };
+    let mut out = String::from("<span class=\"pitch\">");
     for (i, mora) in parts.iter().enumerate() {
         let marked = |key: &str| {
             pitch[key]
@@ -81,37 +69,18 @@ fn render(pitch: &Value, card: bool) -> Option<String> {
                 .chain(chars)
                 .collect();
         }
-        if card {
-            let mut html = super::anki::field(&text);
-            if nasal {
-                html.push_str(r##"<sup style="color:#c83c28">○</sup>"##);
+        let mut class = "mora".to_owned();
+        for (enabled, name) in [
+            (high, " high"),
+            (drop, " drop"),
+            (nasal, " nasal"),
+            (devoice, " devoiced"),
+        ] {
+            if enabled {
+                class.push_str(name);
             }
-            if devoice {
-                html = format!(
-                    r#"<span style="border:1px dotted #c83c28;border-radius:50%">{html}</span>"#
-                );
-            }
-            if high {
-                html = format!(r#"<span style="text-decoration:overline">{html}</span>"#);
-            }
-            out.push_str(&html);
-            if drop {
-                out.push('ꜜ');
-            }
-        } else {
-            let mut class = "mora".to_owned();
-            for (enabled, name) in [
-                (high, " high"),
-                (drop, " drop"),
-                (nasal, " nasal"),
-                (devoice, " devoiced"),
-            ] {
-                if enabled {
-                    class.push_str(name);
-                }
-            }
-            write!(out, r#"<span class="{class}">{}</span>"#, escape(&text)).unwrap();
         }
+        write!(out, r#"<span class="{class}">{}</span>"#, escape(&text)).unwrap();
     }
     write!(out, " [{position}]").unwrap();
     for tag in pitch["tags"]
@@ -120,15 +89,9 @@ fn render(pitch: &Value, card: bool) -> Option<String> {
         .flatten()
         .filter_map(Value::as_str)
     {
-        if card {
-            write!(out, " · {}", super::anki::field(tag)).unwrap();
-        } else {
-            write!(out, " {}", escape(tag)).unwrap();
-        }
+        write!(out, " {}", escape(tag)).unwrap();
     }
-    if !card {
-        out.push_str("</span>");
-    }
+    out.push_str("</span>");
     Some(out)
 }
 

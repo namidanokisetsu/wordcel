@@ -14,18 +14,11 @@ fn parse(bindings: &Bindings) -> Result<Map, &'static str> {
         ids.insert("Alt+ArrowLeft".parse::<HotKey>().unwrap().id);
     }
     for (name, chord) in bindings {
-        let popup = matches!(name.as_str(), "back" | "anki" | "replay" | "history");
+        let popup = matches!(name.as_str(), "back" | "replay");
         if !popup
             && !matches!(
                 name.as_str(),
-                "search"
-                    | "translate"
-                    | "hover"
-                    | "copyHover"
-                    | "grab"
-                    | "scan"
-                    | "next"
-                    | "previous"
+                "search" | "hover" | "copyHover" | "grab" | "scan" | "next" | "previous"
             )
         {
             return Err("Unknown shortcut.");
@@ -151,8 +144,7 @@ fn shortcuts_follow_profile_order_and_reject_reordered_duplicates() {
         ("next".into(), "Control+PageDown".into()),
         ("previous".into(), "Control+PageUp".into()),
         ("scan".into(), "".into()),
-        ("anki".into(), "Shift+KeyA".into()),
-        ("replay".into(), "KeyR".into()),
+        ("replay".into(), "Shift+KeyA".into()),
     ]);
     let mut owner = Owner::default();
     owner.active = parse(&bindings).unwrap();

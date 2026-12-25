@@ -20,42 +20,6 @@ enum Request {
         points: Vec<[f64; 2]>,
         language: String,
     },
-    AnkiCheck {
-        endpoint: String,
-        key: Option<String>,
-        expression: String,
-        deck: String,
-        model: String,
-        fields: std::collections::BTreeMap<String, String>,
-        allow: bool,
-        duplicates: wordcel_web::anki::Duplicates,
-    },
-    AnkiCatalog {
-        endpoint: String,
-        key: Option<String>,
-        model: Option<String>,
-    },
-    Anki {
-        text: String,
-        language: String,
-        sentence: String,
-        encountered: String,
-        selection: String,
-        translation: String,
-    },
-    Translation {
-        text: String,
-        limit: usize,
-        stream: String,
-    },
-    Endpoint {
-        text: String,
-    },
-    Translate {
-        text: String,
-        endpoint: String,
-        stream: bool,
-    },
     Audio {
         text: String,
         reading: String,
@@ -230,73 +194,6 @@ pub fn serve(path: &Path) -> Result<()> {
             Request::Preferences { preferences } => {
                 engine.library = Library::open(path, Some(&preferences))?;
                 Value::Null
-            }
-            Request::AnkiCheck {
-                endpoint,
-                key,
-                expression,
-                deck,
-                model,
-                fields,
-                allow,
-                duplicates,
-            } => {
-                wordcel_web::anki::Client::new(&endpoint, key, std::time::Duration::from_secs(5))?
-                    .check(&deck, &model, &fields, &expression, allow, &duplicates)?
-                    .options
-            }
-            Request::AnkiCatalog {
-                endpoint,
-                key,
-                model,
-            } => wordcel_web::anki::Client::new(&endpoint, key, std::time::Duration::from_secs(5))?
-                .discover(model.as_deref())?,
-            Request::Anki {
-                text,
-                language,
-                sentence,
-                encountered,
-                selection,
-                translation,
-            } => {
-                let entries = library.lookup(&text, &language, None, None, false)?;
-                let note =
-                    wordcel_web::render::anki::Note::new(&entries, 0).ok_or("Missing entry")?;
-                let mut values =
-                    note.values(&sentence, &encountered, &selection, &translation, |_| true);
-                let rows = library.kanji_rows(entries[0].term.chars().collect())?;
-                values["kanji-details"] = note.kanji_details(&rows).into();
-                values["sentence_furigana"] = note
-                    .sentence_readings(&sentence, (language == "ja").then_some(library))?
-                    .into();
-                values
-            }
-            Request::Translation {
-                text,
-                limit,
-                stream,
-            } => {
-                use wordcel_web::translation::{decode, passages};
-                let mut progress = Vec::new();
-                let result = decode(stream.as_bytes(), true, |s| progress.push(s.to_string()))
-                    .unwrap_or_else(|e| e.to_string());
-                json!([passages(&text, limit), progress, result])
-            }
-            Request::Endpoint { text } => json!(wordcel_web::translation::local_endpoint(&text)),
-            Request::Translate {
-                text,
-                endpoint,
-                stream,
-            } => {
-                use wordcel_web::translation::{agent, translate, Settings};
-                let settings = Settings {
-                    enabled: true,
-                    endpoint,
-                    stream,
-                    model: "test".into(),
-                    ..Default::default()
-                };
-                json!(translate(&agent(), settings, &text, "ja", "en", |_| {})?)
             }
             Request::Audio {
                 text,

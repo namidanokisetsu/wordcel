@@ -59,13 +59,18 @@ article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-gutte
 .from-hover :is(#search,#more) { display:none }
 .from-hover main { margin:0 }
 .from-hover #actions { margin-inline-end:var(--scrollbar) }
-.preview :is(#actions,.entry-actions,.extra-meaning) { display:none !important }
+.preview #actions { display:none }
+/* Keep the first three top-level meanings per dictionary in the preview. */
+:where(.preview) :where([data-preview-meaning],[data-preview-group]):not(
+  :where([data-preview-meaning="1"],[data-preview-meaning="2"],[data-preview-meaning="3"],
+         [data-preview-group="1"],[data-preview-group="2"],[data-preview-group="3"])) { display:none }
 .preview article:not(:lang(ja)) .entry-senses li > :is(ul,ol) { display:none }
-.compact article .example, article.hideGrammar .grammar-label, article.hideInflections .grammar,
-article.hidePartsOfSpeech .part-of-speech { display:none !important }
+:where(.compact article) :where(.example,.example-item,.example-original,.example-translation,.example-credit) { display:none }
+:where(article) :where(.grammar,.grammar-section,.etymology-section) { display:none }
 article:lang(ja) { font-family: var(--font, Japanese), Japanese, Wordcel, sans-serif }
 article:lang(ja) .headword { line-height: 1.2 }
 article:lang(ja) ruby { ruby-align: center }
+:where(article:lang(ja) .headword) rt { display:none }
 article:lang(ar) { font-family: var(--font, Wordcel), Arabic, Wordcel, sans-serif }
 .headword h2 { display: inline }
 .headword .form-link { background:transparent; color:var(--muted); font-size:.9em; margin-inline-start:.35em; padding:0 .2em }
@@ -164,13 +169,11 @@ article::-webkit-scrollbar-thumb:hover { background-color:var(--muted) }
   position:sticky; top:0; z-index:1; background:var(--background,black)
 }
 
-#sections td:not(:first-child) { text-align:center }
 article :is(.part-of-speech, .grammar-label) { display:block }
 article :is(.part-of-speech, .grammar-label, .grammar, .source) { font-size:.8em; line-height:1.45; color:var(--muted) }
 .source small { font-size:inherit }
 .part-of-speech::first-letter { text-transform: uppercase }
 article .example, rt { color:var(--muted) }
-article.inline-examples .examples-section > summary { display:none }
 article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.related) {
   border-inline-start:max(2px,.13em) solid color-mix(in srgb,currentColor 46%,transparent);
   padding-inline-start:.6em; margin-block:.3em
@@ -228,32 +231,26 @@ article .tr-grammar > summary:hover .tr-readings { color:var(--foreground) }
 rt { font-size: var(--ruby,50%) }
 .headword :is(.reading,.pitch-reading,.pitch) { font-size: var(--reading-size,16px) }
 .headword :is(.reading,.pitch-reading) { color:var(--reading,var(--muted)) }
-#translated, article .context { font-size:var(--sentence-size,15px) }
+article .context { font-size:var(--sentence-size,15px) }
 article .context:not([hidden]) { display:block; white-space:pre-wrap; text-align:start; overflow-wrap:anywhere;
   color:var(--muted); background:transparent; padding:0; margin-bottom:.25em; opacity:1 }
-article .context:enabled:hover { text-decoration:underline }
-#popup-buttons, #font-sizes, #custom-colors:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit,minmax(11em,1fr)); gap:0 .6em }
-#font-sizes input { width:5em }
-article.hideRuby .dictionary rt, article.hidePitch .pitch, article:not(.hidePitch) .pitch-reading,
-article.hideFrequency .frequency { display: none }
-#display-options td { text-align: center }
-#display-options th { font-weight: normal }
+body:not(.preview) article [data-speak] { cursor:pointer }
+body:not(.preview) article [data-speak]:hover:not(:has([data-speak]:hover,button:hover,summary:hover)),
+article [data-speak]:focus-visible, article [data-speak].speaking { text-decoration:underline }
+article [data-speak].speaking { background:var(--hover) }
+#read-menu { position:fixed; z-index:5; max-width:100%; max-height:100%; overflow:auto;
+  background:var(--background,black); border:1px solid var(--border); border-radius:.35em; padding:.25em }
+#read-menu button { display:block; width:100%; text-align:start; background:transparent }
+#read-menu button:hover, #read-menu button:focus-visible { background:var(--hover) }
+#read-menu [aria-label="Read with"]:not([hidden])::before { content:"Read with"; display:block; padding:.2em .35em; color:var(--muted) }
+article .pitch-reading { display:none }
 #status:empty { display: none }
 #pages { contain: paint }
 #pages img, #sample img { max-width: 100%; height: auto }
 dialog { color: inherit; background: var(--control); border: 1px solid var(--border); padding: 1em;
   width: min(32rem, 95vw); max-height: 95vh; overflow: auto }
 dialog label:not([hidden]) { display: block; margin-block: .4em }
-#history-list section { padding-block: .4em; border-top: 1px solid var(--border); overflow-wrap: anywhere }
-#history-list button { text-align: start }
-#history-list small { color: var(--muted) }
-#history-panel input[type=checkbox] { min-width: 0 }
-#history-query { min-width: 4em }
 #settings-page #packs h3 { margin:.4em 0; font-weight:600 }
-#recommended-packs > div { display:flex; align-items:center; justify-content:space-between; gap:1em; margin:.45em 0 }
-#recommended-packs button { background:#326ca8; color:white }
-#recommended-packs button:hover:enabled { background:#407fbd }
-#recommended-packs button:disabled { opacity:.55 }
 #packs .buttons { margin-block:.8em }
 #pack-list > div { display: flex; align-items: center; gap: .3em }
 #pack-list label { flex: 1; overflow-wrap: anywhere }
@@ -264,16 +261,9 @@ dialog textarea { display: block; width: 100%; min-height: 4em; resize: vertical
 dialog::backdrop { background: rgb(0 0 0 / 55%) }
 .buttons:not([hidden]) { display: flex; flex-wrap: wrap; gap: .3em }
 
-#anki-fields > div { display: flex; gap: .3em; margin-block: .3em }
-#anki-fields :is(input, select) { flex: 1; min-width: 0 }
 
-#translated { white-space: pre-wrap; max-height: 35%; overflow: auto; overflow-wrap: anywhere; border-top: 1px solid var(--border); padding-block: .4em }
 article .lookup-text { white-space:pre-wrap; font-size:var(--sentence-size,inherit); line-height:1.45 }
-article #translated { max-height:none; overflow:visible; margin-block-start:.5em; line-height:1.45 }
-#translation-close { float: right }
 
-#audio-list > div { display: flex; align-items: center; gap: .4em }
-#audio-list input { min-width: 0 }
 
 .sample-body { height:auto; max-height:min(340px,100%); overflow:hidden }
 .sample-body main { flex:0 1 auto; margin:0; display:flex; flex-direction:column }

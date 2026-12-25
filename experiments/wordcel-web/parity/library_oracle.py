@@ -24,59 +24,6 @@ with closing(SearchEngine(sys.argv[1])) as engine:
                 for path, meta, _ in db.packs])
         elif kind == "preferences":
             result = db.set_preferences(request["preferences"])
-        elif kind == "anki_check":
-            from wordcel.anki import AnkiClient, AnkiSettings
-            duplicates = request["duplicates"]
-            client = AnkiClient(AnkiSettings(enabled=True, endpoint=request["endpoint"], api_key=request["key"],
-                deck=request["deck"], model=request["model"], fields=request["fields"],
-                duplicate_action="allow" if request["allow"] else "prevent", duplicate_scope=duplicates["scope"],
-                duplicate_decks=duplicates["decks"], check_all_models=duplicates["all_models"]))
-            client.check(request["expression"])
-            result = client._duplicate_options()
-        elif kind == "anki_catalog":
-            from wordcel.anki import AnkiClient, AnkiSettings
-            client = AnkiClient(AnkiSettings(endpoint=request["endpoint"], api_key=request["key"]))
-            if model := request.get("model"):
-                from wordcel.anki import suggest_fields
-                names = client.names("modelFieldNames", modelName=model)
-                result = dict(model=model, fields=names, suggestions=list(suggest_fields(names).values()))
-            else:
-                decks, models = client.catalog()
-                result = dict(decks=decks, models=models)
-        elif kind == "anki":
-            from wordcel.anki import note_values, sentence_readings
-            entries = db.lookup(request.pop("text"), request.pop("language"))
-            readings = sentence_readings(request["sentence"], entries, db if entries[0].language == "ja" else None)
-            os.environ["QT_QPA_PLATFORM"]="offscreen"
-            from PyQt6.QtWidgets import QApplication
-            application = QApplication.instance() or QApplication([])
-            from wordcel.gui.anki import _AnkiGlossConverter
-            result = note_values(entries, **request, furigana=readings, converter=_AnkiGlossConverter())
-            from wordcel.gui.kanji_panel import render_kanji_export
-            result["kanji-details"] = render_kanji_export(db.kanji_info(entries[0].term), entries[0].term)
-        elif kind == "translation":
-            from io import BytesIO
-            from threading import Event
-            from wordcel.dictionary.translation import translation_passages
-            from wordcel.dictionary.translation_stream import read_translation
-            progress = []
-            try:
-                response = read_translation(BytesIO(request["stream"].encode()), Event(), progress.append)
-            except RuntimeError as error:
-                response = str(error)
-            result = [list(translation_passages(request["text"], request["limit"])), progress, response]
-        elif kind == "endpoint":
-            from wordcel.dictionary.translation import local_endpoint
-            try:
-                result = local_endpoint(request["text"])
-            except ValueError:
-                result = None
-        elif kind == "translate":
-            from wordcel.dictionary.translation import LocalTranslator, TranslationSettings
-            translator = LocalTranslator(sys.argv[1])
-            translator.settings_override = TranslationSettings(provider="custom", endpoint=request["endpoint"],
-                                                               stream=request["stream"], model="test").validated()
-            result = translator.translate(request["text"], "ja", "en", on_text=lambda _: None)
         elif kind == "audio":
             from wordcel.audio.repository import AudioRepository
             with closing(AudioRepository()) as audio:

@@ -67,6 +67,34 @@ pub fn installed() -> bool {
     })
 }
 
+pub fn runtime_available() -> bool {
+    directory().is_ok_and(|dir| runtime(&dir).is_file())
+}
+
+pub fn init_runtime() -> Result<()> {
+    static INITIALIZED: Mutex<bool> = Mutex::new(false);
+    let mut initialized = INITIALIZED
+        .lock()
+        .map_err(|_| "ONNX runtime unavailable.")?;
+    if *initialized {
+        return Ok(());
+    }
+    let library = runtime(&directory()?);
+    #[cfg(windows)]
+    {
+        use sha2::{Digest, Sha256};
+        let digest = Sha256::digest(std::fs::read(&library)?);
+        if format!("{digest:x}")
+            != "443c0065fcdba17618ddef05050308f4b471893c5c7da0337d6957c9073ad8a7"
+        {
+            return Err("Unexpected ONNX runtime.".into());
+        }
+    }
+    ort::init_from(library)?.commit();
+    *initialized = true;
+    Ok(())
+}
+
 pub fn prepare() -> Result<()> {
     let mut slot = ENGINE.lock().map_err(|_| "OCR unavailable.")?;
     if slot.is_some() {
@@ -80,17 +108,7 @@ pub fn prepare() -> Result<()> {
     if alphabet.len() != 18710 {
         return Err("Unexpected recognition alphabet.".into());
     }
-    #[cfg(windows)]
-    {
-        use sha2::{Digest, Sha256};
-        let digest = Sha256::digest(std::fs::read(dir.join(RUNTIME))?);
-        if format!("{digest:x}")
-            != "443c0065fcdba17618ddef05050308f4b471893c5c7da0337d6957c9073ad8a7"
-        {
-            return Err("Unexpected OCR runtime.".into());
-        }
-    }
-    ort::init_from(runtime(&dir))?.commit();
+    init_runtime()?;
     let load = |name: &str| -> Result<Session> {
         Ok(Session::builder()?
             .with_intra_threads(4)?

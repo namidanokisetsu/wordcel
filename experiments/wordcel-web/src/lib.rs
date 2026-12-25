@@ -1,15 +1,12 @@
-pub mod anki;
 mod arabic;
 pub mod audio;
 pub mod deconjugator;
 pub mod forms;
-pub mod history;
 pub mod import;
 pub mod inventory;
 pub mod japanese;
 pub mod language;
 pub mod lookup;
-pub mod loopback;
 pub mod media;
 pub mod ocr;
 mod pointed;
@@ -17,7 +14,6 @@ pub mod region;
 pub mod render;
 pub mod romaji;
 pub mod search;
-pub mod translation;
 pub mod turkish;
 
 use rusqlite::{Connection, ToSql};

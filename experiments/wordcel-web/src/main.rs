@@ -15,7 +15,7 @@ mod shortcuts;
 mod tray;
 
 use popup_window::{HoverAnchor, PopupWindow};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::Value;
 use std::borrow::Cow;
 use tao::dpi::LogicalSize;
@@ -33,23 +33,16 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
             "text/html; charset=utf-8",
             include_bytes!("../ui/index.html"),
         ),
-        "/translation.js" => (
-            "application/javascript",
-            include_bytes!("../ui/translation.js"),
-        ),
+        "/audio.js" => ("application/javascript", include_bytes!("../ui/audio.js")),
         "/appearance.js" => (
             "application/javascript",
             include_bytes!("../ui/appearance.js"),
         ),
-        "/audio.js" => ("application/javascript", include_bytes!("../ui/audio.js")),
-        "/anki.js" => ("application/javascript", include_bytes!("../ui/anki.js")),
-        "/history.js" => ("application/javascript", include_bytes!("../ui/history.js")),
         "/settings.js" => (
             "application/javascript",
             include_bytes!("../ui/settings.js"),
         ),
         "/popup.js" => ("application/javascript", include_bytes!("../ui/popup.js")),
-        "/layouts.js" => ("application/javascript", include_bytes!("../ui/layouts.js")),
         "/popup.css" => ("text/css", include_bytes!("../ui/popup.css")),
         "/settings.css" => ("text/css", include_bytes!("../ui/settings.css")),
         "/preview.js" => ("application/javascript", include_bytes!("../ui/preview.js")),
@@ -82,27 +75,6 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
         .header("X-Content-Type-Options", "nosniff")
         .body(Cow::Borrowed(data))
         .unwrap()
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Layout {
-    html: String,
-    css: String,
-    #[serde(default)]
-    dictionaries: std::collections::BTreeMap<String, DictionaryStyle>,
-    #[serde(default)]
-    hide_labels: bool,
-    #[serde(default)]
-    hide_examples: bool,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct DictionaryStyle {
-    css: String,
-    hide_labels: Option<bool>,
-    hide_examples: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -195,33 +167,17 @@ enum Action {
         name: String,
         target: String,
     },
-    TranslationSettings {
-        owner: String,
-        settings: wordcel_web::translation::Settings,
-    },
-    Translate {
-        id: u64,
-        text: String,
-        source: String,
-        target: String,
-        profile: String,
-    },
-    CancelTranslation,
-    DictionaryUpdates {
-        owner: String,
-        requested: Option<Value>,
+    QuickSetup {
+        language: String,
+        name: String,
     },
     #[serde(skip)]
-    UpdatesDone {
-        rows: Value,
-        install: bool,
+    SetupDone {
+        language: String,
+        name: String,
+        dictionary: Option<String>,
+        error: Option<String>,
     },
-    DownloadDictionary {
-        owner: String,
-        id: String,
-    },
-    #[serde(skip)]
-    DownloadDone(Option<String>),
     BundlePick {
         export: bool,
     },
@@ -235,18 +191,6 @@ enum Action {
         export: bool,
         error: Option<String>,
     },
-    ModelPick,
-    ModelRemove {
-        profile: String,
-    },
-    ModelDownload {
-        profile: String,
-        backend: String,
-    },
-    #[serde(skip)]
-    ModelFile(std::path::PathBuf),
-    #[serde(skip)]
-    ModelDone(std::result::Result<String, String>),
     AudioPick,
     #[serde(skip)]
     AudioFile(std::path::PathBuf),
@@ -258,58 +202,23 @@ enum Action {
     AudioSources {
         owner: String,
         playback: Option<desktop::Playback>,
-        enabled: Option<Vec<String>>,
+        preferred: Option<String>,
+        #[serde(default)]
+        remove: bool,
     },
     Play {
-        language: Option<String>,
         profile: Option<String>,
         request: u64,
-        term: String,
-        reading: String,
-        source: Option<String>,
+        audio: desktop::AudioRequest,
     },
-    AnkiSettings {
-        owner: String,
-        settings: desktop::anki::Settings,
-    },
-    AnkiBrowse {
-        request: u64,
-        endpoint: String,
-        key: Option<String>,
-        model: Option<String>,
-    },
-    AnkiCheck {
-        token: u64,
-    },
-    AnkiSave {
-        open: Option<Vec<u64>>,
-        clip: Option<u64>,
-        token: u64,
-        group: usize,
-        selection: String,
-        translation: String,
-        request: u64,
-    },
-    HistorySettings {
-        settings: desktop::history::Settings,
-    },
-    Record {
-        token: u64,
-        mode: String,
-    },
-    Browse {
-        revision: u64,
-        text: String,
-        language: String,
-        offset: usize,
-    },
-    ClearHistory,
-    Forget {
-        id: i64,
-    },
+    StopAudio,
     Ready,
     #[serde(skip)]
     SettingsReady,
+    Trace {
+        phase: String,
+        text: String,
+    },
     Painted {
         id: u64,
         elapsed: f64,
@@ -325,12 +234,10 @@ enum Action {
         offset: usize,
         #[serde(default)]
         vertical: bool,
-        restored: Option<(String, usize, usize)>,
     },
-    Preset {
-        language: String,
-        name: String,
-        layout: Option<Layout>,
+    PopupCss {
+        profile: String,
+        open: bool,
     },
     Pin {
         pinned: bool,
@@ -348,9 +255,9 @@ enum Message {
     Resize(tao::window::ResizeDirection),
     Blur,
     Settings(bool),
-    Activate(instance::Launch, bool),
+    Activate(instance::Launch),
     #[cfg(any(windows, target_os = "macos"))]
-    Selected(u64, String, bool),
+    Selected(u64, String),
     #[cfg(any(windows, target_os = "macos"))]
     Shortcut(u32),
     #[cfg(any(windows, target_os = "macos"))]
@@ -362,7 +269,6 @@ enum Message {
     #[cfg(any(windows, target_os = "macos"))]
     Live(u64, scan::live::Event),
     PickBundle(bool),
-    PickModel,
     PickAudio,
     PickArchives(String, Option<String>),
     Result(Value),
@@ -446,9 +352,6 @@ fn build_view(
                 Action::BundlePick { export } if writable => {
                     let _ = actions.send_event(Message::PickBundle(export));
                 }
-                Action::ModelPick if writable => {
-                    let _ = actions.send_event(Message::PickModel);
-                }
                 Action::AudioPick => {
                     let _ = actions.send_event(Message::PickAudio);
                 }
@@ -514,7 +417,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     else {
         return Ok(());
     };
-    options.migrate()?;
     let mut owner = Some(owner);
     let event_loop = EventLoopBuilder::<Message>::with_user_event().build();
     let background = options.background;
@@ -683,7 +585,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                     Some(selection::Action::Read) => {
-                        selection.start(&window, activation.clone(), false, true)
+                        selection.start(&window, activation.clone(), true)
                     }
                     None => {}
                 }
@@ -763,7 +665,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     held = false;
                 }
                 match action {
-                    Control::Start(language, keys, screenshot, automatic) if live.is_none() => {
+                    Control::Start(language, keys, automatic) if live.is_none() => {
                         if automatic && (window.is_visible() || area.busy() || !keys.background()) {
                             let _ = view.evaluate_script("window.endScan()");
                             return;
@@ -787,7 +689,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         live = Some(scan::live::Session::start(
                             language,
                             keys,
-                            screenshot,
                             automatic,
                             restore_search,
                             region,
@@ -857,7 +758,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                     Control::Hide => {
-                        let _ = view.evaluate_script("visits.reset()");
                         shown = 0;
                         scan::live::visible(&window, false);
                     }
@@ -933,7 +833,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let _ = activation.send_event(Message::Tray("search".into()));
             }
             #[cfg(any(windows, target_os = "macos"))]
-            Event::UserEvent(Message::Selected(id, text, translate)) => {
+            Event::UserEvent(Message::Selected(id, text)) => {
                 if selection.generation == id && !window.is_focused() {
                     if selection.passive {
                         if !text.is_empty()
@@ -943,17 +843,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             && HoverAnchor::place_selection(&window, corner_size).is_some()
                         {
                             let _ = view.evaluate_script(&format!(
-                                "window.activateSearch({},false,true)",
+                                "window.activateSearch({},true)",
                                 serde_json::json!(text)
                             ));
                             scan::live::visible(&window, true);
                         }
                         return;
                     }
-                    let _ = activation.send_event(Message::Activate(
-                        instance::Launch { text, scan: false },
-                        translate,
-                    ));
+                    let _ = activation
+                        .send_event(Message::Activate(instance::Launch { text, scan: false }));
                 }
             }
             #[cfg(any(windows, target_os = "macos"))]
@@ -970,14 +868,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         })
                     {
                         let _ = view.evaluate_script("window.toggleSearch()");
-                    } else if matches!(action.as_str(), "search" | "translate")
-                        && !window.is_focused()
-                    {
-                        selection.start(&window, activation.clone(), action == "translate", false);
+                    } else if action == "search" && !window.is_focused() {
+                        selection.start(&window, activation.clone(), false);
                     } else if action == "search" && live.is_none() && window.is_visible() {
                         let _ = view.evaluate_script("window.toggleSearch()");
-                    } else if action == "translate" {
-                        let _ = view.evaluate_script("window.translateCurrent()");
                     } else if let Some(session) = live.as_ref().filter(|_| action == "scan") {
                         let _ = activation
                             .send_event(Message::Live(session.id, scan::live::Event::End(None)));
@@ -1032,6 +926,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let _ = commands.send(Action::Close);
                     }
                     "hide" => {
+                        let _ = view.evaluate_script("window.stopPlayback()");
                         if let Some(session) = &live {
                             let _ = activation.send_event(Message::Live(
                                 session.id,
@@ -1083,34 +978,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             text: String::new(),
                             scan: action == "scan",
                         };
-                        let _ = activation.send_event(Message::Activate(request, false));
+                        let _ = activation.send_event(Message::Activate(request));
                     }
                     "more" => {
                         let _ = activation.send_event(Message::Settings(true));
                     }
-                    "visits" => {
-                        if let Some(session) = &live {
-                            let _ = activation.send_event(Message::Live(
-                                session.id,
-                                scan::live::Event::End(None),
-                            ));
-                            let _ = activation.send_event(Message::Tray(action));
-                        } else {
-                            if let Some(icon) = &tray {
-                                if !window.is_visible() {
-                                    icon.place(&window, corner_size);
-                                }
-                            }
-                            window.set_minimized(false);
-                            window.set_visible(true);
-                            window.set_focus();
-                            let _ = view.evaluate_script(&format!("window.openPanel('{action}')"));
-                        }
-                    }
                     _ => {}
                 }
             }
-            Event::UserEvent(Message::Activate(request, translate)) => {
+            Event::UserEvent(Message::Activate(request)) => {
                 #[cfg(any(windows, target_os = "macos"))]
                 area.cancel(&window);
                 #[cfg(any(windows, target_os = "macos"))]
@@ -1122,7 +998,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if !request.scan {
                         let _ = live_proxy
                             .send_event(Message::Live(session.id, scan::live::Event::End(None)));
-                        let _ = live_proxy.send_event(Message::Activate(request, translate));
+                        let _ = live_proxy.send_event(Message::Activate(request));
                     }
                     return;
                 }
@@ -1139,7 +1015,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     window.set_visible(true);
                     window.set_focus();
                     let _ = view.evaluate_script(&format!(
-                        "window.activateSearch({},{translate})",
+                        "window.activateSearch({})",
                         serde_json::json!(request.text)
                     ));
                 }
@@ -1156,15 +1032,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if let Some(path) = file {
                         let _ = commands.send(Action::BundleFile { path, export });
                     }
-                }
-            }
-            Event::UserEvent(Message::PickModel) => {
-                #[cfg(any(windows, target_os = "macos"))]
-                if let Some(path) = rfd::FileDialog::new()
-                    .add_filter("GGUF", &["gguf"])
-                    .pick_file()
-                {
-                    let _ = commands.send(Action::ModelFile(path));
                 }
             }
             Event::UserEvent(Message::PickAudio) => {
@@ -1278,7 +1145,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         .pinned
                         .store(pinned, std::sync::atomic::Ordering::SeqCst);
                     if session.excluded {
-                        scan::live::exclude(&window, !pinned);
+                        scan::live::exclude(&window, !pinned || session.copies_automatically());
                     }
                     #[cfg(windows)]
                     if pinned {
@@ -1374,7 +1241,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     shown = 0;
                     if data["miss"] == true {
                         scan::live::visible(&window, false);
-                        let _ = view.evaluate_script("visits.reset()");
                         return;
                     }
                 }
@@ -1512,7 +1378,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let proxy = activation.clone();
                         std::thread::spawn(move || loop {
                             if let Ok(request) = server.next() {
-                                if proxy.send_event(Message::Activate(request, false)).is_err() {
+                                if proxy.send_event(Message::Activate(request)).is_err() {
                                     break;
                                 }
                             }
@@ -1522,26 +1388,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if let Some((page, _)) = &settings_window {
                     if !matches!(
                         data["type"].as_str(),
-                        Some(
-                            "init"
-                                | "result"
-                                | "scan"
-                                | "clip"
-                                | "ankiStatus"
-                                | "ankiSaved"
-                                | "translationResult"
-                        )
+                        Some("init" | "result" | "scan" | "clip" | "audioChoices")
                     ) {
                         let _ = page.evaluate_script(&format!("window.receive({data})"));
                     }
                 }
-                let test = if data["type"] == "init" && data["ankiProbe"] == true {
-                    include_str!("../parity/anki_probe.js")
-                } else {
-                    ""
-                };
-                if let Err(error) = view.evaluate_script(&format!("window.receive({data});{test}"))
-                {
+                if let Err(error) = view.evaluate_script(&format!("window.receive({data})")) {
                     eprintln!("Web view: {error}");
                     *control = ControlFlow::Exit;
                 }

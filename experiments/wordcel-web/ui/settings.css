@@ -54,7 +54,6 @@
 #settings-page summary:hover { color:var(--accent) }
 #settings-page #profile-editor > details + details { border-top:1px solid var(--border); padding-top:.7em; margin-top:.8em }
 #settings-page #profile-editor > details > summary { font-size:1.1em }
-#settings-page #profile-editor :is(#appearance,#display-options) > summary { list-style:none }
 #tools #profile-editor label:not([hidden]) { display:flex; align-items:center; justify-content:space-between; gap:.6em; min-height:2.1em }
 #tools #profile-editor input[type=checkbox] {
   flex:none; order:1; appearance:none; padding:3px; margin:0; width:34px; height:20px; border-radius:12px; background:#686b74;
@@ -67,19 +66,15 @@
 #tools #zoom #scale-range { max-width:9em; border:none; padding:0; accent-color:var(--accent); cursor:pointer }
 #tools #profile-editor input[type=number] { width:5.5em; flex:none }
 #tools #profile-editor input:is([type=text],:not([type])) { max-width:60% }
-#tools #font-sizes, #tools #popup-buttons { grid-template-columns:1fr; gap:0 }
-#tools #profile-editor #popup-buttons label, #tools #font-sizes label { margin-block:.2em }
 #tools:not([data-page=ocr]) .ocr,
-#tools:not([data-page=popup]) #profile-editor > details, #tools:not([data-page=switching]) #profile-editor > .buttons,
-#tools:not(.show-pinned) #profile-editor .on-pin:not([hidden]), #tools.show-pinned #profile-editor .on-hover:not([hidden]),
-#tools:not([data-page=ocr]) #reset-lookup, #tools :is(#cancel-profile,#cancel-keys,#audio-close,#translation-cancel,#anki-close,#cancel-layout) { display:none }
+#tools:not([data-page=popup]) #profile-editor > :is(section,details), #tools:not([data-page=switching]) #profile-editor > .buttons,
+#tools:not([data-page=ocr]) #reset-lookup, #tools :is(#cancel-profile,#cancel-keys,#audio-close) { display:none }
 #tools:not([data-page=startup]) #profile-editor label.startup:not([hidden]),
 #tools:not([data-page=switching]) #profile-editor label.switching:not([hidden]),
 #tools:not([data-page=lookup]) #profile-editor label.lookup:not([hidden]) { display:none }
 #tools[data-page=switching] #profile-editor > #profile-reset { display:block }
 #tools-close { grid-column:2; grid-row:2; margin:.8em 2em 1.1em; justify-self:end; min-width:6em }
 #reset-lookup { grid-column:2; grid-row:2; margin:.8em 2em 1.1em; justify-self:start }
-#tools #editor textarea { width:100%; min-height:8em; font:14px/1.5 Consolas,monospace; color:inherit; background:#141519 }
 #storage-list p { padding:.85em 0; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; gap:.8em; overflow-wrap:anywhere }
 #storage-list span { white-space:nowrap; color:var(--secondary); font-variant-numeric:tabular-nums }
 #storage-list { margin:1em 0 }
@@ -107,8 +102,5 @@
   #settings-content { padding:1em }
 }
 
-#editor .buttons { align-items:center; gap:.7em }
-#tools #editor label { margin-block:.45em }
-#tools #editor #layout-error:not(:empty) { color:#ffb6ac }
 #settings-page > dialog:focus-visible { outline:none }
 #settings-page #storage-total { margin:0 0 1.25em; font-size:1.24em }
