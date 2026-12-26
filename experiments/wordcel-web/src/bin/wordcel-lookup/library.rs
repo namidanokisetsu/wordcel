@@ -51,6 +51,8 @@ enum Request {
         suggestions: bool,
         suggestion_limit: Option<usize>,
         context: Option<(String, usize, usize)>,
+        #[serde(default)]
+        render: bool,
     },
     Romaji {
         text: String,
@@ -147,6 +149,7 @@ pub fn serve(path: &Path) -> Result<()> {
                 suggestions,
                 suggestion_limit,
                 context,
+                render,
             } => {
                 if morphology {
                     engine.prepare_turkish()?;
@@ -154,7 +157,7 @@ pub fn serve(path: &Path) -> Result<()> {
                 if suggestions && foreign == "tr" {
                     engine.prepare_suggestions()?;
                 }
-                serde_json::to_value(engine.query(
+                let result = engine.query(
                     &text,
                     &foreign,
                     &partner,
@@ -169,7 +172,18 @@ pub fn serve(path: &Path) -> Result<()> {
                         ),
                         context: context.as_ref().map(|(s, a, b)| (s.as_str(), *a, *b)),
                     },
-                )?)?
+                )?;
+                if render {
+                    let (html, entries) =
+                        wordcel_web::render::render(&result, &mut Default::default(), false);
+                    let entries: Vec<_> = entries
+                        .into_iter()
+                        .map(|(term, reading)| json!({ "term": term, "reading": reading }))
+                        .collect();
+                    json!({ "html": html, "entries": entries, "message": result.message })
+                } else {
+                    serde_json::to_value(result)?
+                }
             }
             Request::Romaji { text } => serde_json::to_value(
                 wordcel_web::romaji::candidates(&text)
