@@ -480,8 +480,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut shortcuts = shortcuts::Owner::start(activation.clone());
     #[cfg(any(windows, target_os = "macos"))]
     let mut selection = selection::Capture::default();
-    #[cfg(any(windows, target_os = "macos"))]
-    let mut gestures: Option<selection::Gestures> = None;
     let mut popup = PopupWindow::default();
     let mut settings_window: Option<(wry::WebView, tao::window::Window)> = None;
     let mut transfers = None::<serde_json::Value>;
@@ -516,7 +514,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .as_ref()
             .filter(|(_, panel)| panel.is_focused());
         #[cfg(any(windows, target_os = "macos"))]
-        if (trigger.is_some() && live.is_none() && !window.is_visible()) || gestures.is_some() {
+        if trigger.is_some() && live.is_none() && !window.is_visible() {
             *control = ControlFlow::WaitUntil(
                 std::time::Instant::now() + std::time::Duration::from_millis(12),
             );
@@ -579,31 +577,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let _ = view.evaluate_script("window.beginHold()");
                 }
                 held = down;
-            }
-        }
-        #[cfg(any(windows, target_os = "macos"))]
-        if let Some(listener) = &mut gestures {
-            if matches!(event, Event::NewEvents(_)) {
-                let action = listener.poll(|| {
-                    live.is_none()
-                        && !area.busy()
-                        && focused_settings.is_none()
-                        && (!window.is_visible()
-                            || (!window.is_focused() && !popup_window::contains_cursor(&window)))
-                });
-                match action {
-                    Some(selection::Action::Press) => {
-                        selection.generation += 1;
-                        if window.is_visible() {
-                            scan::live::visible(&window, false);
-                            window.set_visible(false);
-                        }
-                    }
-                    Some(selection::Action::Read) => {
-                        selection.start(&window, activation.clone(), true)
-                    }
-                    None => {}
-                }
             }
         }
         #[cfg(any(windows, target_os = "macos"))]
@@ -844,21 +817,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(Message::Selected(id, text)) => {
                 if selection.generation == id && !window.is_focused() {
-                    if selection.passive {
-                        if !text.is_empty()
-                            && live.is_none()
-                            && !area.busy()
-                            && !window.is_visible()
-                            && HoverAnchor::place_selection(&window, corner_size).is_some()
-                        {
-                            let _ = view.evaluate_script(&format!(
-                                "window.activateSearch({},true)",
-                                serde_json::json!(text)
-                            ));
-                            scan::live::visible(&window, true);
-                        }
-                        return;
-                    }
                     let _ = activation
                         .send_event(Message::Activate(instance::Launch { text, scan: false }));
                 }
@@ -886,7 +844,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     {
                         let _ = view.evaluate_script("window.toggleSearch()");
                     } else if action == "search" && !window.is_focused() {
-                        selection.start(&window, activation.clone(), false);
+                        selection.start(&window, activation.clone());
                         #[cfg(windows)]
                         if live.is_none() && !window.is_visible() && !area.busy() {
                             if let Some(icon) = &tray {
@@ -1308,8 +1266,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         indicator.tick(control);
                     }
                     selection.generation += 1;
-                    gestures = (enable_tray && data["profiles"][id]["automaticSelection"] == true)
-                        .then(selection::Gestures::default);
                     if enable_tray && data.get("scanKeys").is_some() {
                         let keys = serde_json::from_value::<scan::live::Keys>(
                             data["scanKeys"][id].clone(),
@@ -1364,13 +1320,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         area.saved = serde_json::from_value(data["hoverRegion"].take()).ok();
                         if data["startHover"] == true && area.restore(&window) {
                             data["startScan"] = true.into();
-                        }
-                    }
-                    #[cfg(target_os = "macos")]
-                    if gestures.is_some() {
-                        if let Some(error) = selection::permission_error() {
-                            data["shortcutError"] = error.into();
-                            gestures = None;
                         }
                     }
                     if enable_tray {

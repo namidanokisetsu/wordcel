@@ -56,7 +56,7 @@ Use **Active profile** in Settings to switch profiles. Changes save automaticall
 | Setting | Where |
 | --- | --- |
 | OCR model and hover-area copying | **Screen OCR** |
-| Selected text and cross-profile search | **Shortcuts > Text lookup options** |
+| Cross-profile search and selection in Japanese results | **Shortcuts > Text lookup options** |
 | Import one or more ZIPs, remove dictionaries, or check their sizes | **Dictionaries** |
 | Keyboard and mouse shortcuts | **Shortcuts** |
 | Theme, text size and cursor grace area | **Popup** |

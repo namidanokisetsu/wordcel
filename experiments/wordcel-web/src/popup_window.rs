@@ -16,17 +16,6 @@ pub struct HoverAnchor {
 }
 
 impl HoverAnchor {
-    #[cfg(any(windows, target_os = "macos"))]
-    pub fn place_selection(window: &Window, size: [u32; 2]) -> Option<()> {
-        let (screen, point) = crate::scan::Display::pointer().ok()?;
-        let anchor: Self = serde_json::from_value(screen.anchor(point, false)).ok()?;
-        let size = size.map(i64::from);
-        let [x, y, w, h] = anchor.placement().geometry(size, size)?;
-        window.set_outer_position(anchor.position(x, y));
-        window.set_inner_size(LogicalSize::new(w as f64, h as f64));
-        Some(())
-    }
-
     fn position(&self, x: i64, y: i64) -> Position {
         #[cfg(target_os = "windows")]
         {

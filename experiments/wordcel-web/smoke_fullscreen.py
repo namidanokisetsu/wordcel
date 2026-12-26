@@ -134,8 +134,7 @@ def main(turkish=False, video=False):
             y = rect.top + 3 * (rect.bottom - rect.top) // 4
             assert user.SetCursorPos(x,y)
         create_library(root / "dictionaries")
-        settings = {"profiles":{"en":{"automaticSelection":True}},
-                    "audio":{"en":{"playback":{"volume":0}}},
+        settings = {"audio":{"en":{"playback":{"volume":0}}},
                     "scanKeys": {"en": {"hold":"F8", "pin":"F9", "dismiss":"F10", "reserve":True,"auto_copy":True}},
                     "shortcuts": {"en": {"search":"F7", "grab":"F6", "hover":"F5", "copyHover":"F4"}}}
         if turkish:
@@ -390,22 +389,6 @@ def main(turkish=False, video=False):
                 user.keybd_event(0x77, 0, 2, 0)
             assert wait(lambda: not visible() and not reserved()) and focused(), "Release did not return to tray"
             print("Hold from tray and release without activation passed", flush=True)
-            result_start = len(events("result"))
-            sequence = user.GetClipboardSequenceNumber()
-            user.SetFocus(field)
-            assert user.SetWindowTextW(field, "run")
-            user.SetCursorPos(rect.left + 2, rect.top + 10)
-            user.mouse_event(2, 0, 0, 0, 0)
-            try:
-                wait(lambda: False, .1)
-                user.SetCursorPos(rect.left + 150, rect.top + 10)
-                wait(lambda: False, .1)
-            finally:
-                user.mouse_event(4, 0, 0, 0, 0)
-            assert wait(visible) and focused(), "Automatic selection changed focus or did not open"
-            assert wait(lambda: observed("result", "run", result_start)), "Selected text was not looked up"
-            assert sequence == user.GetClipboardSequenceNumber(), "Automatic lookup changed clipboard"
-            print("Passive selection opened without activation or clipboard mutation", flush=True)
             user.SetFocus(wintypes.HWND(target))
             app.clipboard().setText("retained")
             def copy_selected(event):

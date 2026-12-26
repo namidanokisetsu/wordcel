@@ -4,7 +4,6 @@ use super::*;
 #[serde(default)]
 pub struct LookupPrefs {
     pub selection: bool,
-    pub automatic: bool,
     pub all: bool,
     pub paddle: bool,
     pub refresh: Option<bool>,
@@ -202,7 +201,7 @@ impl Desktop {
     pub(super) fn descriptions(&self) -> Value {
         let mut out = json!({});
         for id in &self.profiles {
-            out[id] = json!({"display":self.display_prefs(id),"styles":self.popup_styles(id),"language":self.language(id),"target":self.partner(id),"name":self.settings["profiles"][id]["name"],"paddle":self.paddle(id),"paddleInstalled":self.paddle_installed,"searchAll":self.settings["profiles"][id]["searchAll"]==true,"automaticSelection":self.settings["profiles"][id]["automaticSelection"]==true,"selection":self.settings["profiles"][id]["selection"]==true});
+            out[id] = json!({"display":self.display_prefs(id),"styles":self.popup_styles(id),"language":self.language(id),"target":self.partner(id),"name":self.settings["profiles"][id]["name"],"paddle":self.paddle(id),"paddleInstalled":self.paddle_installed,"searchAll":self.settings["profiles"][id]["searchAll"]==true,"selection":self.settings["profiles"][id]["selection"]==true});
         }
         out
     }
@@ -229,7 +228,6 @@ impl Desktop {
     ) -> Result<()> {
         let LookupPrefs {
             selection,
-            automatic,
             all,
             paddle,
             refresh,
@@ -251,7 +249,6 @@ impl Desktop {
             "lookup" => {
                 let profile = &mut next["profiles"][id];
                 profile["selection"] = selection.into();
-                profile["automaticSelection"] = automatic.into();
                 profile["searchAll"] = all.into();
                 profile["paddle"] = (paddle && self.language(id) == "tr").into();
                 #[cfg(any(windows, target_os = "macos"))]
@@ -330,7 +327,7 @@ impl Desktop {
                             }
                         }
                     }
-                    next["profiles"][&active] = json!({"language":language,"name":name,"target":target,"selection":selection,"paddle":paddle && language=="tr","searchAll":all,"automaticSelection":automatic && op!="new","display":display});
+                    next["profiles"][&active] = json!({"language":language,"name":name,"target":target,"selection":selection,"paddle":paddle && language=="tr","searchAll":all,"display":display});
                 }
             }
             _ => return Err("Unknown profile action.".into()),

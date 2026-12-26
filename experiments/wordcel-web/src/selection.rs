@@ -1,8 +1,6 @@
 #[cfg(windows)]
 mod copy;
-mod gestures;
 use crate::Message;
-pub use gestures::{Action, Gestures};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc, Arc,
@@ -14,17 +12,10 @@ use tao::event_loop::EventLoopProxy;
 pub struct Capture {
     busy: Arc<AtomicBool>,
     pub generation: u64,
-    pub passive: bool,
 }
 
 impl Capture {
-    pub fn start(
-        &mut self,
-        _window: &tao::window::Window,
-        proxy: EventLoopProxy<Message>,
-        passive: bool,
-    ) {
-        self.passive = passive;
+    pub fn start(&mut self, _window: &tao::window::Window, proxy: EventLoopProxy<Message>) {
         self.generation += 1;
         let id = self.generation;
         if self.busy.swap(true, Ordering::SeqCst) {
@@ -35,7 +26,7 @@ impl Capture {
         let busy = self.busy.clone();
         #[cfg(windows)]
         let owner = tao::platform::windows::WindowExtWindows::hwnd(_window);
-        let timeout = if cfg!(windows) && !passive { 250 } else { 450 };
+        let timeout = if cfg!(windows) { 250 } else { 450 };
         #[cfg(windows)]
         let source =
             unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow().0 as isize };
@@ -44,9 +35,6 @@ impl Capture {
             #[cfg(windows)]
             let result = selected(windows::Win32::Foundation::HWND(source as _))
                 .or_else(|| {
-                    if passive {
-                        return None;
-                    }
                     copy::read(
                         windows::Win32::Foundation::HWND(source as _),
                         owner,
@@ -165,16 +153,6 @@ fn selected(source: windows::Win32::Foundation::HWND) -> Option<String> {
 #[link(name = "ApplicationServices", kind = "framework")]
 extern "C" {
     fn AXIsProcessTrusted() -> bool;
-}
-
-#[cfg(target_os = "macos")]
-pub fn permission_error() -> Option<&'static str> {
-    use objc2_core_graphics::{CGPreflightListenEventAccess, CGRequestListenEventAccess};
-    if !CGPreflightListenEventAccess() && !CGRequestListenEventAccess() {
-        return Some("Allow Input Monitoring for Wordcel in System Settings.");
-    }
-    (!unsafe { AXIsProcessTrusted() })
-        .then_some("Allow Accessibility for Wordcel in System Settings.")
 }
 
 #[cfg(target_os = "macos")]

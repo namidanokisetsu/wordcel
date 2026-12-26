@@ -1073,7 +1073,6 @@ mod tests {
             "ja",
             LookupPrefs {
                 selection: true,
-                automatic: true,
                 all: true,
                 ..Default::default()
             },
@@ -1095,7 +1094,7 @@ mod tests {
             ["tr", "ja", "en", copy.as_str()]
         );
         assert_eq!(app.descriptions()[&copy]["selection"], true);
-        assert_eq!(app.descriptions()[&copy]["automaticSelection"], true);
+        assert_eq!(app.descriptions()[&copy]["searchAll"], true);
         assert_eq!(app.descriptions()["ja"]["selection"], false);
         app.change_profile(
             &copy,
@@ -1120,7 +1119,7 @@ mod tests {
         );
         assert_eq!(saved.display_prefs(&copy).cursor_close_margin, 40);
         assert_eq!(saved.display_prefs("ja").cursor_close_margin, 60);
-        assert_eq!(saved.descriptions()[&copy]["automaticSelection"], false);
+        assert_eq!(saved.descriptions()[&copy]["searchAll"], false);
         assert_eq!(saved.descriptions()[&copy]["name"], "Game");
         assert_eq!(saved.partner(&copy), "tr");
         #[cfg(any(windows, target_os = "macos"))]
