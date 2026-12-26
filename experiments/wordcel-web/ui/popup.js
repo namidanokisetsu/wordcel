@@ -195,9 +195,8 @@ async function fit(placeAtSource = false) {
     if (page !== current || page.preview !== preview || page.data !== data || !page.fromHover) return;
     const chrome = document.body.getBoundingClientRect().height - pages.getBoundingClientRect().height;
     const height = Math.ceil(page.article.firstElementChild.getBoundingClientRect().height + chrome);
-    // Use the same compact and pinned bounds as QuickLookupWindow.
     const anchor = page.data.anchor;
-    send("fit", {height: Math.min(anchor?.area[3] ?? screen.availHeight, 340, Math.max(page.preview ? 72 : 190, height)),
+    send("fit", {height: Math.min(anchor?.area[3] ?? screen.availHeight, Math.max(page.preview ? 72 : 190, height)),
         anchor: placeAtSource && page.preview ? anchor : null, generation: page.data.generation || undefined});
 }
 
@@ -472,7 +471,7 @@ function turkdictPreview(block) {
     meanings.lang = "en";
     for (const sense of senses) {
         const entry = document.createElement("li");
-        entry.dataset.previewMeaning = sense.dataset.previewMeaning;
+        entry.dataset.previewMeaning = String(meanings.childElementCount + 1);
         for (const heading of sense.querySelectorAll(".reading-heading:not(.continued .reading-heading)")) {
             const glosses = [...heading.querySelectorAll(".gloss:lang(en)")]
                 .filter(gloss => gloss.textContent.trim());
@@ -645,6 +644,11 @@ function updatePopup(id, prefs) {
 
 function applyDisplay(article, page) {
     article.classList.toggle("snap", page.data.display?.snapScrolling === true);
+    const limit = Math.max(1, Math.min(99, page.data.display?.previewSenses ?? 3));
+    for (const meaning of article.querySelectorAll("[data-preview-meaning],[data-preview-group]")) {
+        const index = meaning.dataset.previewMeaning ?? meaning.dataset.previewGroup;
+        meaning.toggleAttribute("data-preview-overflow", Number(index) > limit);
+    }
     const state = page.dictionaries;
     if (!state) return;
     const visible = !page.preview && page.data.display?.dictionaryTabs ? state.selected : null;
@@ -1041,6 +1045,7 @@ function changeProfile(operation) {
         lookup:{refresh:!element("lookup-freeze").checked, selection:element("selection-lookup").checked,
             paddle:element("ocr-model").value==="paddle", suggestion_limit:element("suggestion-limit").valueAsNumber},
         display:{
+            previewSenses:element("previewSenses").valueAsNumber || 3,
             cursorCloseMargin:Math.min(300,Math.max(0,Math.round(Number(element("cursorCloseMargin").value)))),appearance:appearance.read(),
             dictionaryTabs:element("dictionary-layout").value === "tabs", ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
 }
@@ -1085,6 +1090,7 @@ function showProfileSettings() {
     const partner = profiles[id]?.target || (source === "en" ? "ja" : "en");
     appearance.load(profiles[id]?.display?.appearance);
     element("cursorCloseMargin").value = profiles[id]?.display?.cursorCloseMargin ?? 60;
+    element("previewSenses").value = profiles[id]?.display?.previewSenses ?? 3;
     element("dictionary-layout").value = profiles[id]?.display?.dictionaryTabs ? "tabs" : "list";
 
 

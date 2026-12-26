@@ -122,9 +122,12 @@ window.onload = () => {
         meanings.className = "dictionary";
         meanings.innerHTML = '<details open><div class="entry-senses"><ol><li>one</li><li>two</li><li>three</li><li>four</li></ol></div></details>';
         markPreviewMeanings(meanings);
+        applyDisplay(meanings, {data:{}});
         document.body.append(meanings);
         document.body.classList.add("preview");
         check(!meanings.querySelector('li[data-preview-meaning="4"]').offsetHeight, "stock hover limit");
+        applyDisplay(meanings, {data:{display:{previewSenses:2}}});
+        check([...meanings.querySelectorAll("li")].filter(item => item.offsetHeight).length === 2, "custom hover limit");
         document.body.classList.remove("preview");
         check(meanings.querySelector('li[data-preview-meaning="4"]').offsetHeight, "all pinned meanings");
         meanings.remove();

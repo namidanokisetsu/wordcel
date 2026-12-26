@@ -83,10 +83,7 @@ article { height:100%; overflow-x:hidden; overflow-y:auto; overscroll-behavior:n
 .from-hover #pages { margin:0 }
 .from-hover #actions { margin-inline-end:var(--scrollbar) }
 .preview #actions:not([hidden]) { display:none }
-/* Keep the first three top-level meanings per dictionary in the preview. */
-:where(.preview) :where([data-preview-meaning],[data-preview-group]):not(
-  :where([data-preview-meaning="1"],[data-preview-meaning="2"],[data-preview-meaning="3"],
-         [data-preview-group="1"],[data-preview-group="2"],[data-preview-group="3"])) { display:none }
+:where(.preview) [data-preview-overflow] { display:none }
 .preview article:not(:lang(ja)) .entry-senses li > :is(ul,ol) { display:none }
 :where(.compact article) :where(.example,.example-item,.example-original,.example-translation,.example-credit) { display:none }
 :where(article) :where(.grammar,.grammar-section,.etymology-section) { display:none }

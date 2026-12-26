@@ -290,8 +290,9 @@ impl PopupWindow {
                 }
                 let [x, y, w, _] = previous;
                 let [_, top, _, screen_height] = anchor.area;
-                let available = (top + screen_height - y).max(1);
-                Some((anchor, [x, y, w, requested[1].min(available)]))
+                let height = requested[1].min(screen_height);
+                let y = y.clamp(top, top + screen_height - height);
+                Some((anchor, [x, y, w, height]))
             })
         };
         if let Some((_anchor, rect)) = &self.peek {

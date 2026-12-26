@@ -17,6 +17,7 @@ pub struct DisplayPrefs {
     pub snap_scrolling: bool,
     pub dictionary_tabs: bool,
     pub show_parts_of_speech: bool,
+    pub preview_senses: u16,
     pub close_on_cursor_leave: bool,
     pub cursor_close_margin: u16,
 }
@@ -27,6 +28,7 @@ impl Default for DisplayPrefs {
             snap_scrolling: true,
             dictionary_tabs: false,
             show_parts_of_speech: false,
+            preview_senses: 3,
             close_on_cursor_leave: false,
             cursor_close_margin: 60,
         }
