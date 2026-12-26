@@ -209,6 +209,7 @@ fn content(
                 "sense" => "sense",
                 "reading-heading" => "reading-heading",
                 "overview" => "overview",
+                "spelling-reference" => "spelling-reference",
                 "gloss" => "gloss",
                 "glosses" => "glosses",
                 "example-keyword" | "bold-text" => "example-keyword",
@@ -326,13 +327,30 @@ fn content(
     }
 }
 
+fn spelling_overview(definition: &Value) -> bool {
+    let node = &definition["content"];
+    node["data"]["content"] == "overview"
+        && node["content"].as_array().is_some_and(|children| {
+            children
+                .iter()
+                .any(|child| child["data"]["content"] == "spelling-reference")
+        })
+}
+
 fn definition_section(
     definitions: &[(&str, &Value)],
     entry: Option<&Entry>,
     html: &mut String,
     images: &mut HashSet<String>,
 ) {
-    if definitions.is_empty() {
+    let senses: Vec<_> = definitions
+        .iter()
+        .enumerate()
+        .filter(|&(_, (_, definition))| {
+            !entry.is_some_and(|e| e.language == "tr") || !spelling_overview(definition)
+        })
+        .collect();
+    if senses.is_empty() {
         return;
     }
     let mut body = String::new();
@@ -341,7 +359,7 @@ fn definition_section(
     html.push_str(r#"<div class="entry-senses">"#);
     let skip = entry.map(|e| tags::heading(e, html)).unwrap_or_default();
     let compact_labels = entry.is_some_and(|e| e.source.starts_with("wty-tr-"));
-    for (i, (owner, definition)) in definitions.iter().enumerate() {
+    for &(i, (owner, definition)) in &senses {
         let start = body.len();
         if i == 0 && !skip.is_empty() {
             if let Some(children) = definition["content"].as_array() {
@@ -357,12 +375,12 @@ fn definition_section(
             || fragment.contains("<ul ");
         ends.push(body.len());
     }
-    let list = definitions.len() > 1 && !listed;
+    let list = senses.len() > 1 && !listed;
     if list {
         html.push_str(r#"<ol class="definitions">"#)
     }
     let mut start = 0;
-    for ((_, definition), end) in definitions.iter().zip(ends) {
+    for ((_, (_, definition)), end) in senses.into_iter().zip(ends) {
         let tag = if list { "li" } else { "div" };
         let class = if !list && !listed {
             r#" class="sense""#
@@ -456,6 +474,17 @@ pub fn render<'a>(
                 &name
             };
             write!(html,"<section class=\"dictionary\" data-dictionary=\"{name}\"><details open><summary class=\"source\"><small>{title}</small></summary>").unwrap();
+            if result.source == "tr" {
+                for entry in &entries {
+                    if entry.language != "tr" {
+                        continue;
+                    }
+                    let owner = entry.id.split(':').next().unwrap_or("");
+                    for reference in entry.definitions.iter().filter(|d| spelling_overview(d)) {
+                        content(reference, &mut html, owner, images, false);
+                    }
+                }
+            }
             let chunk = if result.source == "ja" {
                 entries.len()
             } else {
