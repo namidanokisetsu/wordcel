@@ -1,4 +1,5 @@
 "use strict";
+if (window.wordcelMacOS) document.documentElement.classList.add("macos");
 const element = id => document.getElementById(id);
 const query = element("query"), language = element("language");
 const pages = element("pages"), back = element("back"), statusText = element("status");
@@ -770,7 +771,7 @@ function remember() {
 
 function show(data) {
     if (!pending || data.id !== revision || pinned && pending.preview) return;
-    const {preview, profile, start, nested, otherProfiles, preferred} = pending;
+    const {text, preview, profile, start, nested, otherProfiles, preferred} = pending;
     pending = null;
     if (data.error) {
         if (!nested && !beforeScan && !pinned) {
@@ -797,12 +798,14 @@ function show(data) {
     const article = document.createElement("article");
     article.lang = data.source;
     article.tabIndex = 0;
-    current = {article, data, preview, profile:data.owner || profile, fromHover:preview || Boolean(nested && beforeScan)};
+    const searchText = preview ? data.text : text;
+    current = {article, data, searchText, preview, profile:data.owner || profile,
+        fromHover:preview || Boolean(nested && beforeScan)};
     display(article, data.full);
     pages.append(article);
 
     appearance.apply(profiles?.[current.profile]?.styles);
-    if (preview || nested || query.value.trim() !== data.text) query.value = data.text;
+    if (query.value !== searchText) query.value = searchText;
     language.value = profile;
     controls();
     if (trace) send("trace", {phase:preview ? "preview" : "result",text:data.text});
@@ -1722,7 +1725,7 @@ back.onclick = () => {
     appearance.apply(profiles?.[current.profile]?.styles);
 
     current.article.scrollTop = current.scroll;
-    query.value = current.data.text;
+    query.value = current.searchText;
     language.value = activeProfile || current.profile;
     statusText.textContent = "";
     controls();

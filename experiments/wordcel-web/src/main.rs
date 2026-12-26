@@ -298,6 +298,8 @@ fn build_view(
         use wry::WebViewBuilderExtWindows;
         view.with_browser_accelerator_keys(!settings)
     };
+    #[cfg(target_os = "macos")]
+    let view = view.with_initialization_script("window.wordcelMacOS=true");
     view.with_autoplay(true)
         .with_initialization_script(if settings {
             "window.wordcelSettings=true"

@@ -7,10 +7,12 @@
   --control: color-mix(in srgb, var(--background, black) 93%, var(--foreground, white));
   --hover: color-mix(in srgb, var(--background, black) 85%, var(--foreground, white)) }
 * { box-sizing: border-box }
+html, body { overflow:hidden; overscroll-behavior:none }
 body, .sample-body { margin: 0; height: 100vh; display: flex; flex-direction: column; padding: 4px 6px;
   border: 1px solid var(--border); border-radius: 8px;
   background: var(--background, black); color: var(--foreground, white);
   font: 15px Wordcel, Japanese, Arabic, sans-serif }
+.macos body, .macos .sample-body { border:0 }
 article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Wordcel, Japanese, Arabic, sans-serif }
 .grip { position:fixed; z-index:2; inset:0; margin:auto; user-select:none }
 .preview .grip, body:has(dialog[open]) .grip { display:none }
@@ -62,7 +64,7 @@ a[data-lookup-term] { cursor:pointer }
 button:disabled { color: var(--muted); cursor: default }
 button:hover:enabled, button[aria-pressed=true], summary:hover { background: var(--hover) }
 :focus-visible { outline: 1px solid currentColor; outline-offset: -1px }
-main { flex: 1; min-height: 0; margin-top: 3px }
+#pages { flex:1; min-height:0; min-width:0; margin-top:3px; overflow:clip }
 article > section { display:flow-root }
 .lookup-entries { display:flow-root; min-width:0 }
 .dictionary-tabs:not([hidden]) {
@@ -75,9 +77,10 @@ article > section { display:flow-root }
 .dictionary-tabs > button[aria-pressed=true] { color:var(--foreground,white) }
 :where(.lookup-frame:is(.single-dictionary,.with-dictionary-tabs) .dictionary > details > summary.source) { display:none }
 :where(article:lang(tr) .dictionaries:not(:has(> .dictionary + .dictionary)) > .dictionary > details > summary.source) { display:none }
-article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-gutter:stable }
+article { height:100%; overflow-x:hidden; overflow-y:auto; overscroll-behavior:none;
+  overflow-wrap:anywhere; scrollbar-gutter:stable }
 .from-hover #search { display:none }
-.from-hover main { margin:0 }
+.from-hover #pages { margin:0 }
 .from-hover #actions { margin-inline-end:var(--scrollbar) }
 .preview #actions:not([hidden]) { display:none }
 /* Keep the first three top-level meanings per dictionary in the preview. */
@@ -178,7 +181,7 @@ article:not(:lang(ja)) .definitions { --sense-number-align:start }
   & > li::before { content:none }
   & > li > .meaning, & > li > .meaning > .sense { display:contents }
 }
-article::-webkit-scrollbar { width:var(--scrollbar); height:3px }
+article::-webkit-scrollbar { width:var(--scrollbar) }
 article::-webkit-scrollbar-button { display:none }
 article::-webkit-scrollbar-track { background:transparent }
 article::-webkit-scrollbar-thumb { background:color-mix(in srgb,var(--foreground,white) 45%,var(--background,black)); border-inline:3px solid transparent; background-clip:padding-box }
@@ -307,5 +310,5 @@ article .lookup-text { white-space:pre-wrap; font-size:var(--sentence-size,inher
 
 
 .sample-body { height:auto; max-height:min(340px,100%); overflow:hidden }
-.sample-body main { flex:0 1 auto; margin:0; display:flex; flex-direction:column }
+.sample-body main { flex:0 1 auto; min-height:0; margin:0; display:flex; flex-direction:column }
 .sample-body article { height:auto }
