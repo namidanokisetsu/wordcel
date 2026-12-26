@@ -1,6 +1,6 @@
 use crate::{
     inventory::Library,
-    lookup::{key, Entry},
+    lookup::{folded, key, Entry},
     Result,
 };
 use indexmap::{IndexMap, IndexSet};
@@ -319,7 +319,8 @@ impl Analyzer {
         } else {
             &self.formal
         };
-        let Ok(readings) = analyzer.readings(sentence, end - last.chars().count(), end) else {
+        let start = end - last.chars().count();
+        let Ok(readings) = analyzer.readings(sentence, start, end) else {
             return Ok(());
         };
         let term = |lemma: &str| {
@@ -370,6 +371,9 @@ impl Analyzer {
                     })
                     .unwrap_or(lemmas.len())
             });
+            if route == "form" {
+                self.prefer_restored_form(entries, last, (sentence, start, end), term);
+            }
         }
         if let (true, Some(lemma), Some(best)) = (rank, lexical, readings.analyses.first()) {
             let linked = |lemma: &str| {
@@ -401,6 +405,58 @@ impl Analyzer {
             }
         }
         Ok(())
+    }
+
+    fn prefer_restored_form(
+        &self,
+        entries: &mut [Entry],
+        word: &str,
+        (sentence, start, end): (&str, usize, usize),
+        term: impl Fn(&str) -> String,
+    ) {
+        let leading = key(&entries[0].term, "tr");
+        if !entries.iter().skip(1).any(|e| {
+            let candidate = key(&e.term, "tr");
+            candidate != leading && folded(&candidate) != candidate
+        }) {
+            return;
+        }
+        let Ok(readings) = self.tolerant.readings(sentence, start, end) else {
+            return;
+        };
+        let Some(best) = readings.analyses.first() else {
+            return;
+        };
+        let Some((_, steps)) = best.formatted.split_once("] ") else {
+            return;
+        };
+        let surface: String = steps
+            .split(['+', '|', '→'])
+            .filter_map(|step| step.split_once(':').map(|(surface, _)| surface))
+            .collect();
+        let (word, surface) = (key(word, "tr"), key(&surface, "tr"));
+        // Restore missing marks without discarding marks present in the OCR text.
+        if word == surface
+            || folded(&word) != folded(&surface)
+            || word.chars().count() != surface.chars().count()
+            || !word
+                .chars()
+                .zip(surface.chars())
+                .all(|(a, b)| a == b || a.is_ascii())
+        {
+            return;
+        }
+        let preferred = key(&term(best.lexical.as_deref().unwrap_or(&best.lemma)), "tr");
+        if preferred != leading && entries.iter().any(|e| key(&e.term, "tr") == preferred) {
+            entries.sort_by_cached_key(|e| key(&e.term, "tr") != preferred);
+            for entry in entries
+                .iter_mut()
+                .take_while(|e| key(&e.term, "tr") == preferred)
+            {
+                entry.morphology.retain(|analysis| analysis != best);
+                entry.morphology.insert(0, best.clone());
+            }
+        }
     }
 
     pub fn resolve(

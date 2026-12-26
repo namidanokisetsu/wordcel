@@ -255,6 +255,31 @@ class TurkishNativeTests(unittest.TestCase):
         self.assertEqual((hit["start"], hit["end"]), (0, len("kofte pisiriyordu")))
         self.assertEqual(results[-1]["entries"][0]["term"], "güzel")
 
+    def test_pointed_forms_restore_missing_accents_in_context(self):
+        rows = [term("cim", ["letter"]), term("çim", ["grass"]),
+                term("adi", ["ordinary"]), term("adım", ["step"]),
+                term("cimde", [["cim", ["locative"]]]),
+                term("çimde", [["çim", ["locative"]]]),
+                term("adim", [["adi", ["possessive"]]]),
+                term("adimin", [["adi", ["genitive"]]]),
+                term("adımın", [["adım", ["genitive"]]])]
+        cases = [("Ayağın cimde yürüyorsun.", "cimde", ["çim", "cim"]),
+                 ('"Kaç adim?"', "adim", ["adım", "adi"]),
+                 ("Asfaltta ellinci, cimde\nelli birinci adimin.", "adimin", ["adım", "adi"]),
+                 ('"Kaç adım?"', "adım", ["adım", "adi"]),
+                 ('"Kaç adi?"', "adi", ["adi"]),
+                 ("cimde", "cimde", ["cim", "çim"])]
+        with TemporaryDirectory() as temp:
+            with patch("fixtures.PACKS", [("Turkish", "tr", "en", rows)]):
+                create_library(Path(temp))
+            requests = [dict(kind="pointed", text=sentence, language="tr", offset=sentence.index(word),
+                             limit=25, morphology=True, vertical=False) for sentence, word, _ in cases]
+            results = run([READER, "--library", temp], requests)
+        for (_, word, expected), (hit, result) in zip(cases, results, strict=True):
+            with self.subTest(word=word):
+                self.assertEqual([e["term"] for e in result["entries"]], expected)
+                self.assertEqual(hit["query"], word)
+
 
 if __name__ == "__main__":
     unittest.main()
