@@ -22,12 +22,12 @@
 <div id="scope">
 <label for="language">Active profile</label>
 <select id="language"></select>
-<button id="new-profile">New</button>
+<button id="new-profile">New</button><button id="manage-profile" data-page="switching" title="Edit profile">Edit</button>
 </div>
-<button id="manage-profile" data-page="switching">Profiles</button>
 <div id="profile-settings">
 <button data-page="popup">Popup</button>
-<button data-page="shortcuts" id="keys" hidden>Lookup</button>
+<button data-page="ocr" id="ocr-settings" hidden>Screen OCR</button>
+<button data-page="shortcuts" id="keys" hidden>Shortcuts</button>
 <button data-page="dictionaries" id="dictionaries" hidden>Dictionaries</button>
 </div>
 <button data-page="audio" id="audio-options" hidden>Audio</button>
@@ -42,7 +42,11 @@
 </aside>
 </div>
 </div>
+<footer id="settings-footer">
+<label class="startup" hidden><input type="checkbox" id="login"> <span id="login-label">Start at login</span></label>
+<p id="login-error" role="status"></p>
 <button id="tools-close">Close</button>
+</footer>
 </dialog>
 <dialog id="audio-panel" aria-label="Audio">
 <div class="buttons"><button id="audio-pick">Open audio database</button><button id="audio-remove">Disconnect</button></div>
@@ -72,6 +76,16 @@
 <dialog id="profile-editor" aria-label="Profiles">
 <label class="switching">Name <input id="profile-name" autocomplete="off"></label>
 <label class="switching">Definition language <select id="profile-target"></select></label>
+<section class="ocr">
+<label id="ocr-choice">OCR model <select id="ocr-model"><option value="system">System OCR</option><option value="paddle">PaddleOCR</option></select></label>
+<label><input id="auto-copy-hover" type="checkbox"> Copy text from the hover area automatically</label>
+<label><input id="hover-startup" type="checkbox"> Restore hover area at startup</label>
+<label><input type="checkbox" id="preload"> Preload OCR at startup</label>
+<details><summary>Scan options</summary>
+<label class="lookup"><input id="lookup-freeze" type="checkbox"> Keep one screenshot per hold</label>
+<label><input id="tray-scan" type="checkbox"> Hold to scan while Wordcel is in the tray</label>
+</details>
+</section>
 <section id="appearance">
 <label>Theme <select id="theme"></select></label>
 <label>Text size <span class="unit"><input id="scale" type="number" aria-label="Text size in percent" min="70" max="200" value="100"> %</span></label>
@@ -88,27 +102,12 @@
 <button data-reset="popup">Reset popup settings</button></div>
 </details>
 </section>
-<div class="switching">
-<label class="startup" hidden><input type="checkbox" id="login"> <span id="login-label">Start at login</span></label>
-<p id="login-error" role="status"></p>
-</div>
 <p id="profile-error" role="status"></p>
 <div class="buttons"><button id="delete-profile">Delete</button>
 <button id="duplicate-profile">Duplicate</button><button data-reset="profile">Reset profile settings</button><button id="cancel-profile">Close</button></div>
 </dialog>
-<dialog id="key-editor" aria-label="Lookup">
-<section class="ocr">
-<h3>Screen OCR</h3>
-<label id="ocr-choice">OCR model <select id="ocr-model"><option value="system">System OCR</option><option value="paddle">PaddleOCR</option></select></label>
-<label><input id="auto-copy-hover" type="checkbox"> Copy text from the hover area automatically</label>
-<label><input id="hover-startup" type="checkbox"> Restore hover area at startup</label>
-<label><input type="checkbox" id="preload"> Preload OCR at startup</label>
-<details><summary>Scan options</summary>
-<label class="lookup"><input id="lookup-freeze" type="checkbox"> Keep one screenshot per hold</label>
-<label><input id="tray-scan" type="checkbox"> Hold to scan while Wordcel is in the tray</label>
-</details>
-</section>
-<h3>Scan keys</h3>
+<dialog id="key-editor" aria-label="Shortcuts">
+<h3>Screen scan</h3>
 <div class="shortcut-row"><span>Hold to scan</span><button id="hold-key" aria-label="Record hold-to-scan key"></button><button id="add-hold" title="Add another hold key" aria-label="Add another hold key">+</button></div>
 <div class="shortcut-row"><span>Pin</span><button id="pin-key" aria-label="Record pin key"></button></div>
 <div class="shortcut-row"><span>Dismiss</span><button id="dismiss-key" aria-label="Record dismiss key"></button></div>

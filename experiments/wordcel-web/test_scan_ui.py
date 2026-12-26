@@ -49,7 +49,7 @@ window.onload = () => {
         check(!popupPreview.page().preview && popupPreview.page().article.querySelector(".examples-section").open,
             "examples open in pinned preview");
         element("hover-mode").click();
-        element("keys").click();
+        element("ocr-settings").click();
         check(element("auto-copy-hover").offsetWidth && !element("lookup-freeze").closest("details").open, "scan options collapsed");
         element("lookup-freeze").closest("details").open = true;
         check(!element("lookup-freeze").checked, "live scan by default");
@@ -57,13 +57,17 @@ window.onload = () => {
         check(sent.at(-1).operation === "lookup" && sent.at(-1).lookup.refresh === false, "save freeze immediately");
         element("lookup-freeze").click();
         check(sent.at(-1).lookup.refresh, "reset to live scan");
-        check(element("key-editor").open && element("hold-key").offsetWidth && element("preload").offsetWidth,
-            "OCR preferences and scan shortcuts share Lookup");
+        check(!element("key-editor").open && element("preload").offsetWidth, "OCR preferences on Screen OCR");
+        element("keys").click();
+        check(element("hold-key").offsetWidth && !element("preload").offsetWidth, "scan bindings on Shortcuts");
+        element("ocr-settings").click();
         element("preload").click();
         check(sent.at(-1).action === "startup" && !sent.at(-1).preload && !("id" in sent.at(-1)), "preload preference");
-        element("manage-profile").click();
+        check(element("login").closest("#settings-footer") && element("login").offsetWidth, "app-wide login control");
         element("login").click();
-        check(sent.at(-1).action === "login" && sent.at(-1).enabled, "start at login in Profiles");
+        check(sent.at(-1).action === "login" && sent.at(-1).enabled, "start at login");
+        check(element("manage-profile").parentElement === element("scope") &&
+            element("new-profile").parentElement === element("scope"), "profile actions by the profile picker");
         element("new-profile").click();
         check(createProfile.open && submitProfile.disabled && sourceSelect.length === 7, "new profile language choices");
         sourceSelect.value = "ady";

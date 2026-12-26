@@ -991,7 +991,9 @@ function changeProfile(operation) {
 profileEditor.onchange = event => {
     const field = event.target;
     if (!field.reportValidity()) return;
-    if (field.closest("#appearance,#display-options")) {
+    if (field.matches("#lookup-freeze,#ocr-model")) changeProfile("lookup");
+    else if (field.matches("#tray-scan,#auto-copy-hover,#hover-startup")) saveScanSettings(scanKeys[activeProfile] || standardKeys);
+    else if (field.closest("#appearance,#display-options")) {
         element("cursor-grace").hidden = !element("closeOnCursorLeave").checked;
         changeProfile("popup");
     }
@@ -1233,14 +1235,17 @@ element("reserve-keys").onchange = event => draftKeys.reserve = event.target.che
 element("scroll-keys").onchange = event => draftKeys.scroll = event.target.checked;
 function saveKeys(keys) {
     if (keys) showKeys(keys);
-    const capture = {...draftKeys, refresh:!element("lookup-freeze").checked,
+    saveScanSettings(draftKeys);
+}
+function saveScanSettings(keys) {
+    const capture = {...keys, refresh:!element("lookup-freeze").checked,
         manual_only:!element("tray-scan").checked, auto_copy:element("auto-copy-hover").checked};
     send("scankeys", {language:activeProfile, keys:capture, startup:element("hover-startup").checked});
 }
 keyEditor.onchange = event => {
     const field = event.target;
-    if (field.matches("#selection-lookup,#lookup-freeze,#ocr-model")) changeProfile("lookup");
-    else if (field.matches("#tray-scan,#auto-copy-hover,#hover-startup,#reserve-keys,#scroll-keys")) saveKeys();
+    if (field.matches("#selection-lookup")) changeProfile("lookup");
+    else if (field.matches("#reserve-keys,#scroll-keys")) saveKeys();
 };
 element("cancel-keys").onclick = () => keyEditor.close();
 let beforeScan = null, resumeScan = false;
@@ -1381,6 +1386,7 @@ window.receive = data => {
         hoverStartup = Boolean(data.hoverStartup);
         element("scan-key-options").hidden = !data.scrollKeys;
         element("keys").hidden = !data.scan;
+        element("ocr-settings").hidden = !data.scan;
         element("hover-startup").parentElement.hidden = !data.scan;
         scanKeys = data.scanKeys || {};
         element("bundle-controls").hidden = dictionaries.hidden = !data.writable;
@@ -1439,7 +1445,7 @@ window.receive = data => {
         element("login-error").textContent = data.error || "";
     } else if (data.type === "startup") {
         element("preload").checked = data.preload !== false;
-        element("key-error").textContent = data.error || "";
+        element("profile-error").textContent = data.error || "";
     } else if (data.type === "popupCss") {
         if (data.profile !== activeProfile) return;
         element("profile-error").textContent = data.error || "";
@@ -1523,7 +1529,7 @@ window.receive = data => {
         draftShortcuts = {...shortcuts};
         shortcutRows(shortcutKey);
     } else if (data.type === "keys") {
-        element("key-error").textContent = data.error || "";
+        element(keyEditor.open ? "key-error" : "profile-error").textContent = data.error || "";
         if (data.error) showCaptureOptions(activeProfile);
         else {
             scanKeys[data.profile] = data.keys;

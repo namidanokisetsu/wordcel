@@ -23,10 +23,10 @@ function settingsNavigation(tools, element, send) {
         section = link.dataset.page;
         tools.dataset.page = section;
         const title = element("settings-title");
-        title.textContent = link.textContent;
+        title.textContent = section === "switching" ? "Edit profile" : link.textContent;
         popupPreview.present(section === "popup");
         links.forEach(item => item.setAttribute("aria-current",String(item === link)));
-        if (["switching","popup"].includes(section)) {
+        if (["switching","popup","ocr"].includes(section)) {
             if (panel !== element("profile-editor")) showProfileSettings();
         } else {
             link.onclick();
