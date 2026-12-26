@@ -208,6 +208,7 @@ impl Desktop {
         }) {
             search.prepare_turkish()?;
         }
+        search.prepare_suggestions()?;
         Ok(Self {
             #[cfg(any(windows, target_os = "macos"))]
             paddle_installed: wordcel_web::ocr::paddle::installed(),
@@ -280,6 +281,7 @@ impl Desktop {
         self.profiles
             .retain(|id| self.settings["deleted"][id] != true || *id == self.active);
         self.search.library = library;
+        self.search.prepare_suggestions()?;
         Ok(())
     }
 
@@ -372,6 +374,7 @@ impl Desktop {
                     romaji: true,
                     max_length: 25,
                     morphology: profile == "tr",
+                    suggestions: true,
                     context: None,
                 },
             )?;

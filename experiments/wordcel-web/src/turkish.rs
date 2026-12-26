@@ -8,7 +8,10 @@ use lru::LruCache;
 use serde::Serialize;
 use std::{cell::RefCell, num::NonZeroUsize};
 use unicode_normalization::UnicodeNormalization;
-use zeyrek_core::{Formatter, MorphAnalyzer, Options, Parse, Resources, Sentence};
+use zeyrek_core::{
+    gunzip, Formatter, MorphAnalyzer, Options, Parse, Resources, Sentence, SpellChecker,
+    UnigramModel,
+};
 
 macro_rules! resource {
     ($path:literal) => {
@@ -47,6 +50,7 @@ impl From<Parse> for Analysis {
 pub struct Analyzer {
     formal: Engine,
     tolerant: Engine,
+    spelling: Option<(SpellChecker, UnigramModel)>,
 }
 
 struct Engine {
@@ -103,7 +107,40 @@ impl Analyzer {
         )?;
         // Build Zeyrek's accent-insensitive index on the lookup worker before scanning.
         tolerant.engine.borrow().analyze_word("kitap")?;
-        Ok(Self { formal, tolerant })
+        Ok(Self {
+            formal,
+            tolerant,
+            spelling: None,
+        })
+    }
+
+    pub(crate) fn prepare_spelling(&mut self) -> Result<()> {
+        if self.spelling.is_none() {
+            let endings = gunzip(include_bytes!(resource!("tr/endings.gz")))?;
+            let model = UnigramModel::from_gzip(include_bytes!(resource!("tr/lm-unigram.gz")))?;
+            self.spelling = Some((
+                SpellChecker::new(&self.formal.engine.borrow(), &endings),
+                model,
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn spelling_suggestions(&self, word: &str) -> Result<Vec<String>> {
+        let Some((checker, model)) = &self.spelling else {
+            return Ok(vec![]);
+        };
+        Ok(checker
+            .suggest(&self.formal.engine.borrow(), model, word)?
+            .into_iter()
+            .take(12)
+            .collect())
+    }
+
+    pub(crate) fn word_probability(&self, word: &str) -> f64 {
+        self.spelling
+            .as_ref()
+            .map_or(0.0, |(_, model)| model.probability(word))
     }
 
     pub fn candidates(&self, text: &str, start: usize, end: usize) -> Result<Vec<Analysis>> {

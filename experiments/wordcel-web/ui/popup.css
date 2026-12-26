@@ -25,7 +25,9 @@ article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Word
 #matches button { font-size:.86em; white-space:nowrap; border-radius:4px; background:transparent }
 #matches button:hover { background:var(--hover) }
 #matches button[aria-current=true] { background:var(--border) }
-.suggestion { border-radius:.25em; margin-block:.15em; overflow-wrap:anywhere; max-width:100% }
+.suggestions { display:flex; flex-wrap:wrap; align-items:center; gap:.3em; margin-block:.55em }
+.suggestion-label { color:var(--muted); font-size:.8em; margin-inline-end:.2em }
+.suggestion { border-radius:.25em; overflow-wrap:anywhere; max-width:100% }
 #query { font:inherit; font-family:var(--font,Wordcel), Wordcel, Japanese, Arabic, sans-serif;
   font-size:var(--body-size,15px); line-height:1.4; background:transparent; border:0; padding: .25em .33em }
 #actions:not([hidden]) { display:flex; flex:none; align-items:center; gap:.3em; margin-top:3px }

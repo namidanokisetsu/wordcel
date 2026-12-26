@@ -14,6 +14,7 @@ pub mod region;
 pub mod render;
 pub mod romaji;
 pub mod search;
+mod suggestions;
 pub mod turkish;
 
 use rusqlite::{Connection, ToSql};

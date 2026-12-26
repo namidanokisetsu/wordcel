@@ -4,7 +4,9 @@ use crate::{
     japanese,
     language::{alphanumeric, unspaced, word_spans},
     lookup::Entry,
-    romaji, Result,
+    romaji,
+    suggestions::TurkishSuggestions,
+    Result,
 };
 use indexmap::IndexSet;
 use rusqlite::OptionalExtension;
@@ -16,6 +18,7 @@ pub struct Search {
     pub library: Library,
     rules: Deconjugator,
     pub(crate) turkish: Option<crate::turkish::Analyzer>,
+    turkish_suggestions: Option<TurkishSuggestions>,
 }
 
 pub struct Query<'a> {
@@ -24,6 +27,7 @@ pub struct Query<'a> {
     pub romaji: bool,
     pub max_length: usize,
     pub morphology: bool,
+    pub suggestions: bool,
     pub context: Option<(&'a str, usize, usize)>,
 }
 
@@ -87,7 +91,28 @@ impl Search {
             library,
             rules: Deconjugator::bundled(),
             turkish: None,
+            turkish_suggestions: None,
         }
+    }
+
+    pub fn prepare_suggestions(&mut self) -> Result<()> {
+        if !self
+            .library
+            .packs
+            .iter()
+            .any(|pack| pack.value("language") == "tr")
+        {
+            self.turkish_suggestions = None;
+            return Ok(());
+        }
+        if let Some(prepared) =
+            TurkishSuggestions::prepare(&self.library, self.turkish_suggestions.as_ref())?
+        {
+            self.prepare_turkish()?;
+            self.turkish.as_mut().unwrap().prepare_spelling()?;
+            self.turkish_suggestions = Some(prepared);
+        }
+        Ok(())
     }
 
     pub fn prepare_turkish(&mut self) -> Result<&crate::turkish::Analyzer> {
@@ -187,8 +212,13 @@ impl Search {
             romaji: use_romaji,
             max_length,
             morphology,
+            suggestions: suggest_turkish,
             context,
         } = options;
+        let turkish_suggestions = self
+            .turkish_suggestions
+            .as_ref()
+            .filter(|_| suggest_turkish && foreign == "tr");
         let text =
             text.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c));
         let length = text.chars().count();
@@ -318,7 +348,7 @@ impl Search {
                     }
                 }
             }
-            if entries.is_empty() {
+            if entries.is_empty() && turkish_suggestions.is_none() {
                 let limit = 8;
                 suggestions = self.library.suggest(
                     text,
@@ -334,7 +364,7 @@ impl Search {
                     words.extend(suggestions);
                     suggestions = words.into_iter().take(limit).collect();
                 }
-            } else if matched_length == 0 {
+            } else if !entries.is_empty() && matched_length == 0 {
                 matched_length = length
             }
         }
@@ -383,6 +413,10 @@ impl Search {
         if !entries.is_empty() {
             analyses.clear();
         }
+        if let Some(prepared) = turkish_suggestions.filter(|_| source == "tr" || entries.is_empty())
+        {
+            suggestions = prepared.find(&self.library, self.turkish.as_ref(), text, &entries)?;
+        }
         let message = if !analyses.is_empty() {
             let mut alternatives: IndexSet<String> = suggestions.into_iter().collect();
             for lemma in analyses.iter().map(|r| &r.lemma).collect::<IndexSet<_>>() {
@@ -393,7 +427,10 @@ impl Search {
                         .map(|e| e.term),
                 );
             }
-            suggestions = alternatives.into_iter().take(8).collect();
+            suggestions = alternatives
+                .into_iter()
+                .take(if turkish_suggestions.is_some() { 5 } else { 8 })
+                .collect();
             "No dictionary entry."
         } else if !text.is_empty() && entries.is_empty() && suggestions.is_empty() {
             "No entry found."

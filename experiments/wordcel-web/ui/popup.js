@@ -120,7 +120,7 @@ function content(html, images = {}) {
             const button = document.createElement("button");
             button.className = "suggestion";
             button.textContent = result.textContent;
-            button.addEventListener("click", () => lookup(button.textContent, {nested:true}));
+            button.dataset.lookupTerm = button.textContent;
             return button;
         }
         return result;
@@ -349,7 +349,7 @@ pages.addEventListener("click", event => {
 }, true);
 
 pages.addEventListener("click", event => {
-    const reference = event.target.closest("a[data-lookup-term]");
+    const reference = event.target.closest("[data-lookup-term]");
     if (reference && current?.article.contains(reference) && event.button === 0 && getSelection().isCollapsed) {
         lookup(reference.dataset.lookupTerm, {nested:true, preferred:current.profile});
         return;

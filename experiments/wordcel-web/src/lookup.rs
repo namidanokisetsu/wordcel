@@ -28,6 +28,34 @@ pub fn folded(text: &str) -> String {
         .collect()
 }
 
+pub(crate) fn edit_variants(chars: &[char], insert_letters: bool) -> Vec<String> {
+    let word: String = chars.iter().collect();
+    let mut variants = std::collections::BTreeSet::new();
+    for i in 0..=chars.len() {
+        let before: String = chars[..i].iter().collect();
+        let after: String = chars[i..].iter().collect();
+        let rest = after.chars().skip(1).collect::<String>();
+        if i < chars.len() {
+            variants.insert(format!("{before}{rest}"));
+        }
+        if i + 1 < chars.len() {
+            let mut swapped = chars.to_vec();
+            swapped.swap(i, i + 1);
+            variants.insert(swapped.iter().collect());
+        }
+        if insert_letters {
+            for c in 'a'..='z' {
+                variants.insert(format!("{before}{c}{after}"));
+                if i < chars.len() {
+                    variants.insert(format!("{before}{c}{rest}"));
+                }
+            }
+        }
+    }
+    variants.remove(&word);
+    variants.into_iter().collect()
+}
+
 fn spelling_keys(term: &str, language: &str) -> IndexSet<String> {
     let mut keys = IndexSet::from([term.to_owned()]);
     if language == "ja" {
@@ -157,30 +185,7 @@ impl Library {
         if !(2..=40).contains(&chars.len()) || !chars.iter().copied().all(crate::language::letter) {
             return Ok(vec![]);
         }
-        let mut variants = std::collections::BTreeSet::new();
-        for i in 0..=chars.len() {
-            let before: String = chars[..i].iter().collect();
-            let after: String = chars[i..].iter().collect();
-            let rest = after.chars().skip(1).collect::<String>();
-            if i < chars.len() {
-                variants.insert(format!("{before}{rest}"));
-            }
-            if i + 1 < chars.len() {
-                let mut swapped = chars.clone();
-                swapped.swap(i, i + 1);
-                variants.insert(swapped.iter().collect());
-            }
-            if language == "tr" {
-                for c in 'a'..='z' {
-                    variants.insert(format!("{before}{c}{after}"));
-                    if i < chars.len() {
-                        variants.insert(format!("{before}{c}{rest}"));
-                    }
-                }
-            }
-        }
-        variants.remove(&word);
-        let variants: Vec<_> = variants.into_iter().collect();
+        let variants = edit_variants(&chars, language == "tr");
         let mut found = std::collections::BTreeSet::new();
         for i in self.active(language, None) {
             for batch in variants.chunks(400) {

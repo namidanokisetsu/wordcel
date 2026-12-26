@@ -47,6 +47,8 @@ enum Request {
         max_length: usize,
         #[serde(default)]
         morphology: bool,
+        #[serde(default)]
+        suggestions: bool,
         context: Option<(String, usize, usize)>,
     },
     Romaji {
@@ -141,10 +143,14 @@ pub fn serve(path: &Path) -> Result<()> {
                 romaji,
                 max_length,
                 morphology,
+                suggestions,
                 context,
             } => {
                 if morphology {
                     engine.prepare_turkish()?;
+                }
+                if suggestions && foreign == "tr" {
+                    engine.prepare_suggestions()?;
                 }
                 serde_json::to_value(engine.query(
                     &text,
@@ -156,6 +162,7 @@ pub fn serve(path: &Path) -> Result<()> {
                         romaji,
                         max_length,
                         morphology,
+                        suggestions,
                         context: context.as_ref().map(|(s, a, b)| (s.as_str(), *a, *b)),
                     },
                 )?)?
