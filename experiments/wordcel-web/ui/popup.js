@@ -2,6 +2,7 @@
 const element = id => document.getElementById(id);
 const query = element("query"), language = element("language");
 const pages = element("pages"), back = element("back"), statusText = element("status");
+const searchSuggestions = element("search-suggestions");
 const send = (action, fields = {}) => window.ipc.postMessage(JSON.stringify({action, ...fields}));
 for (const edge of ["n", "s", "e", "w", "nw", "ne", "sw", "se"]) {
     const grip = document.createElement("div");
@@ -149,6 +150,16 @@ function matchTabs() {
     }
 }
 function controls() {
+    const suggestions = !current?.fromHover && current?.suggestions;
+    if (suggestions && searchSuggestions.firstElementChild !== suggestions)
+        searchSuggestions.replaceChildren(suggestions);
+    if (!suggestions) {
+        const mounted = searchSuggestions.firstElementChild;
+        if (mounted && mounted === current?.suggestions)
+            current.article.querySelector(".lookup-entries").append(mounted);
+        else searchSuggestions.replaceChildren();
+    }
+    searchSuggestions.hidden = !suggestions;
     matchTabs();
     if (current?.sentence) current.sentence.hidden = !pinned || !current.fromHover;
     back.hidden = !history.length && !current?.kanjiPanel;
@@ -348,12 +359,19 @@ pages.addEventListener("click", event => {
     togglePin();
 }, true);
 
-pages.addEventListener("click", event => {
+function followReference(event) {
     const reference = event.target.closest("[data-lookup-term]");
-    if (reference && current?.article.contains(reference) && event.button === 0 && getSelection().isCollapsed) {
+    if (reference && (current?.article.contains(reference) || current?.suggestions?.contains(reference))
+        && event.button === 0 && getSelection().isCollapsed) {
         lookup(reference.dataset.lookupTerm, {nested:true, preferred:current.profile});
-        return;
+        return true;
     }
+    return false;
+}
+
+searchSuggestions.addEventListener("click", followReference);
+pages.addEventListener("click", event => {
+    if (followReference(event)) return;
     const button = event.target.closest("button.kanji");
     if (button && current?.article.contains(button)) showKanji(button.closest("h2"), button.textContent);
 });
@@ -615,6 +633,7 @@ function display(article, html, page = current) {
     const body = document.createElement("section");
     body.className = "lookup-entries";
     body.append(content(html, page.data.images));
+    if (!page.sample && page.data.source === "tr") page.suggestions = body.querySelector(":scope > .suggestions");
     for (const block of body.querySelectorAll("[data-dictionary]")) {
         const name = block.dataset.dictionary;
         const enhanced = /^turkdict(?:$| (?:Modern|Enhanced) - )/i.test(name) &&

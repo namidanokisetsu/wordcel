@@ -39,6 +39,18 @@ window.onload = () => {
         check(current.profile === "en" && language.value === "ja" && !back.hidden, "fallback keeps active profile");
         back.click();
         check(current.article.querySelector(".search-other-profiles"), "Back restores the active-profile miss");
+        lookup("kar");
+        const related = {...miss, source:"tr", text:"kar", context:"kar", full:
+            '<div class="suggestions"><span class="suggestion-label">See also</span><a href="suggest:0">kar yağmak</a></div>'};
+        receive({...related,id:sent.at(-1).id});
+        check(element("search").nextElementSibling === searchSuggestions && !searchSuggestions.hidden &&
+            !current.article.querySelector(".suggestions"), "Turkish suggestions stay next to search");
+        searchSuggestions.querySelector("button").click();
+        check(sent.at(-1).text === "kar yağmak", "Suggestion opens its lookup");
+        receive({...related,id:sent.at(-1).id,full:"",text:"kar yağmak"});
+        check(searchSuggestions.hidden, "Hide the strip for a result without suggestions");
+        back.click();
+        check(searchSuggestions.querySelector("button")?.textContent === "kar yağmak", "Back restores suggestions");
         query.value = "";
         edited();
         navigation.open();

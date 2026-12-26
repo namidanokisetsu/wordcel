@@ -28,6 +28,17 @@ article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Word
 .suggestions { display:flex; flex-wrap:wrap; align-items:center; gap:.3em; margin-block:.55em }
 .suggestion-label { color:var(--muted); font-size:.8em; margin-inline-end:.2em }
 .suggestion { border-radius:.25em; overflow-wrap:anywhere; max-width:100% }
+#search-suggestions:not([hidden]) { flex:none; min-width:0; border-bottom:1px solid var(--border) }
+#search:has(+ #search-suggestions:not([hidden])) { border-bottom-color:transparent }
+#search-suggestions .suggestions {
+  flex-wrap:nowrap; margin:0; padding:.12em .25em .3em; overflow-x:auto; scrollbar-width:thin;
+  white-space:nowrap; font-size:var(--body-size,15px)
+}
+#search-suggestions .suggestion {
+  flex:none; max-width:none; padding:.2em .56em; border-radius:.35em; font-size:.8em; color:var(--muted)
+}
+.spelling-reference { margin:.15em 0 .45em; font-size:.85em; color:var(--muted) }
+.spelling-reference a { color:inherit; text-decoration:underline }
 #query { font:inherit; font-family:var(--font,Wordcel), Wordcel, Japanese, Arabic, sans-serif;
   font-size:var(--body-size,15px); line-height:1.4; background:transparent; border:0; padding: .25em .33em }
 #actions:not([hidden]) { display:flex; flex:none; align-items:center; gap:.3em; margin-top:3px }
