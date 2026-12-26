@@ -104,6 +104,32 @@ pub fn place_search(window: &Window, icon: Option<&objc2_app_kit::NSStatusItem>,
     );
 }
 
+fn primary_top() -> f64 {
+    // Core Graphics cursor coordinates and AppKit frames both use points.
+    // The flip is around the primary screen height in points, even on Retina.
+    CGDisplayBounds(CGMainDisplayID()).size.height
+}
+
+pub fn popup_origin(window: &Window) -> [f64; 2] {
+    let frame = native(window).frame();
+    [frame.origin.x, primary_top() - frame.origin.y - frame.size.height]
+}
+
+pub fn place_popup(window: &Window, [x, y, w, h]: [i64; 4]) {
+    native(window).setFrame_display(
+        CGRect::new(
+            CGPoint::new(x as f64, primary_top() - (y + h) as f64),
+            CGSize::new(w as f64, h as f64),
+        ),
+        true,
+    );
+}
+
+pub fn popup_pointer() -> [f64; 2] {
+    let point = objc2_app_kit::NSEvent::mouseLocation();
+    [point.x, primary_top() - point.y]
+}
+
 pub fn disable_transitions(window: &Window) {
     native(window).setAnimationBehavior(objc2_app_kit::NSWindowAnimationBehavior::None);
 }

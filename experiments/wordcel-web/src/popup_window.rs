@@ -16,6 +16,7 @@ pub struct HoverAnchor {
 }
 
 impl HoverAnchor {
+    #[cfg(not(target_os = "macos"))]
     fn position(&self, x: i64, y: i64) -> Position {
         #[cfg(target_os = "windows")]
         {
@@ -105,13 +106,30 @@ fn cursor_can_travel_to_either_edge() {
     assert!(!entry_path(-20., 30., -10., 80., 200., 100.));
 }
 
+fn cursor_geometry(window: &Window) -> Option<([f64; 2], [f64; 2], [f64; 2], f64)> {
+    let scale = window.scale_factor();
+    let size = window.outer_size();
+    #[cfg(target_os = "macos")]
+    let (point, origin, units) = (
+        crate::scan::macos::popup_pointer(),
+        crate::scan::macos::popup_origin(window),
+        1.,
+    );
+    #[cfg(not(target_os = "macos"))]
+    let (point, origin, units) = {
+        let point = window.cursor_position().ok()?;
+        let origin = window.outer_position().ok()?;
+        ([point.x, point.y], [f64::from(origin.x), f64::from(origin.y)], scale)
+    };
+    let size = [f64::from(size.width) / scale * units, f64::from(size.height) / scale * units];
+    Some((point, origin, size, units))
+}
+
 pub fn contains_cursor(window: &Window) -> bool {
-    let (Ok(point), Ok(origin)) = (window.cursor_position(), window.outer_position()) else {
+    let Some(([x, y], [ox, oy], [w, h], _)) = cursor_geometry(window) else {
         return true;
     };
-    let size = window.outer_size();
-    (0.0..f64::from(size.width)).contains(&(point.x - f64::from(origin.x)))
-        && (0.0..f64::from(size.height)).contains(&(point.y - f64::from(origin.y)))
+    (0.0..w).contains(&(x - ox)) && (0.0..h).contains(&(y - oy))
 }
 
 impl PopupWindow {
@@ -134,15 +152,11 @@ impl PopupWindow {
     }
     #[cfg(any(windows, target_os = "macos"))]
     pub fn left(&mut self, window: &Window, grace: f64) -> bool {
-        let (Ok(point), Ok(origin)) = (window.cursor_position(), window.outer_position()) else {
+        let Some(([x, y], [ox, oy], [w, h], units)) = cursor_geometry(window) else {
             return false;
         };
-        let size = window.outer_size();
-        let scale = window.scale_factor();
-        let x = point.x - f64::from(origin.x);
-        let y = point.y - f64::from(origin.y);
-        let (w, h) = (f64::from(size.width), f64::from(size.height));
-        let margin = grace * scale;
+        let (x, y) = (x - ox, y - oy);
+        let margin = grace * units;
         if x >= 0. && y >= 0. && x < w && y < h {
             self.entered = true;
         }
@@ -150,8 +164,14 @@ impl PopupWindow {
             return false;
         }
         if let Some((a, _)) = self.peek.as_ref().filter(|_| !self.entered) {
-            let start = a.position(a.point[0], a.point[1]).to_physical::<f64>(scale);
-            let (ax, ay) = (start.x - f64::from(origin.x), start.y - f64::from(origin.y));
+            #[cfg(target_os = "macos")]
+            let [ax, ay] = a.point.map(|coord| coord as f64);
+            #[cfg(not(target_os = "macos"))]
+            let [ax, ay] = {
+                let start = a.position(a.point[0], a.point[1]).to_physical::<f64>(units);
+                [start.x, start.y]
+            };
+            let (ax, ay) = (ax - ox, ay - oy);
             if if a.vertical {
                 entry_path(ax, ay, x, y, w, h)
             } else {
@@ -251,9 +271,13 @@ impl PopupWindow {
         } else {
             self.peek.take().and_then(|(anchor, previous)| {
                 // Respect a manual move between opening the preview and clicking Pin.
-                if window.outer_position().ok()?
-                    != anchor.position(previous[0], previous[1]).to_physical(scale)
-                {
+                #[cfg(target_os = "macos")]
+                let moved = crate::scan::macos::popup_origin(window).map(|p| p.round() as i64)
+                    != [previous[0], previous[1]];
+                #[cfg(not(target_os = "macos"))]
+                let moved = window.outer_position().ok()?
+                    != anchor.position(previous[0], previous[1]).to_physical(scale);
+                if moved {
                     return None;
                 }
                 let [x, y, w, _] = previous;
@@ -262,14 +286,20 @@ impl PopupWindow {
                 Some((anchor, [x, y, w, requested[1].min(available)]))
             })
         };
-        if let Some((anchor, [x, y, w, h])) = &self.peek {
-            let position = anchor.position(*x, *y);
-            if window.outer_position().ok() != Some(position.to_physical(scale)) {
-                window.set_outer_position(position);
-            }
-            let size = LogicalSize::new((w - frame_w).max(1) as f64, (h - frame_h).max(1) as f64);
-            if window.inner_size() != size.to_physical(scale) {
-                window.set_inner_size(size);
+        if let Some((_anchor, rect)) = &self.peek {
+            #[cfg(target_os = "macos")]
+            crate::scan::macos::place_popup(window, *rect);
+            #[cfg(not(target_os = "macos"))]
+            {
+                let [x, y, w, h] = *rect;
+                let position = _anchor.position(x, y);
+                if window.outer_position().ok() != Some(position.to_physical(scale)) {
+                    window.set_outer_position(position);
+                }
+                let size = LogicalSize::new((w - frame_w).max(1) as f64, (h - frame_h).max(1) as f64);
+                if window.inner_size() != size.to_physical(scale) {
+                    window.set_inner_size(size);
+                }
             }
         } else {
             let size = LogicalSize::new(inner.width, f64::from(target));
