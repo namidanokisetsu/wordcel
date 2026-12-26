@@ -18,7 +18,10 @@ pub struct Tray {
 }
 impl Tray {
     pub fn place(&self, window: &tao::window::Window, size: [u32; 2]) {
+        #[cfg(windows)]
         crate::scan::place_search(window, self.icon.rect(), size);
+        #[cfg(target_os = "macos")]
+        crate::scan::place_search(window, self.icon.ns_status_item().as_deref(), size);
     }
     pub fn hover(&self, active: bool) {
         self.hover.set_checked(active);
@@ -197,10 +200,9 @@ pub fn build(proxy: EventLoopProxy<Message>) -> Result<Tray> {
     let tray = TrayIconBuilder::new()
         .with_tooltip("Wordcel Rust Dev")
         .with_menu(Box::new(menu))
-        .with_menu_on_left_click(cfg!(target_os = "macos"))
+        .with_menu_on_left_click(false)
         .with_icon(icon)
         .build()?;
-    #[cfg(windows)]
     {
         use tray_icon::{MouseButton, MouseButtonState, TrayIconEvent};
         let clicks = proxy.clone();

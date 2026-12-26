@@ -58,16 +58,25 @@ pub fn restore(window: &Window, (behavior, mask): (Behavior, Style)) {
     native(window).setCollectionBehavior(behavior);
     native(window).setStyleMask(mask);
 }
-pub fn place_search(window: &Window, icon: Option<tray_icon::Rect>, size: [u32; 2]) {
-    let Some(screen) = native(window).screen() else {
+pub fn place_search(window: &Window, icon: Option<&objc2_app_kit::NSStatusItem>, size: [u32; 2]) {
+    let mtm = objc2::MainThreadMarker::from(native(window));
+    let anchor = icon
+        .and_then(|item| item.button(mtm))
+        .and_then(|button| button.window());
+    let Some(screen) = anchor
+        .as_ref()
+        .and_then(|window| window.screen())
+        .or_else(|| objc2_app_kit::NSScreen::mainScreen(mtm))
+    else {
         return;
     };
     let area = screen.visibleFrame();
     let w = f64::from(size[0]).min(area.size.width);
     let h = f64::from(size[1]).min(area.size.height);
     let right = area.origin.x + area.size.width;
-    let center = icon.map_or(right, |r| {
-        (r.position.x + f64::from(r.size.width) / 2.) / screen.backingScaleFactor()
+    let center = anchor.map_or(right, |window| {
+        let frame = window.frame();
+        frame.origin.x + frame.size.width / 2.
     });
     let left = (center - w / 2.).clamp(area.origin.x, right - w);
     native(window).setFrame_display(
