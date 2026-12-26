@@ -58,10 +58,10 @@ article > section { display:flow-root }
   display:flex; min-width:0; gap:.15em; overflow-x:auto; scrollbar-width:thin
 }
 .dictionary-tabs > button {
-  background:transparent; border-radius:.25em; padding:.3em .4em; text-align:start;
-  font-size:.84em; white-space:nowrap
+  background:transparent; color:var(--muted); border-radius:.25em; padding:.15em .4em;
+  font-size:.78em; line-height:1.35; text-align:start; white-space:nowrap
 }
-.dictionary-tabs > button[aria-pressed=true] { background:var(--hover) }
+.dictionary-tabs > button[aria-pressed=true] { color:var(--foreground,white) }
 :where(.lookup-frame:is(.single-dictionary,.with-dictionary-tabs) .dictionary > details > summary.source) { display:none }
 :where(article:lang(tr) .dictionaries:not(:has(> .dictionary + .dictionary)) > .dictionary > details > summary.source) { display:none }
 article { height: 100%; overflow: auto; overflow-wrap: anywhere; scrollbar-gutter:stable }

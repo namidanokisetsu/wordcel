@@ -217,9 +217,13 @@ window.onload = () => {
         syncFooter(footer, pageWithTabs);
         const tabs = [...footer.querySelectorAll(".dictionary-tabs button")];
         check(tabs[0].offsetTop === tabs[1].offsetTop, "dictionary tabs share the bottom strip");
+        const colors = tabs.map(tab => getComputedStyle(tab).color);
+        check(colors[0] !== colors[1], "the active dictionary has a brighter label");
         const original = tabResult.querySelector(".dictionary");
         check(tabs.map(tab=>tab.textContent).join() === "Wiktionary,Turkdict" && original.offsetWidth, "first dictionary is active");
         tabs[1].click();
+        check(tabs.map(tab => getComputedStyle(tab).color).join("|") === colors.reverse().join("|"),
+            "dictionary label colors follow the active tab");
         check(!original.offsetWidth && tabResult.querySelectorAll(".word-group[hidden]").length === 1 &&
             tabs[1].getAttribute("aria-pressed") === "true", "switch source and hide its unmatched headwords");
         pageWithTabs.data.display.dictionaryTabs = false;
