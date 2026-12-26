@@ -230,7 +230,8 @@ function localAudio(element, send, page, status, lookupSelection) {
             (selectedNode && targets.get(blockAt(selectedNode))?.language) || item.data.source;
         const anchor = block || link || leaf || item.article;
         const copyText = text || (link || block || leaf)?.innerText.trim();
-        const selection = (text || link) && copyText ? {text:copyText, language} : undefined;
+        const readLinkedWord = link && (item.data.source !== "tr" || !block);
+        const selection = (text || readLinkedWord) && copyText ? {text:copyText, language} : undefined;
         const term = link?.dataset.lookupTerm || (item.data.source !== "ja" && text);
         const target = block && targets.get(block);
         const readable = !item.preview && (selection || target && ready(block, item));

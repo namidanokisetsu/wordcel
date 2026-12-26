@@ -19,7 +19,7 @@ fn directory() -> Result<PathBuf> {
         .and_then(|path| path.parent())
     {
         let models = contents.join("Resources/paddle");
-        if models.is_dir() {
+        if models.join("rec.onnx").is_file() {
             return Ok(models);
         }
     }
@@ -47,13 +47,15 @@ const RUNTIME: &str = "libonnxruntime.dylib";
 
 fn runtime(dir: &std::path::Path) -> PathBuf {
     #[cfg(target_os = "macos")]
-    if dir.ends_with("Contents/Resources/paddle") {
-        return dir
-            .ancestors()
-            .nth(2)
-            .unwrap()
-            .join("Frameworks")
-            .join(RUNTIME);
+    if let Some(library) = std::env::current_exe()
+        .ok()
+        .and_then(|path| {
+            let contents = path.parent()?.parent()?;
+            Some(contents.join("Frameworks").join(RUNTIME))
+        })
+        .filter(|path| path.is_file())
+    {
+        return library;
     }
     dir.join(RUNTIME)
 }

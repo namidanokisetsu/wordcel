@@ -33,9 +33,10 @@ function painted(id, start) {
     let playback;
     if (probe && current) {
         if (smokeVoice && current.preview) togglePin(false);
-        const play = current.article.querySelector('[data-speak="headword"]');
+        const line = smokeVoice === "line";
+        const play = current.article.querySelector(line ? '.lookup-text[data-speak]' : '[data-speak="headword"]');
         if (play && id && (smokeVoice || recordings.hasDatabase(current))) {
-            ready.push(recordings.exercise(play, smokeVoice === "default" ? undefined : smokeVoice)
+            ready.push(recordings.exercise(play, smokeVoice === "default" || line ? undefined : smokeVoice)
                 .then(result => { playback = result; }));
         }
         for (const image of current.article.querySelectorAll("img")) ready.push(image.decode().catch(() => {}));

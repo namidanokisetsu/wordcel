@@ -197,7 +197,19 @@ def bundled_smoke(app):
             assert (page["active"] == language and page["ids"]
                     and any(dictionary[0] == f"wty-{language}-en" for dictionary in page["css"])), page
             print(f"{language} offline Quick Setup and inflected lookup passed", flush=True)
-            if language != "tr" or not (packages / "paddle/rec.onnx").is_file():
+            if language != "tr":
+                continue
+            if app.suffix == ".app" or (packages / "paddle/rec.onnx").is_file():
+                line = "Merhaba, bugün nasılsın? Umarım her şey yolundadır."
+                report.unlink()
+                subprocess.run([*args, "--query", line], cwd=root,
+                               env=dict(os.environ, WORDCEL_SMOKE_VOICE="line"),
+                               check=True, timeout=90)
+                page = json.loads(report.read_bytes())
+                clip = page["playback"]
+                assert line in page["text"] and clip.get("ended") and clip["source"] == "EMA Lightning" and clip["duration"] > 1, page
+                print("Turkish sentence playback with EMA Lightning passed", flush=True)
+            if not (packages / "paddle/rec.onnx").is_file():
                 continue
             from PIL import Image, ImageDraw, ImageFont
             font = ImageFont.truetype(HERE / "resources/fonts/NotoSans.ttf", 58)
