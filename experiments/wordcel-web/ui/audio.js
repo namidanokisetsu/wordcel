@@ -7,7 +7,7 @@ function localAudio(element, send, page, status, lookupSelection) {
     const copy = element("read-copy"), lookup = element("read-lookup"), read = element("read-play");
     const targets = new WeakMap();
     const examples = ".example-original,.example-translation,.example-sentence,.example";
-    const excluded = "rt,summary,button,a[data-lookup-term],.source,.part-of-speech,.grammar-label,.sense-tags,.usage,.sense-number,.reading-heading,.related,.example-credit";
+    const excluded = "rt,summary,button,a,.source,.part-of-speech,.grammar-label,.sense-tags,.usage,.sense-number,.related,.example-credit";
     let settings, sequence = 0, active, last, popup;
     let voices = [];
     const base = code => code?.toLowerCase().split(/[-_]/)[0];
@@ -102,12 +102,13 @@ function localAudio(element, send, page, status, lookupSelection) {
             const pair = item.data.recordings?.[index];
             if (pair || item.data.source !== "ja") mark(heading, item, pair);
         });
-        const blocks = body.querySelectorAll(".context,.lookup-text,.entry-senses :is(li,.sense,.meaning,.gloss,.explanation,[lang],.example-item,.example,.example-original,.example-translation)");
+        const blocks = body.querySelectorAll(".context,.lookup-text,.entry-senses,.entry-senses :is(li,.sense,.meaning,.reading-heading,.gloss,.explanation,[lang],.example-item,.example,.example-original,.example-translation)");
         for (const block of [...blocks].reverse()) {
             if (block.closest(excluded) || block.matches("ol,ul,details") ||
                 (block.closest(".example") && !block.matches(examples))) continue;
             if (block.matches(".example,.example-item") && block.querySelector(".example-original,.example-translation,.example-card")) continue;
             if (block.matches(".sense,.meaning,.explanation") && block.querySelector(":scope > :is(ol,ul)")) continue;
+            if (block.matches(".reading-heading,.entry-senses") && block.querySelector("[data-speak]")) continue;
             if (!spokenText(block, false)) continue;
             mark(block, item);
         }
@@ -193,7 +194,7 @@ function localAudio(element, send, page, status, lookupSelection) {
         const block = popup.block;
         popup = null;
         menu.hidden = true;
-        if (restoreFocus && block.isConnected) (block.matches("[tabindex]") ? block : block.closest("article"))?.focus({preventScroll:true});
+        if (restoreFocus && block.isConnected) (block.matches("button,a[tabindex],[tabindex]") ? block : block.closest("article"))?.focus({preventScroll:true});
     }
     function placeMenu() {
         menu.style.left = Math.max(0, Math.min(popup.x, innerWidth - menu.offsetWidth)) + "px";
@@ -212,29 +213,42 @@ function localAudio(element, send, page, status, lookupSelection) {
         }));
         recordingChoices.hidden = !values.length;
     }
-    function context(item, block, x, y) {
+    function context(item, node, x, y) {
+        if (!item.article.contains(node)) return false;
+        const link = node.closest("[data-lookup-term]");
+        const block = blockAt(node);
+        const leaf = node.closest("h2,summary,.tr-grammar-tag,.grammar-label,.part-of-speech,.usage,.related,.example-credit") ||
+            (node.closest(".entry-senses") && node.firstChild && !node.children.length ? node : null);
         const selected = getSelection();
-        const text = item.article.contains(selected.anchorNode) && item.article.contains(selected.focusNode)
+        const text = selected.rangeCount && item.article.contains(selected.anchorNode) &&
+            item.article.contains(selected.focusNode) && selected.getRangeAt(0).intersectsNode(node)
             ? selected.toString().trim() : "";
-        const selection = text ? {
-            text, language:selected.anchorNode.parentElement?.closest("[lang]")?.lang || item.data.source
-        } : undefined;
-        if (item.preview || (!selection && (!block || !ready(block, item)))) return false;
-        block ||= item.article;
-        const target = targets.get(block);
+        const selectedNode = text && (selected.anchorNode.nodeType === Node.ELEMENT_NODE
+            ? selected.anchorNode : selected.anchorNode.parentElement);
+        const tagged = selectedNode && selectedNode.closest("[lang]");
+        const language = (tagged && tagged !== item.article && tagged.lang) ||
+            (selectedNode && targets.get(blockAt(selectedNode))?.language) || item.data.source;
+        const selection = text ? {text, language} : undefined;
+        const anchor = block || link || leaf || item.article;
+        const copyText = text || (link || block || leaf)?.innerText.trim();
+        const term = link?.dataset.lookupTerm || (item.data.source !== "ja" && text);
+        const target = block && targets.get(block);
+        const readable = !item.preview && (selection || target && ready(block, item));
+        if (!copyText && !term && !readable) return false;
         const options = config(item);
-        popup = {id:++sequence,block,x,y};
+        popup = {id:++sequence,block:anchor,x,y};
+        copy.hidden = !copyText;
         copy.onclick = () => {
-            const copied = text || spokenText(block);
-            if (copied) send("copy", {text:copied});
+            send("copy", {text:copyText});
             closeMenu(true);
         };
-        lookup.hidden = item.data.source === "ja" || !selection || Array.from(text).length > 2000;
-        lookup.onclick = () => { closeMenu(true); lookupSelection(text); };
-        read.textContent = playing(block, selection) ? "Stop reading" : "Read aloud";
-        read.onclick = () => { closeMenu(true); play(block, {selection}); };
+        lookup.hidden = !term || Array.from(term).length > 2000;
+        lookup.onclick = () => { closeMenu(true); lookupSelection(term, item.profile); };
+        read.hidden = !readable;
+        read.textContent = playing(anchor, selection) ? "Stop reading" : "Read aloud";
+        read.onclick = () => { closeMenu(true); play(anchor, {selection}); };
         sources([]);
-        const pair = !selection && target?.pair;
+        const pair = readable && !selection && target?.pair;
         menu.hidden = false;
         placeMenu();
         menu.querySelector("button:not([hidden])").focus({preventScroll:true});
@@ -246,7 +260,7 @@ function localAudio(element, send, page, status, lookupSelection) {
     }
     const host = element("pages");
     function blockAt(node) {
-        return !node.closest(excluded + ",a,.form-link") && node.closest("[data-speak]");
+        return !node.closest(excluded) && node.closest("[data-speak]");
     }
     host.addEventListener("click", event => {
         if (page()?.data.source !== "ja" || event.defaultPrevented || event.button !== 0 ||
@@ -256,14 +270,19 @@ function localAudio(element, send, page, status, lookupSelection) {
     });
     host.addEventListener("contextmenu", event => {
         const item = page();
-        if (item && context(item, blockAt(event.target), event.clientX, event.clientY)) event.preventDefault();
+        event.preventDefault();
+        if (item) context(item, event.target, event.clientX, event.clientY);
+    });
+    document.addEventListener("contextmenu", event => {
+        if (!event.target.closest("input,textarea,[contenteditable=true]")) event.preventDefault();
     });
     host.addEventListener("keydown", event => {
         const item = page(), block = event.target.closest("[data-speak]");
         if (!item || event.repeat || event.isComposing) return;
         if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") {
             const rect = event.target.getBoundingClientRect();
-            if (context(item, block, rect.left, rect.bottom)) event.preventDefault();
+            event.preventDefault();
+            context(item, event.target, rect.left, rect.bottom);
         } else if (event.target === block && getSelection().isCollapsed &&
             [" ","Enter"].includes(event.key) && play(block)) event.preventDefault();
     });

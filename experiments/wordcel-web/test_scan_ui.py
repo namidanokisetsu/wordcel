@@ -394,7 +394,7 @@ window.onload = () => {
         check(sent.at(-1).action === "scan" && sent.at(-1).language === "game", "start");
         receive({version:1,type:"scan",profile:"game",source:"ja",text:"test",context:"a test",target:"en",display:{pinnedSentence:true,copyButton:true,sentenceAudioButton:true},recordings:[["猫","ねこ"]],token:1,
             kanji:[{character:"猫", meanings:["cat"],onyomi:["ビョウ"],source:"A"}, {character:"猫", meanings:["cat","feline"],kunyomi:["ねこ"],source:"B",examples:[{w:"子猫",r:"こねこ",m:"kitten"}],components:[{c:"苗",m:"seedling"}]}],
-             full:'<section data-group><header class="headword"><h2>猫犬</h2></header></section><div class="entry-senses"><p class="sense" lang="en">Preview ► <a href="?query=g%C3%B6z+%C3%B6n%C3%BCnde">Look here</a></p></div><div class="example">Example</div><details><summary>More</summary></details>' + "<p>Meaning</p>".repeat(100)});
+             full:'<section data-group><header class="headword"><h2>猫犬</h2></header></section><div class="entry-senses"><p class="sense" lang="en">Preview ► <a href="?query=g%C3%B6z+%C3%B6n%C3%BCnde">Look here</a></p><div class="reading-heading"><span class="gloss" lang="en">written work</span></div></div><div class="example">Example</div><details><summary>More</summary></details>' + "<p>Meaning</p>".repeat(100)});
         const example = current.article.querySelector(".example");
         const anchor = {point:[120,80],area:[0,0,800,600]};
         receive({...current.data,anchor,generation:121});
@@ -476,6 +476,11 @@ window.onload = () => {
         receive({version:1,type:"audioChoices",request:sources.request,data:{sources:["B"]}});
         element("read-recordings").querySelector("button").click();
         check(sent.at(-1).audio.source === "B", "recording menu picks source for one play");
+        const englishGloss = current.article.querySelector(".reading-heading .gloss");
+        englishGloss.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}));
+        element("read-play").click();
+        check(spoken.voice === english && spoken.text === "written work",
+            "read only the English gloss with the English voice");
         const definition = current.article.querySelector(".sense");
         definition.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}));
         check(!element("read-voices"), "voice choice stays in Audio settings");
@@ -490,6 +495,14 @@ window.onload = () => {
         check(reference.textContent === "► Look here" && !reference.hasAttribute("href") &&
             getComputedStyle(reference).textDecorationLine === "none" && getComputedStyle(reference).color === getComputedStyle(definition).color,
             "dictionary reference keeps its original appearance");
+        const referenceMenu = new MouseEvent("contextmenu",{bubbles:true,cancelable:true});
+        reference.dispatchEvent(referenceMenu);
+        check(referenceMenu.defaultPrevented && !element("read-menu").hidden &&
+            !element("read-lookup").hidden && element("read-play").hidden,
+            "right-click offers link actions without the browser or a speech target");
+        element("read-copy").click();
+        check(sent.at(-1).action === "copy" && sent.at(-1).text === reference.innerText,
+            "copy the visible reference");
         const definitionSpeech = spoken;
         for (const activate of [() => reference.click(), () => reference.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true}))]) {
             activate();

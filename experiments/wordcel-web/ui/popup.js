@@ -1665,14 +1665,14 @@ back.onclick = () => {
     if (current.selection && current.selection[0].isConnected && current.selection[2].isConnected)
         getSelection().setBaseAndExtent(...current.selection);
 };
-function lookupSelection(text) {
+function lookupSelection(text, preferred = null) {
     const selection = getSelection();
     if (text === undefined && (!current?.article.contains(selection.anchorNode) ||
         !current.article.contains(selection.focusNode))) return false;
     const word = (text ?? selection.toString()).trim();
     if (!word || Array.from(word).length > 2000) return false;
     if (beforeScan && current.fromHover && !pinned) togglePin();
-    lookup(word, {nested:true, selection:true});
+    lookup(word, {nested:true, selection:true, preferred});
     return true;
 }
 window.toggleSearch = () => {
