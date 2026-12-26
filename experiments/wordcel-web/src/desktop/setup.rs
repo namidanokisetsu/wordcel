@@ -73,7 +73,7 @@ pub(super) fn activate(
             save(&app.settings_path, &next)?;
             app.search
                 .library
-                .configure(next["dictionaries"].get(active));
+                .configure_profile(language, next["dictionaries"].get(active));
             app.settings = next;
         }
     }

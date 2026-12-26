@@ -184,7 +184,11 @@ impl Desktop {
         if options.writable {
             wordcel_web::inventory::recover_library(&options.library)?;
         }
-        let library = Library::open(&options.library, settings["dictionaries"].get(preferred))?;
+        let library = Library::open_profile(
+            &options.library,
+            profiles::profile_language(&settings, preferred),
+            settings["dictionaries"].get(preferred),
+        )?;
         let saved = |key: &str| {
             settings[key]
                 .as_array()
@@ -238,8 +242,10 @@ impl Desktop {
     }
 
     fn reload(&mut self, directory: &Path, preferences: Option<Value>) -> Result<()> {
-        let library = Library::open(
+        let source = profiles::profile_language(&self.settings, &self.active);
+        let library = Library::open_profile(
             directory,
+            source,
             preferences
                 .as_ref()
                 .or_else(|| self.settings["dictionaries"].get(&self.active)),
@@ -252,7 +258,6 @@ impl Desktop {
             self.search.prepare_turkish()?;
         }
         if let Some(value) = preferences {
-            let source = self.language(&self.active);
             let ids: IndexSet<_> = library
                 .packs
                 .iter()
@@ -316,12 +321,11 @@ impl Desktop {
             if !found.2.entries.is_empty() {
                 matches.push(owner.clone());
             }
-            let prefs = &self.settings["dictionaries"];
             for other in self.profiles.clone() {
                 if other == profile {
                     continue;
                 }
-                self.search.library.configure(prefs.get(&other));
+                self.configure_dictionaries(&other);
                 let candidate = self.find(text, &other, false, 0, false);
                 let Ok(candidate) = candidate else { continue };
                 if candidate.2.entries.is_empty() {
@@ -333,20 +337,25 @@ impl Desktop {
                 }
                 matches.push(other);
             }
-            self.search.library.configure(prefs.get(&owner));
+            self.configure_dictionaries(&owner);
         }
         let (start, end, result) = found;
         let page = self.present(id, text, preview, start, end, result, &owner);
         if owner != profile {
-            self.search
-                .library
-                .configure(self.settings["dictionaries"].get(profile));
+            self.configure_dictionaries(profile);
         }
         let mut page = page?;
         if matches.len() > 1 || owner != profile {
             page["matches"] = json!(matches);
         }
         Ok(page)
+    }
+
+    fn configure_dictionaries(&mut self, id: &str) {
+        self.search.library.configure_profile(
+            profiles::profile_language(&self.settings, id),
+            self.settings["dictionaries"].get(id),
+        );
     }
 
     fn find(
@@ -414,7 +423,9 @@ impl Desktop {
             .packs
             .iter()
             .filter(|pack| {
-                pack.value("language") == result.source && !pack.value("target_language").is_empty()
+                pack.enabled
+                    && pack.value("language") == result.source
+                    && !pack.value("target_language").is_empty()
             })
             .map(|pack| (pack.value("title"), pack.value("target_language")))
             .collect();
@@ -1000,12 +1011,10 @@ mod tests {
     use super::*;
     use rusqlite::Connection;
 
-    #[test]
-    fn preferences_survive_restart_and_reject_stale_lists() -> Result<()> {
-        let root = tempfile::tempdir()?;
-        let options = Options {
-            root: root.path().into(),
-            library: root.path().join("dictionaries"),
+    fn options(root: &Path) -> Options {
+        Options {
+            root: root.into(),
+            library: root.join("dictionaries"),
             #[cfg(any(windows, target_os = "macos"))]
             replay: None,
             scan: false,
@@ -1019,7 +1028,90 @@ mod tests {
             hover: false,
             offset: 0,
             vertical: false,
-        };
+        }
+    }
+
+    #[test]
+    fn search_uses_only_the_enabled_dictionaries_of_each_searched_profile() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let options = options(root.path());
+        fs::create_dir(&options.library)?;
+        for (name, language, target, term) in [
+            ("Spanish", "es", "en", "casa"),
+            ("English", "en", "es", "house"),
+            ("Disabled", "en", "es", "ghost"),
+        ] {
+            let db = Connection::open(options.library.join(format!("{name}.sqlite3")))?;
+            db.execute_batch(include_str!("import/schema.sql"))?;
+            db.execute(
+                "INSERT INTO metadata VALUES ('title',?1),('resource_id',?1),('language',?2),
+                     ('target_language',?3),('schema_version','3')",
+                [name, language, target],
+            )?;
+            db.execute(
+                "INSERT INTO terms VALUES (1,?1,'',?1,'',?1,0,'','[\"Definition\"]')",
+                [term],
+            )?;
+        }
+        save(
+            &options.root.join("settings.json"),
+            &json!({
+                "active":"reader",
+                "profileOrder":["reader","english"],
+                "profiles":{
+                    "reader":{"language":"es","target":"en"},
+                    "english":{"language":"en","target":"es"}
+                },
+                "dictionaries":{"english":{"order":["Disabled","English"],"disabled":["Disabled"]}}
+            }),
+        )?;
+
+        let mut app = Desktop::open(&options)?;
+        let local = app.lookup(1, "casa", "reader", false, 0, false, None)?;
+        assert_eq!(local["entries"][0]["source"], "Spanish");
+        let isolated = app.lookup(2, "house", "reader", false, 0, false, None)?;
+        assert_eq!(isolated["entries"], json!([]));
+
+        app.change_profile(
+            "reader",
+            "lookup",
+            "",
+            "",
+            "",
+            LookupPrefs {
+                all: true,
+                ..Default::default()
+            },
+            Default::default(),
+        )?;
+        let other = app.lookup(3, "house", "reader", false, 0, false, None)?;
+        assert_eq!(other["owner"], "english");
+        assert_eq!(other["entries"][0]["source"], "English");
+        let disabled = app.lookup(4, "ghost", "reader", false, 0, false, None)?;
+        assert_eq!(disabled["entries"], json!([]));
+        assert!(app.search.library.active("en", None).is_empty());
+        let preview = app.lookup(5, "casa", "reader", true, 0, false, None)?;
+        assert_eq!(preview["entries"][0]["source"], "Spanish");
+
+        app.change_profile(
+            "english",
+            "select",
+            "",
+            "",
+            "",
+            Default::default(),
+            Default::default(),
+        )?;
+        let switched = app.lookup(6, "house", "english", false, 0, false, None)?;
+        assert_eq!(switched["entries"][0]["source"], "English");
+        assert!(app.search.library.active("es", None).is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn preferences_survive_restart_and_reject_stale_lists() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let options = options(root.path());
         fs::create_dir(&options.library)?;
         for (name, language) in [("A", "ja"), ("B", "ja"), ("C", "en")] {
             let db = Connection::open(options.library.join(format!("{name}.sqlite3")))?;
@@ -1050,7 +1142,7 @@ mod tests {
             Some(json!({"order":["B","A"],"disabled":["A"]})),
         )?;
         assert_eq!(named.dictionaries().len(), 3);
-        assert_eq!(named.search.library.active("en", None), vec![2]);
+        assert!(named.search.library.active("en", None).is_empty());
         drop(named);
         save(
             &root.path().join("settings.json"),

@@ -152,6 +152,22 @@ fn open(path: &Path) -> Result<(Pack, Connection, i128)> {
 
 impl Library {
     pub fn open(directory: &Path, preferences: Option<&Value>) -> Result<Self> {
+        Self::open_scoped(directory, preferences, None)
+    }
+
+    pub fn open_profile(
+        directory: &Path,
+        language: &str,
+        preferences: Option<&Value>,
+    ) -> Result<Self> {
+        Self::open_scoped(directory, preferences, Some(language))
+    }
+
+    fn open_scoped(
+        directory: &Path,
+        preferences: Option<&Value>,
+        language: Option<&str>,
+    ) -> Result<Self> {
         let saved: Value = fs::read(directory.join("preferences.json"))
             .ok()
             .and_then(|data| serde_json::from_slice(&data).ok())
@@ -196,11 +212,15 @@ impl Library {
             errors,
             defaults: saved,
         };
-        library.configure(preferences);
+        library.configure(preferences, language);
         Ok(library)
     }
 
-    pub fn configure(&mut self, preferences: Option<&Value>) {
+    pub fn configure_profile(&mut self, language: &str, preferences: Option<&Value>) {
+        self.configure(preferences, Some(language));
+    }
+
+    fn configure(&mut self, preferences: Option<&Value>, language: Option<&str>) {
         let preferences = preferences.unwrap_or(&self.defaults);
         let strings = |key: &str| {
             preferences[key]
@@ -216,8 +236,9 @@ impl Library {
         let mut pairs: Vec<_> = self.packs.drain(..).zip(self.databases.drain(..)).collect();
         for (pack, _) in &mut pairs {
             let name = pack.path.file_name().and_then(|s| s.to_str()).unwrap_or("");
-            pack.enabled =
-                !disabled.contains(&pack.value("resource_id")) && !disabled.contains(&name);
+            pack.enabled = language.is_none_or(|language| pack.value("language") == language)
+                && !disabled.contains(&pack.value("resource_id"))
+                && !disabled.contains(&name);
         }
         pairs.sort_by_cached_key(|(pack, _)| {
             let name = pack.path.file_name().and_then(|s| s.to_str()).unwrap_or("");

@@ -172,9 +172,7 @@ impl Desktop {
         serde_json::from_value(self.settings["profiles"][id]["display"].clone()).unwrap_or_default()
     }
     pub(super) fn language<'a>(&'a self, id: &'a str) -> &'a str {
-        self.settings["profiles"][id]["language"]
-            .as_str()
-            .unwrap_or(id)
+        profile_language(&self.settings, id)
     }
     pub(super) fn partner<'a>(&'a self, id: &str) -> &'a str {
         self.settings["profiles"][id]["target"]
@@ -338,8 +336,10 @@ impl Desktop {
         next["profileOrder"] = json!(order.iter().collect::<Vec<_>>());
         next["active"] = json!(active);
         let prefs = next["dictionaries"].get(&active);
-        let changed = prefs != self.settings["dictionaries"].get(&self.active);
-        if (changed || next["profiles"][&active]["searchAll"] == true)
+        let language = profile_language(&next, &active);
+        let changed = language != self.language(&self.active)
+            || prefs != self.settings["dictionaries"].get(&self.active);
+        if (language == "tr" || next["profiles"][&active]["searchAll"] == true)
             && self
                 .search
                 .library
@@ -351,13 +351,17 @@ impl Desktop {
         }
         save(&self.settings_path, &next)?;
         if changed {
-            self.search.library.configure(prefs);
+            self.search.library.configure_profile(language, prefs);
         }
         self.settings = next;
         self.profiles = order;
         self.active = active;
         Ok(())
     }
+}
+
+pub(super) fn profile_language<'a>(settings: &'a Value, id: &'a str) -> &'a str {
+    settings["profiles"][id]["language"].as_str().unwrap_or(id)
 }
 
 #[test]
