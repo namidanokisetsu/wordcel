@@ -208,6 +208,7 @@ def bundled_smoke(app):
                 page = json.loads(report.read_bytes())
                 clip = page["playback"]
                 assert line in page["text"] and clip.get("ended") and clip["source"] == "EMA Lightning" and clip["duration"] > 1, page
+                assert clip["highlighted"] == line and clip["highlightCleared"], clip
                 print("Turkish sentence playback with EMA Lightning passed", flush=True)
             if not (packages / "paddle/rec.onnx").is_file():
                 continue

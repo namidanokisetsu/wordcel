@@ -62,16 +62,12 @@ function localAudio(element, send, page, status, lookupSelection) {
             playback:{volume:Number(volume.value),voice:voice.value}});
     };
 
-    function spokenText(block, painted = true, highlights) {
+    function spokenText(block, painted = true, textNodes) {
         const pieces = [];
         function visit(node) {
             if (node.nodeType === Node.TEXT_NODE) {
                 pieces.push(node.data);
-                if (highlights && node.data.trim()) {
-                    const range = new Range();
-                    range.selectNodeContents(node);
-                    highlights.add(range);
-                }
+                if (node.data.trim()) textNodes?.push(node);
             } else if (node.nodeType === Node.ELEMENT_NODE) {
                 if (node !== block && (node.matches("[data-speak],[hidden]") ||
                     (node.matches(excluded) && !node.matches("a[data-lookup-term]")) ||
@@ -85,6 +81,35 @@ function localAudio(element, send, page, status, lookupSelection) {
         }
         visit(block);
         return pieces.join("").replace(/\s+/g, " ").trim();
+    }
+    function highlightSpeech(textNodes, selection) {
+        const ranges = [];
+        if (selection) {
+            // Derive every range before wrapping starts and changes DOM offsets.
+            const root = selection.commonAncestorContainer;
+            if (root.nodeType === Node.TEXT_NODE) textNodes = [root];
+            else {
+                const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+                while (walker.nextNode()) {
+                    if (selection.intersectsNode(walker.currentNode)) textNodes.push(walker.currentNode);
+                }
+            }
+        }
+        for (const node of textNodes) {
+            const start = node === selection?.startContainer ? selection.startOffset : 0;
+            const end = node === selection?.endContainer ? selection.endOffset : node.length;
+            if (!node.data.slice(start, end).trim()) continue;
+            ranges.push([node, start, end]);
+        }
+        return ranges.map(([node, start, end]) => {
+            const range = new Range();
+            range.setStart(node, start);
+            range.setEnd(node, end);
+            const span = document.createElement("span");
+            span.className = "spoken-text";
+            range.surroundContents(span);
+            return span;
+        });
     }
     function mark(block, item, pair) {
         const tagged = block.closest("[lang]");
@@ -117,8 +142,12 @@ function localAudio(element, send, page, status, lookupSelection) {
     function finish(job, result) {
         if (active !== job) return;
         active = null;
-        job.block.classList.remove("speaking");
-        CSS.highlights?.delete("spoken-text");
+        const parents = new Set();
+        for (const span of job.highlights) {
+            parents.add(span.parentNode);
+            span.replaceWith(...span.childNodes);
+        }
+        for (const parent of parents) parent?.normalize();
         job.report?.(result);
     }
     function stop() {
@@ -171,18 +200,18 @@ function localAudio(element, send, page, status, lookupSelection) {
             return true;
         }
         const [term, reading] = target.pair || [];
-        const highlights = CSS.highlights && typeof Highlight === "function" ? new Highlight() : null;
-        const visibleText = selection?.text ?? spokenText(block, true, highlights);
+        stop();
+        const textNodes = [];
+        const visibleText = selection?.text ?? spokenText(block, true, textNodes);
         const text = reading || term || visibleText;
         if (!text) return false;
-        stop();
         status.textContent = "";
         last = block;
         const options = config(target.item);
-        const job = {id:++sequence, block, target, text, report, selection:selection?.text, volume:(options?.playback?.volume ?? 80)/100};
+        const highlights = highlightSpeech(textNodes, selection?.range);
+        const job = {id:++sequence, block, target, text, report, highlights,
+            selection:selection?.text, volume:(options?.playback?.volume ?? 80)/100};
         active = job;
-        block.classList.add("speaking");
-        if (highlights?.size) CSS.highlights.set("spoken-text", highlights);
         if (term && options?.file && !chosen) {
             job.fallback = !source && !report;
             request(job, {kind:"recording",term,reading,source});
@@ -225,7 +254,7 @@ function localAudio(element, send, page, status, lookupSelection) {
         const tagged = node.closest("[lang]");
         const language = (tagged && tagged !== item.article && tagged.lang) ||
             targets.get(blockAt(node))?.language || item.data.source;
-        return {text, language};
+        return {text, language, range:selected.getRangeAt(0).cloneRange()};
     }
     function context(item, node, x, y, selection = selectedText(item)) {
         if (!item.article.contains(node)) return false;
@@ -322,7 +351,14 @@ function localAudio(element, send, page, status, lookupSelection) {
         },
         exercise(block, voice) {
             return new Promise(resolve => {
-                if (!play(block, {report:resolve,voice})) resolve({error:"unavailable"});
+                let highlighted = "";
+                if (!play(block, {voice, report:result => resolve({...result, highlighted,
+                    highlightCleared:!block.querySelector(".spoken-text")})})) {
+                    resolve({error:"unavailable"});
+                    return;
+                }
+                highlighted = [...block.querySelectorAll(".spoken-text")].map(node => node.textContent)
+                    .join("").replace(/\s+/g, " ").trim();
             });
         },
         configure(value) {
