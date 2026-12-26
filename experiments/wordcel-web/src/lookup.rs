@@ -3,14 +3,16 @@ use indexmap::{IndexMap, IndexSet};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
-use unicode_normalization::{char::canonical_combining_class, UnicodeNormalization};
+use turkish_search::edit_variants;
+pub use turkish_search::folded;
+use unicode_normalization::UnicodeNormalization;
 
 pub fn key(text: &str, language: &str) -> String {
+    if language == "tr" {
+        return turkish_search::key(text);
+    }
     text.nfkc()
         .map(|c| match (language, c) {
-            ("tr", 'I') => 'ı',
-            ("tr", 'İ') => 'i',
-            ("tr", '’' | 'ʼ') => '\'',
             ("ar", 'ک') => 'ك',
             ("ar", 'ی') => 'ي',
             _ => c,
@@ -18,42 +20,6 @@ pub fn key(text: &str, language: &str) -> String {
         .collect::<String>()
         .trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
         .to_lowercase()
-}
-
-pub fn folded(text: &str) -> String {
-    key(text, "tr")
-        .replace('ı', "i")
-        .nfd()
-        .filter(|&c| canonical_combining_class(c) == 0)
-        .collect()
-}
-
-pub(crate) fn edit_variants(chars: &[char], insert_letters: bool) -> Vec<String> {
-    let word: String = chars.iter().collect();
-    let mut variants = std::collections::BTreeSet::new();
-    for i in 0..=chars.len() {
-        let before: String = chars[..i].iter().collect();
-        let after: String = chars[i..].iter().collect();
-        let rest = after.chars().skip(1).collect::<String>();
-        if i < chars.len() {
-            variants.insert(format!("{before}{rest}"));
-        }
-        if i + 1 < chars.len() {
-            let mut swapped = chars.to_vec();
-            swapped.swap(i, i + 1);
-            variants.insert(swapped.iter().collect());
-        }
-        if insert_letters {
-            for c in 'a'..='z' {
-                variants.insert(format!("{before}{c}{after}"));
-                if i < chars.len() {
-                    variants.insert(format!("{before}{c}{rest}"));
-                }
-            }
-        }
-    }
-    variants.remove(&word);
-    variants.into_iter().collect()
 }
 
 fn spelling_keys(term: &str, language: &str) -> IndexSet<String> {

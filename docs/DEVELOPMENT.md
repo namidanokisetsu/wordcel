@@ -21,6 +21,7 @@ an external dictionary directory in read-only mode.
 
 - `main.rs`, `desktop.rs`, `tray.rs` and `ui/` own native actions and presentation.
 - `import/`, `inventory.rs`, `lookup.rs`, `search.rs` and language modules own dictionary import and ranking.
+- `turkish-search/` owns Turkish search keys and suggestion ranking. Turkdict Android vendors this crate.
 - `scan/`, `ocr/`, `shortcuts.rs` and `selection.rs` own capture and input.
 - `render/`, `audio.rs` and `desktop/audio/` own popup markup, recordings and speech.
 

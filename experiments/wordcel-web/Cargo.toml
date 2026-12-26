@@ -21,9 +21,9 @@ rusqlite = { version = "0.44.0", features = ["backup", "bundled", "functions"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
-symspell_rs = "=7.0.1"
 tao = "0.38"
 tempfile = "3.27.0"
+turkish-search = { path = "turkish-search" }
 unicode-general-category = "1.1.0"
 unicode-normalization = "0.1.25"
 wry = "0.58"

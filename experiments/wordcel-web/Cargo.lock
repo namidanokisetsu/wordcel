@@ -3004,6 +3004,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 
 [[package]]
+name = "turkish-search"
+version = "0.1.0"
+dependencies = [
+ "indexmap",
+ "symspell_rs",
+ "unicode-general-category",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3625,10 +3635,10 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "softbuffer",
- "symspell_rs",
  "tao",
  "tempfile",
  "tray-icon",
+ "turkish-search",
  "unicode-general-category",
  "unicode-normalization",
  "windows",

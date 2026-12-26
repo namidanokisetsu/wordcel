@@ -1,0 +1,12 @@
+[package]
+name = "turkish-search"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "GPL-3.0"
+
+[dependencies]
+indexmap = "2"
+symspell_rs = "=7.0.1"
+unicode-general-category = "1.1.0"
+unicode-normalization = "0.1.25"
