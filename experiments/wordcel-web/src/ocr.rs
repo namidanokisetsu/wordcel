@@ -11,6 +11,41 @@ use serde::{Deserialize, Serialize};
 #[cfg(target_os = "macos")]
 pub use vision::Recognizer;
 
+#[cfg(any(windows, target_os = "macos"))]
+fn contrast_dark_text(image: image::DynamicImage) -> image::DynamicImage {
+    use image::GenericImageView;
+
+    let luma = |x, y| {
+        let [r, g, b, _] = image.get_pixel(x, y).0.map(u32::from);
+        ((299 * r + 587 * g + 114 * b + 500) / 1000) as u8
+    };
+    let midtone = u8::MAX / 2;
+    let dx = (image.width() / 32).max(1) as usize;
+    let dy = (image.height() / 32).max(1) as usize;
+    if (0..image.height()).step_by(dy).any(|y| {
+        (0..image.width()).step_by(dx).any(|x| luma(x, y) > midtone)
+    }) {
+        return image;
+    }
+    let mut gray = image::GrayImage::from_fn(image.width(), image.height(), |x, y| {
+        image::Luma([luma(x, y)])
+    });
+    let range = gray
+        .as_raw()
+        .iter()
+        .try_fold((u8::MAX, 0), |(low, high), &v| {
+            (v <= midtone).then_some((low.min(v), high.max(v)))
+        });
+    let Some((low, high)) = range.filter(|(low, high)| high - low >= u8::MAX / 16) else {
+        return image;
+    };
+    let range = u16::from(high - low);
+    for pixel in gray.as_mut() {
+        *pixel = (255 - (u16::from(*pixel - low) * 255 + range / 2) / range) as u8;
+    }
+    gray.into()
+}
+
 #[derive(Clone, Copy, PartialEq, Deserialize, Serialize)]
 pub struct BoundingBox {
     pub center_x: f64,

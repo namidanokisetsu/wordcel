@@ -293,6 +293,7 @@ impl Paddle {
         if w == 0 || h == 0 {
             return Ok(vec![]);
         }
+        let image = super::contrast_dark_text(image);
         let ratio = (64. / w.min(h) as f64).max(1.).min(4000. / w.max(h) as f64);
         let dim = |n: u32| ((n as f64 * ratio / 32.).round() as u32).max(1) * 32;
         let input = pixels(&image, dim(w), dim(h), dim(w), true)?;

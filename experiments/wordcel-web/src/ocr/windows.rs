@@ -51,6 +51,7 @@ fn paragraph(
     items: Vec<(String, BoundingBox)>,
     size: (u32, u32),
     ja: bool,
+    tr: bool,
 ) -> Option<Paragraph> {
     let text = text.trim();
     let first = items.first()?.1;
@@ -105,11 +106,33 @@ fn paragraph(
         let start = offset;
         full.push_str(&word);
         offset += word.chars().count();
-        words.push(Word {
-            text: word,
-            bounds: Some(b),
-            source_start: Some(start as isize),
-        });
+        let spans = if tr && !vertical && word.contains(['?', '!', '"', '“', '”']) {
+            crate::language::word_spans(&word, "tr")
+        } else {
+            vec![]
+        };
+        if spans.len() > 1 {
+            // Windows can return several words and punctuation in one box.
+            let width = b.width / (offset - start) as f64;
+            let left = b.center_x - b.width / 2.;
+            for (first, last) in spans {
+                words.push(Word {
+                    text: word.chars().skip(first).take(last - first).collect(),
+                    bounds: Some(BoundingBox {
+                        center_x: left + (first + last) as f64 * width / 2.,
+                        width: (last - first) as f64 * width,
+                        ..b
+                    }),
+                    source_start: Some((start + first) as isize),
+                });
+            }
+        } else {
+            words.push(Word {
+                text: word,
+                bounds: Some(b),
+                source_start: Some(start as isize),
+            });
+        }
         remaining = rest;
     }
     full.push_str(remaining);
@@ -133,6 +156,7 @@ impl Drop for Apartment {
 pub struct Recognizer {
     engine: OcrEngine,
     japanese: bool,
+    turkish: bool,
     max: u32,
     _apartment: Apartment,
 }
@@ -147,9 +171,11 @@ impl Recognizer {
         }
         let tag = select(code, &languages)?;
         let language = Language::CreateLanguage(&tag.into())?;
+        let base = code.split('-').next();
         Ok(Self {
             engine: OcrEngine::TryCreateFromLanguage(&language)?,
-            japanese: code.split('-').next() == Some("ja"),
+            japanese: base == Some("ja"),
+            turkish: base == Some("tr"),
             max: OcrEngine::MaxImageDimension()?,
             _apartment: apartment,
         })
@@ -159,6 +185,9 @@ impl Recognizer {
         let dim = image.width().max(image.height());
         if image.width().min(image.height()) == 0 {
             return Err("Screen recognition needs a nonempty image.".into());
+        }
+        if self.turkish {
+            image = super::contrast_dark_text(image);
         }
         if dim > self.max {
             let ratio = self.max as f64 / dim as f64;
@@ -207,10 +236,47 @@ impl Recognizer {
                     },
                 ));
             }
-            if let Some(p) = paragraph(&line.Text()?.to_string(), items, size, self.japanese) {
+            if let Some(p) = paragraph(
+                &line.Text()?.to_string(),
+                items,
+                size,
+                self.japanese,
+                self.turkish,
+            ) {
                 paragraphs.push(p)
             }
         }
         Ok(paragraphs)
     }
+}
+
+#[test]
+fn turkish_lookup_stops_at_punctuation_inside_windows_word_boxes() {
+    let bounds = BoundingBox {
+        center_x: 0.6,
+        center_y: 0.2,
+        width: 0.4,
+        height: 0.1,
+    };
+    let context = "Kaç adımı'?ll";
+    let result = paragraph(
+        context,
+        vec![
+            (
+                "Kaç".into(),
+                BoundingBox {
+                    center_x: 0.2,
+                    ..bounds
+                },
+            ),
+            ("adımı'?ll".into(), bounds),
+        ],
+        (800, 400),
+        false,
+        true,
+    )
+    .unwrap();
+    let frame = super::Frame::new(vec![result]);
+    let hit = frame.hit([0.5, 0.2], "tr").unwrap();
+    assert_eq!((hit.query, hit.text, hit.start, hit.end), ("adımı", context, 4, 9));
 }
