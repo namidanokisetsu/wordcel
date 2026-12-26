@@ -1,5 +1,5 @@
 "use strict";
-function localAudio(element, send, page, status, lookupSelection) {
+function localAudio(element, send, page, status, lookupSelection, {embedded = false} = {}) {
     const panel = element("audio-panel"), volume = element("audio-volume");
     const preferred = element("preferred-source"), voice = element("voice");
     const synth = window.speechSynthesis;
@@ -32,7 +32,7 @@ function localAudio(element, send, page, status, lookupSelection) {
     }
     function loadVoices() {
         voices = synth?.getVoices().filter(v => v.localService) || [];
-        if (panel.open) renderVoices(settings?.playback?.voice);
+        if (panel?.open) renderVoices(settings?.playback?.voice);
     }
     synth?.addEventListener("voiceschanged", loadVoices);
     loadVoices();
@@ -48,19 +48,21 @@ function localAudio(element, send, page, status, lookupSelection) {
         element("preferred-source-row").hidden = (settings.names?.length || 0) < 2;
         renderVoices(settings.playback?.voice);
     }
-    element("audio-options").onclick = () => {
-        renderSettings();
-        element("audio-error").textContent = "";
-        navigation.present(panel);
-    };
-    element("audio-pick").onclick = () => send("audiopick");
-    element("audio-remove").onclick = () => send("audiosources", {owner:activeProfile,remove:true});
-    element("audio-close").onclick = () => panel.close();
-    panel.onchange = () => {
-        if (!volume.reportValidity() || volume.value === "") return;
-        send("audiosources", {owner:activeProfile,preferred:preferred.value,
-            playback:{volume:Number(volume.value),voice:voice.value}});
-    };
+    if (panel) {
+        element("audio-options").onclick = () => {
+            renderSettings();
+            element("audio-error").textContent = "";
+            navigation.present(panel);
+        };
+        element("audio-pick").onclick = () => send("audiopick");
+        element("audio-remove").onclick = () => send("audiosources", {owner:activeProfile,remove:true});
+        element("audio-close").onclick = () => panel.close();
+        panel.onchange = () => {
+            if (!volume.reportValidity() || volume.value === "") return;
+            send("audiosources", {owner:activeProfile,preferred:preferred.value,
+                playback:{volume:Number(volume.value),voice:voice.value}});
+        };
+    }
 
     function spokenText(block, painted = true, textNodes) {
         const pieces = [];
@@ -275,7 +277,7 @@ function localAudio(element, send, page, status, lookupSelection) {
             send("copy", {text:copyText});
             closeMenu(true);
         };
-        lookup.hidden = !term || Array.from(term).length > 2000;
+        lookup.hidden = !lookupSelection || !term || Array.from(term).length > 2000;
         lookup.onclick = () => { closeMenu(true); lookupSelection(term, item.profile); };
         read.hidden = !readable;
         read.textContent = playing(anchor, selection) ? "Stop reading" : "Read aloud";
@@ -312,21 +314,24 @@ function localAudio(element, send, page, status, lookupSelection) {
         const item = page();
         const selection = pointerSelection?.item === item ? pointerSelection.selection : undefined;
         pointerSelection = undefined;
-        event.preventDefault();
-        if (item) context(item, event.target, event.clientX, event.clientY, selection);
+        if (embedded && !event.isTrusted) return;
+        const handled = item && context(item, event.target, event.clientX, event.clientY, selection);
+        if (handled || !embedded) event.preventDefault();
+        if (handled && embedded) event.stopPropagation();
     });
-    document.addEventListener("contextmenu", event => {
+    if (!embedded) document.addEventListener("contextmenu", event => {
         if (!event.target.closest("input,textarea,[contenteditable=true]")) event.preventDefault();
     });
     host.addEventListener("keydown", event => {
         const item = page(), block = event.target.closest("[data-speak]");
-        if (!item || event.repeat || event.isComposing) return;
+        if (!item || event.repeat || event.isComposing || (embedded && !event.isTrusted)) return;
         if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") {
             const rect = event.target.getBoundingClientRect();
             event.preventDefault();
             context(item, event.target, rect.left, rect.bottom);
         } else if (event.target === block && getSelection().isCollapsed &&
             [" ","Enter"].includes(event.key) && play(block)) event.preventDefault();
+        if (embedded && event.defaultPrevented) event.stopPropagation();
     });
     document.addEventListener("pointerdown", event => {
         if (popup && !menu.contains(event.target)) closeMenu();
@@ -344,6 +349,7 @@ function localAudio(element, send, page, status, lookupSelection) {
 
     return {
         stop,
+        closeMenu,
         hasDatabase(item) { return Boolean(config(item)?.file); },
         replay(item) {
             const block = targets.get(last)?.item === item && visible(last) ? last : item?.article.querySelector("[data-speak]");
@@ -364,7 +370,7 @@ function localAudio(element, send, page, status, lookupSelection) {
         configure(value) {
             stop();
             settings = value;
-            element("audio-options").hidden = !value;
+            if (panel) element("audio-options").hidden = !value;
         },
         display() {
             const item = page();
@@ -385,7 +391,7 @@ function localAudio(element, send, page, status, lookupSelection) {
                 element("audio-error").textContent = data.error || "";
                 if (!data.error) {
                     this.configure(data.audio);
-                    if (panel.open) renderSettings();
+                    if (panel?.open) renderSettings();
                 }
                 return;
             }
