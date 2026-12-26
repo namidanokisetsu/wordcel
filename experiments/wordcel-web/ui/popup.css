@@ -26,14 +26,14 @@ article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Word
 #matches button:hover { background:var(--hover) }
 #matches button[aria-current=true] { background:var(--border) }
 .suggestions { display:flex; flex-wrap:wrap; align-items:center; gap:.3em; margin-block:.55em }
-.suggestion-label { color:var(--muted); font-size:.8em; margin-inline-end:.2em }
 .suggestion { border-radius:.25em; overflow-wrap:anywhere; max-width:100% }
 #search-suggestions:not([hidden]) { flex:none; min-width:0; border-bottom:1px solid var(--border) }
 #search:has(+ #search-suggestions:not([hidden])) { border-bottom-color:transparent }
 #search-suggestions .suggestions {
-  flex-wrap:nowrap; margin:0; padding:.12em .25em .3em; overflow-x:auto; scrollbar-width:thin;
-  white-space:nowrap; font-size:var(--body-size,15px)
+  flex-wrap:nowrap; margin:0; padding:.12em .25em .3em; overflow-x:auto; scrollbar-width:none;
+  white-space:nowrap; user-select:none; font-size:var(--body-size,15px)
 }
+#search-suggestions .suggestions::-webkit-scrollbar { display:none }
 #search-suggestions .suggestion {
   flex:none; max-width:none; padding:.2em .56em; border-radius:.35em; font-size:.8em; color:var(--muted)
 }

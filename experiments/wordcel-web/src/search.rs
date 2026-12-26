@@ -21,13 +21,16 @@ pub struct Search {
     turkish_suggestions: Option<TurkishSuggestions>,
 }
 
+pub const DEFAULT_SUGGESTION_LIMIT: usize = 5;
+pub const MAX_SUGGESTION_LIMIT: usize = 10;
+
 pub struct Query<'a> {
     pub source: Option<&'a str>,
     pub exact_only: bool,
     pub romaji: bool,
     pub max_length: usize,
     pub morphology: bool,
-    pub suggestions: bool,
+    pub suggestion_limit: Option<usize>,
     pub context: Option<(&'a str, usize, usize)>,
 }
 
@@ -212,13 +215,16 @@ impl Search {
             romaji: use_romaji,
             max_length,
             morphology,
-            suggestions: suggest_turkish,
+            suggestion_limit,
             context,
         } = options;
+        let suggestion_limit = suggestion_limit
+            .filter(|_| foreign == "tr")
+            .map(|limit| limit.min(MAX_SUGGESTION_LIMIT));
         let turkish_suggestions = self
             .turkish_suggestions
             .as_ref()
-            .filter(|_| suggest_turkish && foreign == "tr");
+            .zip(suggestion_limit.filter(|&limit| limit > 0));
         let text =
             text.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c));
         let length = text.chars().count();
@@ -348,8 +354,8 @@ impl Search {
                     }
                 }
             }
-            if entries.is_empty() && turkish_suggestions.is_none() {
-                let limit = 8;
+            if entries.is_empty() && turkish_suggestions.is_none() && suggestion_limit != Some(0) {
+                let limit = suggestion_limit.unwrap_or(8);
                 suggestions = self.library.suggest(
                     text,
                     if source == partner { foreign } else { source },
@@ -413,9 +419,10 @@ impl Search {
         if !entries.is_empty() {
             analyses.clear();
         }
-        if let Some(prepared) = turkish_suggestions.filter(|_| source == "tr" || entries.is_empty())
+        if let Some((prepared, limit)) =
+            turkish_suggestions.filter(|_| source == "tr" || entries.is_empty())
         {
-            suggestions = prepared.find(&self.library, self.turkish.as_ref(), text, &entries)?;
+            suggestions = prepared.find(&self.library, self.turkish.as_ref(), text, &entries, limit)?;
         }
         let message = if !analyses.is_empty() {
             let mut alternatives: IndexSet<String> = suggestions.into_iter().collect();
@@ -429,7 +436,7 @@ impl Search {
             }
             suggestions = alternatives
                 .into_iter()
-                .take(if turkish_suggestions.is_some() { 5 } else { 8 })
+                .take(suggestion_limit.unwrap_or(8))
                 .collect();
             "No dictionary entry."
         } else if !text.is_empty() && entries.is_empty() && suggestions.is_empty() {

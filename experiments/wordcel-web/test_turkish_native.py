@@ -57,6 +57,7 @@ def search(word, sentence=None, **options):
 class TurkishNativeTests(unittest.TestCase):
     def test_typed_suggestions_keep_exact_entries_and_recover_typos(self):
         words = ["kar", "kâr", "kış", "kara kış", "gözden düşmek", "merhaba", "zencefil", "kitap"]
+        words += ["kar yağmak", "kar topu", "kar tanesi", "kar küremek", "kar fırtınası", "kar adam"]
         rows = [term(word, [word]) for word in words]
         rows.append(term("gözden düştü", [["gözden düşmek", ["past"]]]))
         rows.append(term("kitaplarımızdan", [["kitap", ["ablative"]]]))
@@ -65,7 +66,8 @@ class TurkishNativeTests(unittest.TestCase):
             with patch("fixtures.PACKS", [("Turkish", "tr", "en", rows)]):
                 create_library(Path(temp))
             results = run([READER, "--library", temp],
-                          [search(word, suggestions=True) for word in queries])
+                          [search(word, suggestions=True) for word in queries] +
+                          [search("kar", suggestions=True, suggestion_limit=n) for n in (0, 2, 10)])
 
         self.assertEqual(results[0]["entries"][0]["term"], "kar")
         self.assertIn("kâr", results[0]["suggestions"])
@@ -77,6 +79,10 @@ class TurkishNativeTests(unittest.TestCase):
         self.assertEqual(results[5]["entries"][0]["term"], "kitap")
         self.assertTrue(results[5]["entries"][0]["morphology"])
         self.assertIn("kitaplarımızdan", results[6]["suggestions"])
+        self.assertEqual(len(results[0]["suggestions"]), 5)
+        self.assertEqual([len(r["suggestions"]) for r in results[7:]], [0, 2, 8])
+        self.assertEqual(results[8]["suggestions"], results[9]["suggestions"][:2])
+        self.assertTrue(all(r["entries"][0]["term"] == "kar" for r in results[7:]))
 
     def test_analysis_and_disambiguation_match_pinned_upstream(self):
         words = ["cevrimizi", "kırkların", "pervanelikte", "divanelikte", "kitabımızdan",

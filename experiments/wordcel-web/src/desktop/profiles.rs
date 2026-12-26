@@ -1,4 +1,5 @@
 use super::*;
+use wordcel_web::search::{DEFAULT_SUGGESTION_LIMIT, MAX_SUGGESTION_LIMIT};
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default)]
@@ -6,6 +7,7 @@ pub struct LookupPrefs {
     pub selection: bool,
     pub paddle: bool,
     pub refresh: Option<bool>,
+    pub suggestion_limit: Option<usize>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -115,6 +117,11 @@ fn reset(settings: &mut Value, id: &str, scope: &str) -> Result<()> {
             profile.remove("display");
         }
     }
+    if scope == "profile" {
+        if let Some(profile) = scoped(settings, "profiles", id) {
+            profile.remove("suggestionLimit");
+        }
+    }
     if applies("dictionaries") {
         if let Some(map) = settings
             .get_mut("dictionaries")
@@ -188,6 +195,12 @@ impl Desktop {
                 .as_bool()
                 .unwrap_or(self.paddle_installed)
     }
+    pub(super) fn suggestion_limit(&self, id: &str) -> usize {
+        self.settings["profiles"][id]["suggestionLimit"]
+            .as_u64()
+            .map(|limit| limit.min(MAX_SUGGESTION_LIMIT as u64) as usize)
+            .unwrap_or(DEFAULT_SUGGESTION_LIMIT)
+    }
     #[cfg(any(windows, target_os = "macos"))]
     pub(super) fn provider(&self, id: &str) -> crate::scan::Provider {
         crate::scan::Provider {
@@ -198,7 +211,7 @@ impl Desktop {
     pub(super) fn descriptions(&self) -> Value {
         let mut out = json!({});
         for id in &self.profiles {
-            out[id] = json!({"display":self.display_prefs(id),"styles":self.popup_styles(id),"language":self.language(id),"target":self.partner(id),"name":self.settings["profiles"][id]["name"],"paddle":self.paddle(id),"paddleInstalled":self.paddle_installed,"selection":self.settings["profiles"][id]["selection"]==true});
+            out[id] = json!({"display":self.display_prefs(id),"styles":self.popup_styles(id),"language":self.language(id),"target":self.partner(id),"name":self.settings["profiles"][id]["name"],"paddle":self.paddle(id),"paddleInstalled":self.paddle_installed,"selection":self.settings["profiles"][id]["selection"]==true,"suggestionLimit":self.suggestion_limit(id)});
         }
         out
     }
@@ -223,6 +236,7 @@ impl Desktop {
             selection,
             paddle,
             refresh,
+            suggestion_limit,
         } = lookup;
         if op != "select" && id != self.active {
             return Err("Profile changed.".into());
@@ -242,6 +256,11 @@ impl Desktop {
                 let profile = &mut next["profiles"][id];
                 profile["selection"] = selection.into();
                 profile["paddle"] = (paddle && self.language(id) == "tr").into();
+                if self.language(id) == "tr" {
+                    if let Some(limit) = suggestion_limit {
+                        profile["suggestionLimit"] = json!(limit.min(MAX_SUGGESTION_LIMIT));
+                    }
+                }
                 #[cfg(any(windows, target_os = "macos"))]
                 if let Some(refresh) = refresh {
                     let keys = &mut next["scanKeys"][id];
@@ -316,6 +335,9 @@ impl Desktop {
                         }
                     }
                     next["profiles"][&active] = json!({"language":language,"name":name,"target":target,"selection":selection,"paddle":paddle && language=="tr","display":display});
+                    if op == "duplicate" && language == "tr" {
+                        next["profiles"][&active]["suggestionLimit"] = json!(self.suggestion_limit(id));
+                    }
                 }
             }
             _ => return Err("Unknown profile action.".into()),

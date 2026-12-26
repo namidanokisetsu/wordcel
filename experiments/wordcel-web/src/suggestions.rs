@@ -41,6 +41,7 @@ impl TurkishSuggestions {
         analyzer: Option<&turkish::Analyzer>,
         text: &str,
         entries: &[Entry],
+        limit: usize,
     ) -> Result<Vec<String>> {
         let dictionary = DesktopDictionary {
             library,
@@ -52,7 +53,7 @@ impl TurkishSuggestions {
             .iter()
             .filter(|entry| entry.language == "tr")
             .map(|entry| entry.term.clone());
-        self.index.find(&dictionary, text, primary, alternatives, 5)
+        self.index.find(&dictionary, text, primary, alternatives, limit)
     }
 }
 

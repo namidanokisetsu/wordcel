@@ -383,7 +383,7 @@ impl Desktop {
                     romaji: true,
                     max_length: 25,
                     morphology: profile == "tr",
-                    suggestions: true,
+                    suggestion_limit: Some(self.suggestion_limit(id)),
                     context: None,
                 },
             )?;

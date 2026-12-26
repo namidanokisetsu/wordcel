@@ -369,7 +369,39 @@ function followReference(event) {
     return false;
 }
 
-searchSuggestions.addEventListener("click", followReference);
+let suggestionDrag;
+searchSuggestions.addEventListener("wheel", event => {
+    const row = searchSuggestions.firstElementChild;
+    if (!row || event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+    const left = row.scrollLeft;
+    const unit = event.deltaMode === 1 ? parseFloat(getComputedStyle(row).fontSize)
+        : event.deltaMode === 2 ? row.clientWidth : 1;
+    row.scrollLeft += event.deltaY * unit;
+    if (row.scrollLeft !== left) event.preventDefault();
+}, {passive:false});
+searchSuggestions.addEventListener("pointerdown", event => {
+    suggestionDrag = null;
+    const row = searchSuggestions.firstElementChild;
+    if (!row || event.pointerType !== "mouse" || event.button !== 0 || row.scrollWidth <= row.clientWidth) return;
+    event.target.setPointerCapture(event.pointerId);
+    suggestionDrag = {row, pointer:event.pointerId, x:event.clientX, left:row.scrollLeft, moved:false};
+});
+searchSuggestions.addEventListener("pointermove", event => {
+    if (!suggestionDrag || suggestionDrag.pointer !== event.pointerId || !(event.buttons & 1)) return;
+    const distance = suggestionDrag.x - event.clientX;
+    if (!suggestionDrag.moved && Math.abs(distance) < 5) return;
+    suggestionDrag.moved = true;
+    suggestionDrag.row.scrollLeft = suggestionDrag.left + distance;
+});
+searchSuggestions.addEventListener("pointercancel", () => suggestionDrag = null);
+searchSuggestions.addEventListener("click", event => {
+    if (event.detail && suggestionDrag?.moved) {
+        suggestionDrag = null;
+        event.preventDefault();
+        return;
+    }
+    followReference(event);
+});
 pages.addEventListener("click", event => {
     if (followReference(event)) return;
     const button = event.target.closest("button.kanji");
@@ -1002,7 +1034,8 @@ window.addEventListener("focus", () => {
 function changeProfile(operation) {
     if (!["lookup","popup","save"].includes(operation)) { ++revision; pending = null; }
     send("profile", {id:language.value, operation, name:profileName.value, source:profiles?.[language.value]?.language || language.value, target:target.value,
-        lookup:{refresh:!element("lookup-freeze").checked, selection:element("selection-lookup").checked, paddle:element("ocr-model").value==="paddle"},
+        lookup:{refresh:!element("lookup-freeze").checked, selection:element("selection-lookup").checked,
+            paddle:element("ocr-model").value==="paddle", suggestion_limit:element("suggestion-limit").valueAsNumber},
         display:{
             cursorCloseMargin:Math.min(300,Math.max(0,Math.round(Number(element("cursorCloseMargin").value)))),appearance:appearance.read(),
             dictionaryTabs:element("dictionary-layout").value === "tabs", ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
@@ -1010,7 +1043,7 @@ function changeProfile(operation) {
 profileEditor.onchange = event => {
     const field = event.target;
     if (!field.reportValidity()) return;
-    if (field.matches("#lookup-freeze,#ocr-model")) changeProfile("lookup");
+    if (field.matches("#lookup-freeze,#ocr-model,#suggestion-limit")) changeProfile("lookup");
     else if (field.matches("#tray-scan,#auto-copy-hover,#hover-startup")) saveScanSettings(scanKeys[activeProfile] || standardKeys);
     else if (field.closest("#appearance,#display-options")) {
         element("cursor-grace").hidden = !element("closeOnCursorLeave").checked;
@@ -1065,6 +1098,8 @@ function showProfileSettings() {
 }
 function loadLookupOptions(id) {
     const source = profiles[id]?.language || id;
+    element("suggestion-limit-row").hidden = source !== "tr";
+    element("suggestion-limit").value = profiles[id]?.suggestionLimit ?? 5;
     element("lookup-freeze").checked = scanKeys[id]?.refresh === false;
     element("selection-lookup").checked = Boolean(profiles[id]?.selection);
     element("selection-lookup-row").hidden = source !== "ja";

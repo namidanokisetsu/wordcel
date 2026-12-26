@@ -41,11 +41,25 @@ window.onload = () => {
         check(current.article.querySelector(".search-other-profiles"), "Back restores the active-profile miss");
         lookup("kar");
         const related = {...miss, source:"tr", text:"kar", context:"kar", full:
-            '<div class="suggestions"><span class="suggestion-label">See also</span><a href="suggest:0">kar yağmak</a></div>'};
+            '<div class="suggestions"><a href="suggest:0">kar yağmak</a></div>'};
         receive({...related,id:sent.at(-1).id});
         check(element("search").nextElementSibling === searchSuggestions && !searchSuggestions.hidden &&
             !current.article.querySelector(".suggestions"), "Turkish suggestions stay next to search");
-        searchSuggestions.querySelector("button").click();
+        const row = searchSuggestions.firstElementChild, chip = row.querySelector("button");
+        row.style.width = "3em";
+        check(getComputedStyle(row).scrollbarWidth === "none", "suggestion scrollbar hidden");
+        row.dispatchEvent(new WheelEvent("wheel",{deltaY:12,bubbles:true,cancelable:true}));
+        check(row.scrollLeft > 0, "vertical wheel scrolls suggestions horizontally");
+        row.scrollLeft = 0;
+        chip.setPointerCapture = () => {};
+        const pointer = (type, x) => chip.dispatchEvent(new PointerEvent(type,
+            {pointerId:1,pointerType:"mouse",buttons:1,clientX:x,bubbles:true}));
+        pointer("pointerdown", 30);
+        pointer("pointermove", 10);
+        const afterDrag = sent.length;
+        chip.dispatchEvent(new MouseEvent("click",{detail:1,bubbles:true,cancelable:true}));
+        check(row.scrollLeft > 0 && sent.length === afterDrag, "drag scrolls without activating the suggestion");
+        chip.click();
         check(sent.at(-1).text === "kar yağmak", "Suggestion opens its lookup");
         receive({...related,id:sent.at(-1).id,full:"",text:"kar yağmak"});
         check(searchSuggestions.hidden, "Hide the strip for a result without suggestions");
@@ -92,6 +106,18 @@ window.onload = () => {
         element("cancel-create").click();
         element("manage-profile").click();
         check(tools.dataset.page === "switching", "profile manager");
+        check(element("suggestion-limit-row").hidden, "suggestion limit is Turkish only");
+        profiles.ja.language = "tr";
+        profiles.ja.suggestionLimit = 8;
+        loadLookupOptions("ja");
+        const suggestionLimit = element("suggestion-limit");
+        check(!element("suggestion-limit-row").hidden && suggestionLimit.valueAsNumber === 8, "load suggestion limit");
+        suggestionLimit.value = "0";
+        change(suggestionLimit);
+        check(sent.at(-1).operation === "lookup" && sent.at(-1).lookup.suggestion_limit === 0, "save zero suggestion limit");
+        profiles.ja.language = "ja";
+        delete profiles.ja.suggestionLimit;
+        loadLookupOptions("ja");
         const meanings = document.createElement("section");
         meanings.className = "dictionary";
         meanings.innerHTML = '<details open><div class="entry-senses"><ol><li>one</li><li>two</li><li>three</li><li>four</li></ol></div></details>';

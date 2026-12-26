@@ -152,7 +152,7 @@ impl<'a> Hit<'a> {
                     romaji: false,
                     max_length: limit,
                     morphology: !exact && morphology,
-                    suggestions: false,
+                    suggestion_limit: None,
                     context: Some((self.text, a, b)),
                 },
             )

@@ -525,9 +525,6 @@ pub fn render<'a>(
     }
     if !result.suggestions.is_empty() {
         html.push_str("<div class=\"suggestions\">");
-        if !result.entries.is_empty() {
-            html.push_str("<span class=\"suggestion-label\">See also</span>");
-        }
         for (i, s) in result.suggestions.iter().enumerate() {
             write!(html, "<a href=\"suggest:{i}\">{}</a>", escape(s)).unwrap();
         }

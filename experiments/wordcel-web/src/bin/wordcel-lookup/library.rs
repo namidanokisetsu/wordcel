@@ -49,6 +49,7 @@ enum Request {
         morphology: bool,
         #[serde(default)]
         suggestions: bool,
+        suggestion_limit: Option<usize>,
         context: Option<(String, usize, usize)>,
     },
     Romaji {
@@ -144,6 +145,7 @@ pub fn serve(path: &Path) -> Result<()> {
                 max_length,
                 morphology,
                 suggestions,
+                suggestion_limit,
                 context,
             } => {
                 if morphology {
@@ -162,7 +164,9 @@ pub fn serve(path: &Path) -> Result<()> {
                         romaji,
                         max_length,
                         morphology,
-                        suggestions,
+                        suggestion_limit: suggestions.then_some(
+                            suggestion_limit.unwrap_or(wordcel_web::search::DEFAULT_SUGGESTION_LIMIT),
+                        ),
                         context: context.as_ref().map(|(s, a, b)| (s.as_str(), *a, *b)),
                     },
                 )?)?
