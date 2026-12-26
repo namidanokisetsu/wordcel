@@ -73,7 +73,8 @@ function localAudio(element, send, page, status, lookupSelection) {
                     highlights.add(range);
                 }
             } else if (node.nodeType === Node.ELEMENT_NODE) {
-                if (node !== block && (node.matches(excluded + ",[data-speak],[hidden]") ||
+                if (node !== block && (node.matches("[data-speak],[hidden]") ||
+                    (node.matches(excluded) && !node.matches("a[data-lookup-term]")) ||
                     (painted && (node.closest("details:not([open])") ||
                         getComputedStyle(node).display === "none" ||
                         getComputedStyle(node).visibility !== "visible")))) return;
@@ -213,26 +214,28 @@ function localAudio(element, send, page, status, lookupSelection) {
         }));
         recordingChoices.hidden = !values.length;
     }
-    function context(item, node, x, y) {
+    function selectedText(item) {
+        const selected = getSelection();
+        if (selected.isCollapsed || !item.article.contains(selected.anchorNode) ||
+            !item.article.contains(selected.focusNode)) return null;
+        const text = selected.toString().trim();
+        if (!text) return null;
+        const node = selected.anchorNode.nodeType === Node.ELEMENT_NODE
+            ? selected.anchorNode : selected.anchorNode.parentElement;
+        const tagged = node.closest("[lang]");
+        const language = (tagged && tagged !== item.article && tagged.lang) ||
+            targets.get(blockAt(node))?.language || item.data.source;
+        return {text, language};
+    }
+    function context(item, node, x, y, selection = selectedText(item)) {
         if (!item.article.contains(node)) return false;
         const link = node.closest("[data-lookup-term]");
-        const block = blockAt(node);
+        const block = blockAt(link?.parentElement || node);
         const leaf = node.closest("h2,summary,.tr-grammar-tag,.grammar-label,.part-of-speech,.usage,.related,.example-credit") ||
             (node.closest(".entry-senses") && node.firstChild && !node.children.length ? node : null);
-        const selected = getSelection();
-        const text = selected.rangeCount && item.article.contains(selected.anchorNode) &&
-            item.article.contains(selected.focusNode) && selected.getRangeAt(0).intersectsNode(node)
-            ? selected.toString().trim() : "";
-        const selectedNode = text ? (selected.anchorNode.nodeType === Node.ELEMENT_NODE
-            ? selected.anchorNode : selected.anchorNode.parentElement) : link;
-        const tagged = selectedNode && selectedNode.closest("[lang]");
-        const language = (tagged && tagged !== item.article && tagged.lang) ||
-            (selectedNode && targets.get(blockAt(selectedNode))?.language) || item.data.source;
         const anchor = block || link || leaf || item.article;
-        const copyText = text || (link || block || leaf)?.innerText.trim();
-        const readLinkedWord = link && (item.data.source !== "tr" || !block);
-        const selection = (text || readLinkedWord) && copyText ? {text:copyText, language} : undefined;
-        const term = link?.dataset.lookupTerm || (item.data.source !== "ja" && text);
+        const copyText = selection?.text || (block || link || leaf)?.innerText.trim();
+        const term = selection?.text;
         const target = block && targets.get(block);
         const readable = !item.preview && (selection || target && ready(block, item));
         if (!copyText && !term && !readable) return false;
@@ -269,10 +272,19 @@ function localAudio(element, send, page, status, lookupSelection) {
         const block = blockAt(event.target);
         if (block) play(block);
     });
+    let pointerSelection;
+    host.addEventListener("pointerdown", event => {
+        const item = page();
+        // WebKit can select the clicked word before it dispatches contextmenu.
+        pointerSelection = item && (event.button === 2 || (event.button === 0 && event.ctrlKey))
+            ? {item, selection:selectedText(item)} : undefined;
+    }, true);
     host.addEventListener("contextmenu", event => {
         const item = page();
+        const selection = pointerSelection?.item === item ? pointerSelection.selection : undefined;
+        pointerSelection = undefined;
         event.preventDefault();
-        if (item) context(item, event.target, event.clientX, event.clientY);
+        if (item) context(item, event.target, event.clientX, event.clientY, selection);
     });
     document.addEventListener("contextmenu", event => {
         if (!event.target.closest("input,textarea,[contenteditable=true]")) event.preventDefault();
