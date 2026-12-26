@@ -445,7 +445,7 @@ function turkdictPreview(block) {
             if (!glosses.length) continue;
             const line = heading.cloneNode(false);
             for (const gloss of glosses) {
-                if (line.hasChildNodes()) line.append(", ");
+                if (line.hasChildNodes() && !gloss.textContent.trimStart().startsWith(",")) line.append(", ");
                 line.append(gloss.cloneNode(true));
             }
             if (entry.hasChildNodes()) entry.append(", ");

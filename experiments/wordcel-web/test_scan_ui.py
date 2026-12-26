@@ -696,7 +696,8 @@ window.onload = () => {
             '<div class="reading-heading"><span class="gloss" lang="en">one</span></div>' +
             '<div class="explanation">Second explanation</div></div></div></div>';
         const numbered = '<div class="entry-senses"><div class="sense"><div class="sense">' +
-            '<span class="sense-number">1.</span><div class="reading-heading"><span class="gloss" lang="en">one</span></div>' +
+            '<span class="sense-number">1.</span><div class="reading-heading"><span class="gloss" lang="en">to think</span>' +
+            '<span class="gloss" lang="en"> · to imagine</span></div>' +
             '<div class="explanation">First explanation</div></div></div></div>';
         display(compactTurkdict, '<section class="dictionary" data-dictionary="turkdict"><details open>' +
             numbered + continued + compactRows.slice(1).join("") + '</details></section>', {data:{source:"tr"}});
@@ -710,8 +711,11 @@ window.onload = () => {
         const compactGlosses = compactTurkdict.querySelector(".turkdict-preview-glosses");
         const fullSense = compactTurkdict.querySelector(".entry-senses");
         document.body.classList.add("preview");
+        check(compactGlosses.firstElementChild.textContent === "to think, to imagine" &&
+            numberedSense.querySelector(".reading-heading").textContent === "to think, to imagine",
+            "reuse the dictionary gloss separator in the preview");
         check(compactGlosses.offsetWidth && !fullSense.offsetWidth &&
-            [...compactGlosses.children].filter(node => node.offsetWidth).map(node => node.textContent).join() === "one,two,three" &&
+            [...compactGlosses.children].filter(node => node.offsetWidth).slice(1).map(node => node.textContent).join() === "two,three" &&
             getComputedStyle(compactGlosses.children[1]).listStyleType === "decimal" &&
             [...compactGlosses.querySelectorAll(".gloss")].map(node => getComputedStyle(node).fontWeight).join() ===
                 [...compactTurkdict.querySelectorAll(".entry-senses .gloss")].filter(node => !node.closest(".continued")).map(node => getComputedStyle(node).fontWeight).join(),
