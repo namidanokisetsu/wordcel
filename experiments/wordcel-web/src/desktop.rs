@@ -178,7 +178,6 @@ impl Desktop {
         let preferred = options
             .profile
             .as_deref()
-            .or_else(|| settings["startup"].as_str().filter(|id| !id.is_empty()))
             .or_else(|| settings["active"].as_str())
             .unwrap_or("ja");
         if options.writable {
@@ -207,8 +206,7 @@ impl Desktop {
         profiles.insert(active.clone());
         let mut search = Search::new(library);
         if search.library.packs.iter().any(|p| {
-            p.value("language") == "tr"
-                && (p.enabled || settings["profiles"][&active]["searchAll"] == true)
+            p.value("language") == "tr" && p.enabled
         }) {
             search.prepare_turkish()?;
         }
@@ -253,7 +251,7 @@ impl Desktop {
         if library
             .packs
             .iter()
-            .any(|p| p.value("language") == "tr" && (p.enabled || self.search_all()))
+            .any(|p| p.value("language") == "tr" && p.enabled)
         {
             self.search.prepare_turkish()?;
         }
@@ -290,14 +288,6 @@ impl Desktop {
         Ok(())
     }
 
-    fn search_all(&self) -> bool {
-        self.settings["profiles"][&self.active]["searchAll"] == true
-    }
-
-    fn accepts(&self, profile: &str) -> bool {
-        profile == self.active || (self.search_all() && self.profiles.contains(profile))
-    }
-
     fn lookup(
         &mut self,
         id: u64,
@@ -307,6 +297,7 @@ impl Desktop {
         offset: usize,
         vertical: bool,
         preferred: Option<&str>,
+        other_profiles: bool,
     ) -> Result<Value> {
         if profile != self.active {
             return Err("Profile changed.".into());
@@ -317,12 +308,13 @@ impl Desktop {
         let mut owner = profile.to_owned();
         let mut matches = Vec::new();
         let mut found = self.find(text, profile, preview, offset, vertical)?;
-        if self.search_all() && !preview {
+        let preferred = preferred.filter(|id| *id != profile && self.profiles.contains(*id));
+        if !preview && (other_profiles || preferred.is_some()) {
             if !found.2.entries.is_empty() {
                 matches.push(owner.clone());
             }
             for other in self.profiles.clone() {
-                if other == profile {
+                if other == profile || (!other_profiles && preferred != Some(other.as_str())) {
                     continue;
                 }
                 self.configure_dictionaries(&other);
@@ -340,11 +332,19 @@ impl Desktop {
             self.configure_dictionaries(&owner);
         }
         let (start, end, result) = found;
+        let empty = result.entries.is_empty() && result.kanji.is_empty();
         let page = self.present(id, text, preview, start, end, result, &owner);
         if owner != profile {
             self.configure_dictionaries(profile);
         }
         let mut page = page?;
+        if empty && !preview && !text.trim().is_empty() {
+            if other_profiles {
+                page["otherProfilesEmpty"] = true.into();
+            } else if self.profiles.len() > 1 {
+                page["offerOtherProfiles"] = true.into();
+            }
+        }
         if matches.len() > 1 || owner != profile {
             page["matches"] = json!(matches);
         }
@@ -648,7 +648,7 @@ pub fn serve(
                 });
                 json!({"version":1,"type":"setup","error":error,"audio":app.recordings(),
                     "shortcuts":app.shortcut_bindings(),"language":app.active,
-                    "preload":app.settings["preload"]!=false,"startup":app.settings["startup"],
+                    "preload":app.settings["preload"]!=false,
                     "profiles":app.descriptions(),"languages":app.profiles.iter().collect::<Vec<_>>(),
                     "packs":app.dictionaries(),"scanKeys":app.settings["scanKeys"]})
             }
@@ -846,7 +846,7 @@ pub fn serve(
                 audio: action,
             } => {
                 let profile = profile.as_deref().unwrap_or(&app.active);
-                if !app.accepts(profile) {
+                if !app.profiles.contains(profile) {
                     continue;
                 }
                 app.play(profile, &mut audio, &proxy, request, action);
@@ -867,9 +867,9 @@ pub fn serve(
                     }
                 }
             }
-            Action::Startup { id, preload } => {
-                let error = app.startup(&id, preload).err().map(|e| e.to_string());
-                json!({"version":1,"type":"startup","preload":app.settings["preload"]!=false,"startup":app.settings["startup"],"error":error})
+            Action::Startup { preload } => {
+                let error = app.startup(preload).err().map(|e| e.to_string());
+                json!({"version":1,"type":"startup","preload":app.settings["preload"]!=false,"error":error})
             }
             Action::Profile {
                 id,
@@ -893,7 +893,7 @@ pub fn serve(
                 } else if operation == "lookup" {
                     json!({"version":1,"type":"lookupSettings","language":app.active,"profiles":app.descriptions(),"scanKeys":app.settings["scanKeys"],"shortcuts":app.shortcut_bindings(),"error":error})
                 } else {
-                    json!({"version":1,"type":"profile","operation":operation,"audio":app.recordings(),"shortcuts":app.shortcut_bindings(),"error":error,"language":app.active,"preload":app.settings["preload"]!=false,"startup":app.settings["startup"],"profiles":app.descriptions(),
+                    json!({"version":1,"type":"profile","operation":operation,"audio":app.recordings(),"shortcuts":app.shortcut_bindings(),"error":error,"language":app.active,"preload":app.settings["preload"]!=false,"profiles":app.descriptions(),
                     "languages":app.profiles.iter().collect::<Vec<_>>(),"packs":app.dictionaries(),"scanKeys":app.settings["scanKeys"]})
                 }
             }
@@ -920,7 +920,7 @@ pub fn serve(
                     && !options.hover
                     && options.query.is_empty()
                     && options.report.is_none();
-                json!({"version":1,"type":"init","settingsOnly":settings_only,"trace":trace,"smokeSetup":smoke_setup,"smokeVoice":smoke_voice,"quickSetup":options.writable && !settings_only && !options.background && !importing && !options.scan && !options.hover && options.report.is_none() && options.query.is_empty() && app.search.library.packs.is_empty() && !app.settings_path.exists(),"catalogLanguages":include_str!("dictionary_languages.txt").split_whitespace().collect::<Vec<_>>(),"login":login::available(&options).then(||login::registration(None).unwrap_or(false)),"startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"shortcuts":app.shortcut_bindings(),"startScan":options.scan,"scrollKeys":cfg!(windows),"preload":app.settings["preload"]!=false,"startup":app.settings["startup"],"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
+                json!({"version":1,"type":"init","settingsOnly":settings_only,"trace":trace,"smokeSetup":smoke_setup,"smokeVoice":smoke_voice,"quickSetup":options.writable && !settings_only && !options.background && !importing && !options.scan && !options.hover && options.report.is_none() && options.query.is_empty() && app.search.library.packs.is_empty() && !app.settings_path.exists(),"catalogLanguages":include_str!("dictionary_languages.txt").split_whitespace().collect::<Vec<_>>(),"login":login::available(&options).then(||login::registration(None).unwrap_or(false)),"startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"shortcuts":app.shortcut_bindings(),"startScan":options.scan,"scrollKeys":cfg!(windows),"preload":app.settings["preload"]!=false,"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"], "initial":options.query,"hover":options.hover,"offset":options.offset,
                 "cornerSize":app.settings["cornerSize"],"vertical":options.vertical,"probe":options.report.is_some(),
                 "timing":options.report.is_some() || timing})
@@ -946,6 +946,7 @@ pub fn serve(
             }
             Action::Lookup {
                 preferred,
+                other_profiles,
                 id,
                 text,
                 language,
@@ -961,6 +962,7 @@ pub fn serve(
                     offset,
                     vertical,
                     preferred.as_deref(),
+                    other_profiles,
                 )
                 .unwrap_or_else(
                     |e| json!({"version":1,"type":"result","id":id,"error":e.to_string()}),
@@ -1067,30 +1069,20 @@ mod tests {
         )?;
 
         let mut app = Desktop::open(&options)?;
-        let local = app.lookup(1, "casa", "reader", false, 0, false, None)?;
+        let local = app.lookup(1, "casa", "reader", false, 0, false, None, false)?;
         assert_eq!(local["entries"][0]["source"], "Spanish");
-        let isolated = app.lookup(2, "house", "reader", false, 0, false, None)?;
+        let isolated = app.lookup(2, "house", "reader", false, 0, false, None, false)?;
         assert_eq!(isolated["entries"], json!([]));
+        assert_eq!(isolated["offerOtherProfiles"], true);
 
-        app.change_profile(
-            "reader",
-            "lookup",
-            "",
-            "",
-            "",
-            LookupPrefs {
-                all: true,
-                ..Default::default()
-            },
-            Default::default(),
-        )?;
-        let other = app.lookup(3, "house", "reader", false, 0, false, None)?;
+        let other = app.lookup(3, "house", "reader", false, 0, false, None, true)?;
         assert_eq!(other["owner"], "english");
         assert_eq!(other["entries"][0]["source"], "English");
-        let disabled = app.lookup(4, "ghost", "reader", false, 0, false, None)?;
+        let disabled = app.lookup(4, "ghost", "reader", false, 0, false, None, true)?;
         assert_eq!(disabled["entries"], json!([]));
+        assert_eq!(disabled["otherProfilesEmpty"], true);
         assert!(app.search.library.active("en", None).is_empty());
-        let preview = app.lookup(5, "casa", "reader", true, 0, false, None)?;
+        let preview = app.lookup(5, "casa", "reader", true, 0, false, None, false)?;
         assert_eq!(preview["entries"][0]["source"], "Spanish");
 
         app.change_profile(
@@ -1102,7 +1094,7 @@ mod tests {
             Default::default(),
             Default::default(),
         )?;
-        let switched = app.lookup(6, "house", "english", false, 0, false, None)?;
+        let switched = app.lookup(6, "house", "english", false, 0, false, None, false)?;
         assert_eq!(switched["entries"][0]["source"], "English");
         assert!(app.search.library.active("es", None).is_empty());
         Ok(())
@@ -1168,7 +1160,6 @@ mod tests {
             "ja",
             LookupPrefs {
                 selection: true,
-                all: true,
                 ..Default::default()
             },
             Default::default(),
@@ -1189,7 +1180,6 @@ mod tests {
             ["tr", "ja", "en", copy.as_str()]
         );
         assert_eq!(app.descriptions()[&copy]["selection"], true);
-        assert_eq!(app.descriptions()[&copy]["searchAll"], true);
         assert_eq!(app.descriptions()["ja"]["selection"], false);
         app.change_profile(
             &copy,
@@ -1214,7 +1204,6 @@ mod tests {
         );
         assert_eq!(saved.display_prefs(&copy).cursor_close_margin, 40);
         assert_eq!(saved.display_prefs("ja").cursor_close_margin, 60);
-        assert_eq!(saved.descriptions()[&copy]["searchAll"], false);
         assert_eq!(saved.descriptions()[&copy]["name"], "Game");
         assert_eq!(saved.partner(&copy), "tr");
         #[cfg(any(windows, target_os = "macos"))]
@@ -1236,11 +1225,12 @@ mod tests {
         )?;
         assert_eq!(app.dictionaries(), expected);
         assert_eq!(app.partner("ja"), "en");
-        app.startup(&copy, false)?;
-        assert_eq!(Desktop::open(&options)?.active, copy);
-        app.startup("", true)?;
+        let mut legacy = app.settings.clone();
+        legacy["startup"] = json!(copy);
+        save(&app.settings_path, &legacy)?;
         assert_eq!(Desktop::open(&options)?.active, "ja");
-        app.startup(&copy, false)?;
+        app.startup(false)?;
+        assert_eq!(Desktop::open(&options)?.settings["preload"], false);
         assert!(app
             .change_profile(
                 &copy,

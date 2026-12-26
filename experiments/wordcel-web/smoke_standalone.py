@@ -108,7 +108,7 @@ def smoke(app):
                 recording(root)
             if hover or image:
                 profile = "profile-1"
-                settings = {"startup": profile, "active": "ar", "profileOrder": [profile], "serial": 1,
+                settings = {"startup": "ar", "active": profile, "profileOrder": [profile], "serial": 1,
                             "profiles": {profile: {"language": language, "name": "Game", "target": "ja" if language == "en" else "en"}}}
                 if image:
                     settings["profiles"][profile]["paddle"] = image.stem == "paddle"
@@ -165,16 +165,18 @@ def smoke(app):
                   "profiles":{"turkish":{"language":"tr"}, "second":{"language":"tr"}, "ja":{"searchAll":True}}}
         path = profiles / "settings.json"
         path.write_text(json.dumps(config))
-        for word, owner in [("kitaplar","turkish"),("nihon","ja")]:
+        for word in ("kitaplar", "nihon"):
             report.unlink(missing_ok=True)
             subprocess.run([*command,"--data-dir",profiles,"--library",packs,"--query",word,
                             "--paint-report",report],cwd=root,env=env,check=True,timeout=45,stdin=subprocess.DEVNULL)
             page = json.loads(report.read_bytes())
-            assert page["active"] == "ja" and page["language"] == owner and page["ids"], page
+            assert page["active"] == page["language"] == "ja", page
             if word == "kitaplar":
-                assert page["matches"] == ["turkish","second"] and "book" in page["text"], page
+                assert not page["ids"] and page["offerOtherProfiles"], page
+            else:
+                assert page["ids"] and not page["offerOtherProfiles"], page
             assert json.loads(path.read_bytes())["active"] == "ja"
-        print("Cross-profile fallback and active profile retention passed",flush=True)
+        print("Search stays in the active profile and offers other profiles on a miss",flush=True)
 
 
 def bundled_smoke(app):

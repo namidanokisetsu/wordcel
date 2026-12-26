@@ -55,7 +55,7 @@ function painted(id, start) {
             senses: [...current.article.querySelectorAll("li")].map(li => getComputedStyle(li).direction),
             images: [...current.article.querySelectorAll("img")].map(i => [i.alt, i.naturalWidth, i.naturalHeight]), span: current.data.span,
             ids: current.data.entries.map(entry => entry.id), language: current.profile, active:language.value,
-            matches:current.data.matches, query: query.value, css:css()} : undefined;
+            matches:current.data.matches, offerOtherProfiles:Boolean(current.article.querySelector(".search-other-profiles")), query: query.value, css:css()} : undefined;
         send("painted", {id, elapsed: performance.now() - start, probe:page});
     })));
 }
@@ -143,7 +143,7 @@ function matchTabs() {
         tab.textContent = profile.name ? code + " · " + profile.name : code;
         tab.setAttribute("aria-current", String(id === current.profile));
         tab.onclick = () => {
-            if (id !== current.profile) lookup(current.data.context, {preferred:id});
+            if (id !== current.profile) lookup(current.data.context, {preferred:id, otherProfiles:true});
         };
         nav.append(tab);
     }
@@ -654,6 +654,23 @@ function display(article, html, page = current) {
         }
         kanjiCards(body, page.data.kanji, characters, page);
     }
+    if (!page.sample && !page.fromHover) {
+        if (page.data.offerOtherProfiles) {
+            const button = document.createElement("button");
+            button.className = "search-other-profiles";
+            button.textContent = "Search other profiles";
+            button.onclick = () => {
+                if (page === current && !pending && !composing)
+                    lookup(page.data.context, {otherProfiles:true, nested:true});
+            };
+            body.append(button);
+        } else if (page.data.otherProfilesEmpty) {
+            const message = document.createElement("p");
+            message.setAttribute("role", "status");
+            message.textContent = "No matches in other profiles.";
+            body.append(message);
+        }
+    }
     page.passage = body.querySelector(".lookup-text");
     if (!page.passage && page.fromHover && page.data.context) {
         const sentence = document.createElement("p");
@@ -671,20 +688,21 @@ function display(article, html, page = current) {
     applyDisplay(article, page);
 }
 
-function lookup(text, {preview = false, offset = 0, profile = language.value, nested = false, selection = false, vertical = false, preferred = null} = {}) {
+function lookup(text, {preview = false, offset = 0, profile = language.value, nested = false, selection = false, vertical = false, preferred = null, otherProfiles = false} = {}) {
     if (preview && pinned) return;
     if (pending && pending.text === text && pending.preview === preview && pending.offset === offset
-        && pending.profile === profile && pending.nested === nested && pending.vertical === vertical && pending.preferred === preferred) return;
-    pending = {id: ++revision, text, preview, offset, profile, nested, selection, vertical, preferred, start: performance.now()};
+        && pending.profile === profile && pending.nested === nested && pending.vertical === vertical && pending.preferred === preferred
+        && pending.otherProfiles === otherProfiles) return;
+    pending = {id: ++revision, text, preview, offset, profile, nested, selection, vertical, preferred, otherProfiles, start: performance.now()};
     statusText.textContent = "";
     dispatch();
 }
 
 function dispatch() {
     if (inFlight !== null || !pending) return;
-    const {id, text, profile, preview, offset, vertical} = pending;
+    const {id, text, profile, preview, offset, vertical, preferred, otherProfiles} = pending;
     inFlight = id;
-    send("lookup", {id, text, language: profile, preview, offset, vertical, preferred:pending.preferred});
+    send("lookup", {id, text, language: profile, preview, offset, vertical, preferred, other_profiles:otherProfiles});
 }
 
 function remember() {
@@ -700,7 +718,7 @@ function remember() {
 
 function show(data) {
     if (!pending || data.id !== revision || pinned && pending.preview) return;
-    const {preview, profile, start, nested} = pending;
+    const {preview, profile, start, nested, otherProfiles, preferred} = pending;
     pending = null;
     if (data.error) {
         if (!nested && !beforeScan && !pinned) {
@@ -719,6 +737,7 @@ function show(data) {
         }
         remember();
     }
+    else if (otherProfiles && preferred) current?.article.remove();
     else {
         history.length = 0;
         pages.replaceChildren();
@@ -755,7 +774,6 @@ function refreshPacks(data) {
     for (const code of data.languages) {
         if (![...language.options].some(o => o.value === code)) {
             language.add(new Option(code.toUpperCase(), code));
-            element("startup").add(new Option(code.toUpperCase(), code));
         }
     }
     if (!pinned && !composing && query.value.trim()) lookup(query.value);
@@ -965,7 +983,7 @@ window.addEventListener("focus", () => {
 function changeProfile(operation) {
     if (!["lookup","popup","save"].includes(operation)) { ++revision; pending = null; }
     send("profile", {id:language.value, operation, name:profileName.value, source:profiles?.[language.value]?.language || language.value, target:target.value,
-        lookup:{refresh:!element("lookup-freeze").checked, selection:element("selection-lookup").checked, all:element("search-all").checked, paddle:element("ocr-model").value==="paddle"},
+        lookup:{refresh:!element("lookup-freeze").checked, selection:element("selection-lookup").checked, paddle:element("ocr-model").value==="paddle"},
         display:{
             cursorCloseMargin:Math.min(300,Math.max(0,Math.round(Number(element("cursorCloseMargin").value)))),appearance:appearance.read(),
             dictionaryTabs:element("dictionary-layout").value === "tabs", ...Object.fromEntries(displayOptions.map(field => [field.id, field.checked]))}});
@@ -973,9 +991,7 @@ function changeProfile(operation) {
 profileEditor.onchange = event => {
     const field = event.target;
     if (!field.reportValidity()) return;
-    if (field.matches("#tray-scan,#auto-copy-hover")) saveCaptureOptions();
-    else if (field.closest(".lookup") || field.id === "ocr-model") changeProfile("lookup");
-    else if (field.closest("#appearance,#display-options")) {
+    if (field.closest("#appearance,#display-options")) {
         element("cursor-grace").hidden = !element("closeOnCursorLeave").checked;
         changeProfile("popup");
     }
@@ -993,17 +1009,12 @@ function populate(data) {
         if (data.scrollKeys) element("login-label").textContent = "Start with Windows";
         login.onchange = () => send("login", {enabled:login.checked});
     }
-    element("hover-startup").onchange = saveCaptureOptions;
     showCaptureOptions(activeProfile);
-    const startup = element("startup");
-    startup.replaceChildren(new Option("Last used", ""));
     const profileLabel = id => profiles?.[id]?.name || (profiles?.[id]?.language
         ? languageName(profiles[id].language) : data.profileNames?.[id] || id.toUpperCase());
-    for (const id of data.languages) startup.add(new Option(profileLabel(id), id));
-    startup.value = data.startup || "";
     const preload = element("preload");
     preload.checked = data.preload !== false;
-    preload.onchange = startup.onchange = () => send("startup", {id:startup.value, preload:preload.checked});
+    preload.onchange = () => send("startup", {preload:preload.checked});
     language.replaceChildren();
     for (const code of data.languages) {
         language.add(new Option(profileLabel(code), code));
@@ -1034,7 +1045,6 @@ function showProfileSettings() {
 function loadLookupOptions(id) {
     const source = profiles[id]?.language || id;
     element("lookup-freeze").checked = scanKeys[id]?.refresh === false;
-    element("search-all").checked = Boolean(profiles[id]?.searchAll);
     element("selection-lookup").checked = Boolean(profiles[id]?.selection);
     element("selection-lookup-row").hidden = source !== "ja";
     const model = element("ocr-model");
@@ -1043,12 +1053,6 @@ function loadLookupOptions(id) {
     paddle.disabled = !profiles[id]?.paddleInstalled;
     paddle.text = paddle.disabled ? "PaddleOCR (not installed)" : "PaddleOCR (local)";
     element("ocr-choice").hidden = source !== "tr";
-}
-function saveCaptureOptions() {
-    const previous = scanKeys[activeProfile] || standardKeys;
-    const keys = {...previous, manual_only:!element("tray-scan").checked,
-        auto_copy:element("auto-copy-hover").checked};
-    send("scankeys", {language:activeProfile, keys, startup:element("hover-startup").checked});
 }
 function showCaptureOptions(profile) {
     element("tray-scan").checked = !scanKeys[profile]?.manual_only;
@@ -1152,6 +1156,7 @@ function showKeys(keys, active = null) {
 element("keys").onclick = () => {
     draftShortcuts = {...shortcuts};
     loadLookupOptions(language.value);
+    showCaptureOptions(language.value);
     shortcutRows();
     showKeys(scanKeys[language.value] || standardKeys);
     navigation.present(keyEditor);
@@ -1228,11 +1233,14 @@ element("reserve-keys").onchange = event => draftKeys.reserve = event.target.che
 element("scroll-keys").onchange = event => draftKeys.scroll = event.target.checked;
 function saveKeys(keys) {
     if (keys) showKeys(keys);
-    send("scankeys", {language:activeProfile, keys:draftKeys, startup:hoverStartup});
+    const capture = {...draftKeys, refresh:!element("lookup-freeze").checked,
+        manual_only:!element("tray-scan").checked, auto_copy:element("auto-copy-hover").checked};
+    send("scankeys", {language:activeProfile, keys:capture, startup:element("hover-startup").checked});
 }
 keyEditor.onchange = event => {
-    if (event.target.closest("#text-lookup-options")) changeProfile("lookup");
-    else saveKeys();
+    const field = event.target;
+    if (field.matches("#selection-lookup,#lookup-freeze,#ocr-model")) changeProfile("lookup");
+    else if (field.matches("#tray-scan,#auto-copy-hover,#hover-startup,#reserve-keys,#scroll-keys")) saveKeys();
 };
 element("cancel-keys").onclick = () => keyEditor.close();
 let beforeScan = null, resumeScan = false;
@@ -1428,11 +1436,10 @@ window.receive = data => {
     } else if (["audio","clip","audioChoices"].includes(data.type)) recordings.receive(data);
     else if (data.type === "login") {
         element("login").checked = data.login;
-        element("general-error").textContent = data.error || "";
+        element("login-error").textContent = data.error || "";
     } else if (data.type === "startup") {
         element("preload").checked = data.preload !== false;
-        element("startup").value = data.startup || "";
-        element("general-error").textContent = data.error || "";
+        element("key-error").textContent = data.error || "";
     } else if (data.type === "popupCss") {
         if (data.profile !== activeProfile) return;
         element("profile-error").textContent = data.error || "";
@@ -1453,19 +1460,17 @@ window.receive = data => {
             popupPreview.update();
         }
         else {
-            for (const select of [language, element("startup")])
-                for (const option of select.options) if (option.value === activeProfile) option.text = profile.name;
+            const option = language.selectedOptions[0];
+            if (option?.value === activeProfile) option.text = profile.name;
             if (previous.target !== profile.target && !pinned && !beforeScan && !current?.fromHover) edited();
         }
     } else if (data.type === "lookupSettings") {
         if (data.language !== activeProfile) return;
-        const changed = profiles[activeProfile]?.searchAll !== data.profiles[activeProfile]?.searchAll;
         profiles = data.profiles;
         scanKeys = data.scanKeys || {};
         if (data.error) loadLookupOptions(activeProfile);
         element(keyEditor.open ? "key-error" : "profile-error").textContent = data.error || data.shortcutError || "";
         if (current?.data?.owner === activeProfile) current.data.selectionLookup = profiles[activeProfile].selection;
-        if (changed && !pinned && !current?.fromHover) edited();
     } else if (data.type === "profile" || data.type === "setup") {
         if (data.type === "setup") {
             setupBusy = false;
@@ -1518,11 +1523,9 @@ window.receive = data => {
         draftShortcuts = {...shortcuts};
         shortcutRows(shortcutKey);
     } else if (data.type === "keys") {
-        const error = keyEditor.open ? "key-error" : tools.dataset.page === "startup" ? "general-error" : "profile-error";
-        element(error).textContent = data.error || "";
+        element("key-error").textContent = data.error || "";
         if (data.error) showCaptureOptions(activeProfile);
         else {
-            element("key-error").textContent = "";
             scanKeys[data.profile] = data.keys;
             hoverStartup = Boolean(data.hoverStartup);
             if (data.profile === activeProfile) showCaptureOptions(data.profile);

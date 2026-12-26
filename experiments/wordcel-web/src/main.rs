@@ -154,7 +154,6 @@ enum Action {
         enabled: bool,
     },
     Startup {
-        id: String,
         preload: bool,
     },
     Profile {
@@ -228,6 +227,8 @@ enum Action {
     },
     Lookup {
         preferred: Option<String>,
+        #[serde(default)]
+        other_profiles: bool,
         id: u64,
         text: String,
         language: String,

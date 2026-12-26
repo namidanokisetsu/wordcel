@@ -9,18 +9,19 @@ Having trouble? See [Troubleshooting](#troubleshooting).
 Choose your profile language in **Quick Setup**. Wordcel activates the bundled
 Wiktionary for Turkish or Japanese. Use **Dictionaries > Import ZIPs…** to select
 one or more Yomitan dictionary archives. Set dictionary order in **Dictionaries**
-for each profile. For Turkish, choose the OCR model in **Screen OCR**.
+for each profile. For Turkish, choose the OCR model in **Lookup**.
 
 ## Look up words
 
 Open **Search** from the tray or menu bar and type or paste a word. To look up
 selected text in another app, press **Ctrl+Shift+D** on Windows or
-**Cmd+Shift+D** on macOS. Change or disable the binding in **Shortcuts**.
+**Cmd+Shift+D** on macOS. Change or disable the binding in **Lookup**. If Search
+finds no match, choose **Search other profiles** to check their dictionaries.
 
 For text in a game, image or video, hold **Shift** and point at a word.
 Point at the first character of Japanese or Chinese words. The lookup follows
 changing text by default. For one screenshot per hold, choose **Keep one
-screenshot per hold** in **Screen OCR > Scan options**.
+screenshot per hold** in **Lookup > Scan options**.
 
 Click while holding **Shift** to pin the popup and read the full definitions.
 Press **Escape** to close it. Select text and use the **Search** shortcut for a
@@ -30,8 +31,8 @@ and selection. Open kanji details from the kanji cards.
 
 For subtitles, enable **Hover scan** in the tray menu, select an area, then
 hover over words. Use **Copy hover area** from the tray or assign it a shortcut
-in **Shortcuts** to copy the current text in that area. For a one-off area,
-choose **Grab text** and drag over it. In **Screen OCR**, enable **Copy text
+in **Lookup** to copy the current text in that area. For a one-off area,
+choose **Grab text** and drag over it. In **Lookup**, enable **Copy text
 from the hover area automatically** to copy each stable change in that area.
 
 Click the tray/menu-bar icon to open Search; right-click for the menu.
@@ -55,13 +56,11 @@ Use **Active profile** in Settings to switch profiles. Changes save automaticall
 
 | Setting | Where |
 | --- | --- |
-| OCR model and hover-area copying | **Screen OCR** |
-| Cross-profile search and selection in Japanese results | **Shortcuts > Text lookup options** |
+| OCR, keyboard and mouse shortcuts, and selection in Japanese results | **Lookup** |
 | Import one or more ZIPs, remove dictionaries, or check their sizes | **Dictionaries** |
-| Keyboard and mouse shortcuts | **Shortcuts** |
 | Theme, text size and cursor grace area | **Popup** |
 | Recording database and voice | **Audio** |
-| Start at login and preload OCR | **General** |
+| Start at login | **Profiles** |
 | Dictionary backups | **Dictionaries > Backup and restore** |
 
 Popups stay open when the cursor leaves unless you enable **Close popup when
@@ -105,8 +104,8 @@ top-level meanings in previews. Pinned results show supplied examples inline.
 
 ## Troubleshooting
 
-**Screen lookup does nothing:** check **Shortcuts > Hold to scan**.
-For Turkish, check **Screen OCR > OCR model**. Windows OCR
+**Screen lookup does nothing:** check **Lookup > Hold to scan**.
+For Turkish, check **Lookup > OCR model**. Windows OCR
 requires the relevant Windows language pack. Manual Search works without OCR.
 
 **macOS won't open Wordcel:** move it from the DMG to **Applications**, then use

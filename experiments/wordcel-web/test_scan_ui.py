@@ -29,6 +29,18 @@ window.onload = () => {
         receive({version:1,type:"init",tray:true,scan:true,login:false,catalogLanguages:["ru","tr","ja","ady","en","es"],shortcuts:{back:"Alt+ArrowLeft"},scrollKeys:true,language:"ja",languages:["ja","en"],
             profiles:{ja:{language:"ja",target:"en",recommendations:[{id:"jmdict",title:"JMdict"}]},en:{language:"en",target:"ja"}}});
         check(!element("dismiss") && element("actions").hidden, "no empty footer or close button");
+        const miss = {version:1,type:"result",text:"book",context:"book",source:"ja",entries:[],full:""};
+        lookup("book");
+        check(!sent.at(-1).other_profiles, "Search starts in the active profile");
+        receive({...miss,id:sent.at(-1).id,offerOtherProfiles:true});
+        current.article.querySelector(".search-other-profiles").click();
+        check(sent.at(-1).other_profiles && sent.at(-1).text === "book", "explicitly search other profiles");
+        receive({...miss,id:sent.at(-1).id,owner:"en",matches:["en"],full:"English result"});
+        check(current.profile === "en" && language.value === "ja" && !back.hidden, "fallback keeps active profile");
+        back.click();
+        check(current.article.querySelector(".search-other-profiles"), "Back restores the active-profile miss");
+        query.value = "";
+        edited();
         navigation.open();
         check(tools.open && tools.dataset.page === "popup" && element("profile-editor").open, "open popup settings");
         check(popupPreview.page().article.querySelector("h2").textContent === "出発", "Japanese preview");
@@ -37,7 +49,7 @@ window.onload = () => {
         check(!popupPreview.page().preview && popupPreview.page().article.querySelector(".examples-section").open,
             "examples open in pinned preview");
         element("hover-mode").click();
-        tools.querySelector('[data-page="ocr"]').click();
+        element("keys").click();
         check(element("auto-copy-hover").offsetWidth && !element("lookup-freeze").closest("details").open, "scan options collapsed");
         element("lookup-freeze").closest("details").open = true;
         check(!element("lookup-freeze").checked, "live scan by default");
@@ -45,19 +57,20 @@ window.onload = () => {
         check(sent.at(-1).operation === "lookup" && sent.at(-1).lookup.refresh === false, "save freeze immediately");
         element("lookup-freeze").click();
         check(sent.at(-1).lookup.refresh, "reset to live scan");
-        tools.querySelector('[data-page="startup"]').click();
-        element("login").click();
-        check(sent.at(-1).action === "login" && sent.at(-1).enabled, "start at login");
-        check(element("general").open && element("preload").offsetWidth, "preload in General");
+        check(element("key-editor").open && element("hold-key").offsetWidth && element("preload").offsetWidth,
+            "OCR preferences and scan shortcuts share Lookup");
         element("preload").click();
-        check(sent.at(-1).action === "startup" && !sent.at(-1).preload, "preload preference");
+        check(sent.at(-1).action === "startup" && !sent.at(-1).preload && !("id" in sent.at(-1)), "preload preference");
+        element("manage-profile").click();
+        element("login").click();
+        check(sent.at(-1).action === "login" && sent.at(-1).enabled, "start at login in Profiles");
         element("new-profile").click();
         check(createProfile.open && submitProfile.disabled && sourceSelect.length === 7, "new profile language choices");
         sourceSelect.value = "ady";
         sourceSelect.onchange();
         check(createName.placeholder === "West Circassian" && createTarget.value === "en", "language defaults");
         submitProfile.click();
-        check(sent.at(-1).operation === "new" && sent.at(-1).source === "ady" && !sent.at(-1).lookup.all, "independent profile");
+        check(sent.at(-1).operation === "new" && sent.at(-1).source === "ady", "independent profile");
         receive({version:1,type:"profile",operation:"new",error:"Could not save."});
         check(createProfile.open && !submitProfile.disabled, "retry new profile");
         element("cancel-create").click();
@@ -317,7 +330,6 @@ window.onload = () => {
         element("tools-close").click();
         check(!tools.open && !element("profile-editor").open && !sent.at(-1).open, "restore Search");
         element("keys").click();
-        element("text-lookup-options").open = true;
         element("selection-lookup").click();
         check(sent.at(-1).operation === "lookup" && sent.at(-1).lookup.selection, "Japanese selection setting");
         element("cancel-keys").click();

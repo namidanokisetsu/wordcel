@@ -4,7 +4,6 @@ use super::*;
 #[serde(default)]
 pub struct LookupPrefs {
     pub selection: bool,
-    pub all: bool,
     pub paddle: bool,
     pub refresh: Option<bool>,
 }
@@ -199,16 +198,12 @@ impl Desktop {
     pub(super) fn descriptions(&self) -> Value {
         let mut out = json!({});
         for id in &self.profiles {
-            out[id] = json!({"display":self.display_prefs(id),"styles":self.popup_styles(id),"language":self.language(id),"target":self.partner(id),"name":self.settings["profiles"][id]["name"],"paddle":self.paddle(id),"paddleInstalled":self.paddle_installed,"searchAll":self.settings["profiles"][id]["searchAll"]==true,"selection":self.settings["profiles"][id]["selection"]==true});
+            out[id] = json!({"display":self.display_prefs(id),"styles":self.popup_styles(id),"language":self.language(id),"target":self.partner(id),"name":self.settings["profiles"][id]["name"],"paddle":self.paddle(id),"paddleInstalled":self.paddle_installed,"selection":self.settings["profiles"][id]["selection"]==true});
         }
         out
     }
-    pub(super) fn startup(&mut self, id: &str, preload: bool) -> Result<()> {
-        if !id.is_empty() && !self.profiles.contains(id) {
-            return Err("Unknown profile.".into());
-        }
+    pub(super) fn startup(&mut self, preload: bool) -> Result<()> {
         let mut next = self.settings.clone();
-        next["startup"] = json!(id);
         next["preload"] = json!(preload);
         save(&self.settings_path, &next)?;
         self.settings = next;
@@ -226,7 +221,6 @@ impl Desktop {
     ) -> Result<()> {
         let LookupPrefs {
             selection,
-            all,
             paddle,
             refresh,
         } = lookup;
@@ -247,7 +241,6 @@ impl Desktop {
             "lookup" => {
                 let profile = &mut next["profiles"][id];
                 profile["selection"] = selection.into();
-                profile["searchAll"] = all.into();
                 profile["paddle"] = (paddle && self.language(id) == "tr").into();
                 #[cfg(any(windows, target_os = "macos"))]
                 if let Some(refresh) = refresh {
@@ -271,9 +264,6 @@ impl Desktop {
                 }
                 order.shift_remove(id);
                 active = order[index.min(order.len() - 1)].clone();
-                if next["startup"] == id {
-                    next["startup"] = json!(active);
-                }
                 if !id.starts_with("profile-") {
                     next["deleted"][id] = true.into()
                 }
@@ -325,7 +315,7 @@ impl Desktop {
                             }
                         }
                     }
-                    next["profiles"][&active] = json!({"language":language,"name":name,"target":target,"selection":selection,"paddle":paddle && language=="tr","searchAll":all,"display":display});
+                    next["profiles"][&active] = json!({"language":language,"name":name,"target":target,"selection":selection,"paddle":paddle && language=="tr","display":display});
                 }
             }
             _ => return Err("Unknown profile action.".into()),
@@ -339,7 +329,7 @@ impl Desktop {
         let language = profile_language(&next, &active);
         let changed = language != self.language(&self.active)
             || prefs != self.settings["dictionaries"].get(&self.active);
-        if (language == "tr" || next["profiles"][&active]["searchAll"] == true)
+        if language == "tr"
             && self
                 .search
                 .library

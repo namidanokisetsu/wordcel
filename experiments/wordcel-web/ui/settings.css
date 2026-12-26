@@ -13,14 +13,15 @@
 #tools :focus-visible { outline:2px solid var(--accent); outline-offset:1px }
 #tools input[type=checkbox] { accent-color:var(--accent); flex:none; min-width:0; margin:0; vertical-align:middle }
 #tools button:enabled:hover { background:var(--hover) }
-#scope { display:grid; grid-template-columns:1fr 1fr; gap:.4em; margin-bottom:1em }
+#scope { display:grid; grid-template-columns:1fr; gap:.4em; margin-bottom:1em }
+#scope #new-profile { justify-self:start }
 #scope label,#scope select { grid-column:1/-1; width:100%; margin:0 }
 #scope label { color:var(--secondary) }
-#tools nav button[data-page]:not([hidden],#manage-profile) {
+#tools nav button[data-page]:not([hidden]) {
   display:block; width:100%; padding:.45em .55em; text-align:start;
   background:transparent; border-color:transparent; font-weight:400;
 }
-#tools nav button[data-page]:not([hidden],#manage-profile):is(:hover,[aria-current=true]) { background:var(--hover) }
+#tools nav button[data-page]:not([hidden]):is(:hover,[aria-current=true]) { background:var(--hover) }
 #settings-content { display:flex; flex-direction:column; min-height:0; padding:1.2em 1.4em 0 }
 #settings-title { font-size:1.45em; font-weight:600; margin-bottom:.7em }
 #settings-body { display:flex; min-height:0; flex:1; gap:1.15em }
@@ -31,9 +32,9 @@
 #settings-page label:not([hidden]) { margin-block:.48em }
 #settings-page label:has(> input[type=checkbox]):not([hidden]) { display:flex; gap:.55em; align-items:baseline }
 #settings-page summary { color:inherit; padding:.35em 0; cursor:pointer }
-#tools :is(#profile-editor,#general) label:not([hidden]) { display:flex; align-items:center; justify-content:space-between; gap:.8em; min-height:1.8em }
-#tools :is(#profile-editor,#general) label:has(> input[type=checkbox]):not([hidden]) { justify-content:flex-start }
-#tools :is(#profile-editor,#general) select { width:min(48%,11em) }
+#tools :is(#profile-editor,#key-editor .ocr) label:not([hidden]) { display:flex; align-items:center; justify-content:space-between; gap:.8em; min-height:1.8em }
+#tools :is(#profile-editor,#key-editor .ocr) label:has(> input[type=checkbox]):not([hidden]) { justify-content:flex-start }
+#tools :is(#profile-editor,#key-editor .ocr) select { width:min(48%,11em) }
 #tools #profile-editor input[type=number] { width:4.6em }
 #tools #profile-editor input:is([type=text],:not([type])) { max-width:60% }
 .unit { white-space:nowrap }
@@ -41,15 +42,14 @@
 #tools #profile-editor details, #tools #key-editor details { margin-block:.8em }
 #tools #profile-editor details[open] { border-top:1px solid var(--border); padding-top:.35em }
 #audio-panel > button[data-reset] { margin-top:.6em }
-#tools:not([data-page=ocr]) #profile-editor .ocr,
 #tools:not([data-page=popup]) #profile-editor > :is(#appearance,#display-options),
 #tools:not([data-page=switching]) #profile-editor > .buttons,
 #tools :is(#cancel-profile,#cancel-keys,#audio-close) { display:none }
-#tools:not([data-page=switching]) #profile-editor label.switching:not([hidden]) { display:none }
+#tools:not([data-page=switching]) #profile-editor .switching:not([hidden]) { display:none }
 #tools-close { grid-column:2; grid-row:2; margin:.65em 1.4em .85em; justify-self:end }
 #settings-page > #key-editor { max-inline-size:29em }
 #key-editor h3 { margin:1em 0 .35em }
-#key-editor > h3:first-child { margin-block-start:0 }
+#key-editor .ocr > h3:first-child { margin-block-start:0 }
 .shortcut-row { display:grid; grid-template-columns:minmax(6em,1fr) minmax(7em,10em) 2em;
   gap:.35em; align-items:center; margin-block:.25em }
 .shortcut-row > button { text-align:center; overflow-wrap:anywhere }
