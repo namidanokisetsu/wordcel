@@ -4,6 +4,7 @@ from pathlib import Path
 import os
 import platform
 import plistlib
+import re
 from shutil import copy2, copytree
 import subprocess
 from tempfile import TemporaryDirectory
@@ -55,6 +56,18 @@ def bundle_paddle(contents, models, runtime):
     check_linkage(library)
 
 
+def sign_macos_app(app, bundle_id):
+    identities = subprocess.check_output(["security", "find-identity", "-p", "codesigning"], text=True)
+    matches = re.findall(r'([A-F0-9]{40}) "Wordcel Rust Dev Local Signing"', identities)
+    if len(matches) > 1:
+        raise RuntimeError("Multiple Wordcel local signing identities in Keychain.")
+    signing = ["codesign", "--force", "--sign", matches[0] if matches else "-"]
+    if matches:
+        requirement = f'designated => identifier "{bundle_id}" and certificate leaf = H"{matches[0]}"'
+        signing.extend(["--timestamp=none", "-r", "=" + requirement])
+    subprocess.run([*signing, app], check=True)
+
+
 def macos(output, stage, revision):
     source = HERE / "target/release/wordcel-web"
     arch = subprocess.check_output(["lipo", "-archs", source], text=True).strip()
@@ -74,7 +87,7 @@ def macos(output, stage, revision):
                 CFBundleExecutable="wordcel", CFBundlePackageType="APPL", CFBundleVersion=VERSION,
                 CFBundleShortVersionString=VERSION, NSHighResolutionCapable=True)
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
-    subprocess.run(["codesign", "--force", "--sign", "-", app], check=True)
+    sign_macos_app(app, info["CFBundleIdentifier"])
     (image / "Applications").symlink_to("/Applications", target_is_directory=True)
     path = output / f"wordcel-rust-dev-{revision}-macos-{arch}.dmg"
     subprocess.run(["hdiutil", "create", "-ov", "-format", "UDZO", "-volname", NAME, "-srcfolder", image, path], check=True)

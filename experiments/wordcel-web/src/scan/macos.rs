@@ -23,11 +23,27 @@ pub fn left_button() -> bool {
     CGEventSource::button_state(STATE, CGMouseButton::Left)
 }
 
-pub fn permissions() -> Result<()> {
+fn open_privacy_settings(pane: &str) {
+    if let Err(error) = std::process::Command::new("/usr/bin/open")
+        .arg(format!("x-apple.systempreferences:com.apple.preference.security?{pane}"))
+        .spawn()
+    {
+        eprintln!("Open macOS privacy settings: {error}");
+    }
+}
+
+pub(super) fn screen_capture_permission() -> Result<()> {
     if !CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess() {
+        open_privacy_settings("Privacy_ScreenCapture");
         return Err("Allow Screen Recording for Wordcel in System Settings.".into());
     }
+    Ok(())
+}
+
+pub fn permissions() -> Result<()> {
+    screen_capture_permission()?;
     if !CGPreflightListenEventAccess() && !CGRequestListenEventAccess() {
+        open_privacy_settings("Privacy_ListenEvent");
         return Err("Allow Input Monitoring for Wordcel in System Settings.".into());
     }
     Ok(())

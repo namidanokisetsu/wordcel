@@ -277,11 +277,7 @@ impl Area {
             return Ok(());
         }
         #[cfg(target_os = "macos")]
-        if !objc2_core_graphics::CGPreflightScreenCaptureAccess()
-            && !objc2_core_graphics::CGRequestScreenCaptureAccess()
-        {
-            return Err("Allow Screen Recording for Wordcel in System Settings.".into());
-        }
+        super::macos::screen_capture_permission()?;
         self.monitors = window.available_monitors().collect();
         if self.monitors.is_empty() {
             return Err("No display available.".into());
