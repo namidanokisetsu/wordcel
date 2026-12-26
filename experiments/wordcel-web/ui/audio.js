@@ -223,14 +223,14 @@ function localAudio(element, send, page, status, lookupSelection) {
         const text = selected.rangeCount && item.article.contains(selected.anchorNode) &&
             item.article.contains(selected.focusNode) && selected.getRangeAt(0).intersectsNode(node)
             ? selected.toString().trim() : "";
-        const selectedNode = text && (selected.anchorNode.nodeType === Node.ELEMENT_NODE
-            ? selected.anchorNode : selected.anchorNode.parentElement);
+        const selectedNode = text ? (selected.anchorNode.nodeType === Node.ELEMENT_NODE
+            ? selected.anchorNode : selected.anchorNode.parentElement) : link;
         const tagged = selectedNode && selectedNode.closest("[lang]");
         const language = (tagged && tagged !== item.article && tagged.lang) ||
             (selectedNode && targets.get(blockAt(selectedNode))?.language) || item.data.source;
-        const selection = text ? {text, language} : undefined;
         const anchor = block || link || leaf || item.article;
         const copyText = text || (link || block || leaf)?.innerText.trim();
+        const selection = (text || link) && copyText ? {text:copyText, language} : undefined;
         const term = link?.dataset.lookupTerm || (item.data.source !== "ja" && text);
         const target = block && targets.get(block);
         const readable = !item.preview && (selection || target && ready(block, item));

@@ -530,17 +530,25 @@ window.onload = () => {
         const referenceMenu = new MouseEvent("contextmenu",{bubbles:true,cancelable:true});
         reference.dispatchEvent(referenceMenu);
         check(referenceMenu.defaultPrevented && !element("read-menu").hidden &&
-            !element("read-lookup").hidden && element("read-play").hidden,
-            "right-click offers link actions without the browser or a speech target");
+            !element("read-lookup").hidden && !element("read-play").hidden,
+            "right-click offers copy, lookup and speech for the reference");
+        const linkActionCount = sent.length;
+        element("read-play").click();
+        check(spoken.voice === english && spoken.text === reference.innerText && sent.length === linkActionCount,
+            "read the visible reference with the selection voice without following the link");
+        reference.dispatchEvent(new KeyboardEvent("keydown",{key:"F10",shiftKey:true,bubbles:true,cancelable:true}));
+        check(element("read-play").textContent === "Stop reading", "keyboard menu can stop the reference");
+        element("read-play").click();
+        reference.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}));
         element("read-copy").click();
         check(sent.at(-1).action === "copy" && sent.at(-1).text === reference.innerText,
             "copy the visible reference");
-        const definitionSpeech = spoken;
+        const referenceSpeech = spoken;
         for (const activate of [() => reference.click(), () => reference.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true}))]) {
             activate();
             const linked = sent.at(-1);
             check(linked.action === "lookup" && linked.text === "göz önünde" && linked.preferred === current.profile &&
-                spoken === definitionSpeech, "open the decoded reference without speech");
+                spoken === referenceSpeech, "open the decoded reference without speech");
             receive({version:1,type:"result",id:linked.id,source:"ja",text:linked.text,full:"Linked result"});
             check(pinned && current.article.innerText === "Linked result", "reference opens inside the popup");
             back.click();
