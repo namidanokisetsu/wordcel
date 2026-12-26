@@ -868,6 +868,16 @@ impl Session {
                         continue;
                     }
                     let mut selection = scan.selection(hit);
+                    #[cfg(target_os = "macos")]
+                    let point = if unspaced(&language) {
+                        point
+                    } else {
+                        let [sx, sy] = screen.ocr_scale(scan.size);
+                        [
+                            (bounds.center_x / sx).round() as i32,
+                            (bounds.center_y / sy).round() as i32,
+                        ]
+                    };
                     let (origin, bounds) =
                         same.map_or((point, bounds), |old| (old.origin, old.bounds));
                     last = Some(HoverWord {

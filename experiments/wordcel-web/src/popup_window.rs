@@ -242,6 +242,14 @@ impl PopupWindow {
         self.fit(window, None, None);
     }
 
+    #[cfg(target_os = "macos")]
+    pub fn move_preview(&mut self, window: &Window, anchor: HoverAnchor) {
+        if self.peek.is_some() {
+            let height = window.inner_size().to_logical::<u32>(window.scale_factor()).height;
+            self.fit(window, Some(height), Some(anchor));
+        }
+    }
+
     pub fn fit(&mut self, window: &Window, height: Option<u32>, anchor: Option<HoverAnchor>) {
         let Some(target) = height else {
             self.peek = None;

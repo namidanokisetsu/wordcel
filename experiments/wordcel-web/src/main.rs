@@ -1240,6 +1240,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         scan::live::visible(&window, false);
                         return;
                     }
+                    #[cfg(target_os = "macos")]
+                    if live.as_ref().is_some_and(|session| {
+                        !session.pinned.load(std::sync::atomic::Ordering::SeqCst)
+                    }) {
+                        if let Ok(anchor) = serde_json::from_value(data["anchor"].clone()) {
+                            // Move the existing preview before WebKit paints the new definition.
+                            popup.move_preview(&window, anchor);
+                        }
+                    }
                 }
                 #[cfg(any(windows, target_os = "macos"))]
                 if let Some(preload) = data["preload"].as_bool() {
