@@ -1,3 +1,5 @@
+pub mod playback;
+
 use crate::Result;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use std::collections::HashMap;

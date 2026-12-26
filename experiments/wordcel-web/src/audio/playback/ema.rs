@@ -1,4 +1,4 @@
-use super::Result;
+use super::{Path, Result};
 
 #[cfg(any(windows, target_os = "macos"))]
 use {
@@ -14,7 +14,7 @@ pub(super) struct Voice;
 
 #[cfg(not(any(windows, target_os = "macos")))]
 impl Voice {
-    pub(super) fn open() -> Result<Self> {
+    pub(super) fn open(_resources: &Path) -> Result<Self> {
         Err("EMA Lightning is unavailable.".into())
     }
     pub(super) fn speak(&mut self, _: &str, _: impl Fn() -> bool) -> Result<Vec<u8>> {
@@ -22,16 +22,13 @@ impl Voice {
     }
 }
 
-pub(super) fn available() -> bool {
+pub(super) fn available(_resources: &Path) -> bool {
     #[cfg(any(windows, target_os = "macos"))]
     {
-        use crate::desktop::setup::resources;
-        wordcel_web::ocr::paddle::runtime_available()
-            && resources().is_ok_and(|path| {
-                ["text", "sound", "decode"]
-                    .iter()
-                    .all(|stage| path.join(format!("ema/ema_{stage}.onnx")).is_file())
-            })
+        crate::ocr::paddle::runtime_for_resources(_resources).is_file()
+            && ["text", "sound", "decode"]
+                .iter()
+                .all(|stage| _resources.join(format!("ema/ema_{stage}.onnx")).is_file())
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     false
@@ -54,12 +51,14 @@ pub(super) struct Voice {
 
 #[cfg(any(windows, target_os = "macos"))]
 impl Voice {
-    pub(super) fn open() -> Result<Self> {
-        if !available() {
+    pub(super) fn open(resources: &Path) -> Result<Self> {
+        if !available(resources) {
             return Err("EMA Lightning is unavailable.".into());
         }
-        wordcel_web::ocr::paddle::init_runtime()?;
-        let path = crate::desktop::setup::resources()?.join("ema");
+        crate::ocr::paddle::init_runtime_from(&crate::ocr::paddle::runtime_for_resources(
+            resources,
+        ))?;
+        let path = resources.join("ema");
         let load = |stage| -> Result<Session> {
             Ok(Session::builder()?
                 .with_intra_threads(3)?

@@ -73,7 +73,29 @@ pub fn runtime_available() -> bool {
     directory().is_ok_and(|dir| runtime(&dir).is_file())
 }
 
+pub(crate) fn runtime_for_resources(resources: &std::path::Path) -> PathBuf {
+    #[cfg(target_os = "macos")]
+    if let Some(library) = resources
+        .parent()
+        .map(|contents| contents.join("Frameworks").join(RUNTIME))
+        .filter(|path| path.is_file())
+    {
+        return library;
+    }
+    let bundled = resources.join("paddle").join(RUNTIME);
+    if bundled.is_file() {
+        return bundled;
+    }
+    directory()
+        .map(|directory| runtime(&directory))
+        .unwrap_or(bundled)
+}
+
 pub fn init_runtime() -> Result<()> {
+    init_runtime_from(&runtime(&directory()?))
+}
+
+pub(crate) fn init_runtime_from(library: &std::path::Path) -> Result<()> {
     static INITIALIZED: Mutex<bool> = Mutex::new(false);
     let mut initialized = INITIALIZED
         .lock()
@@ -81,11 +103,10 @@ pub fn init_runtime() -> Result<()> {
     if *initialized {
         return Ok(());
     }
-    let library = runtime(&directory()?);
     #[cfg(windows)]
     {
         use sha2::{Digest, Sha256};
-        let digest = Sha256::digest(std::fs::read(&library)?);
+        let digest = Sha256::digest(std::fs::read(library)?);
         if format!("{digest:x}")
             != "443c0065fcdba17618ddef05050308f4b471893c5c7da0337d6957c9073ad8a7"
         {
