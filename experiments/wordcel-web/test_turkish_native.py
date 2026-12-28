@@ -141,6 +141,38 @@ class TurkishNativeTests(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual(result["suggestions"][:len(expected)], expected)
 
+    def test_verb_idioms_are_suggested_with_words_in_between(self):
+        words = ["ak", "akıl", "gelmek", "göz", "göz yolu", "uyku", "girmek", "çok", "ev", "bir", "öğrenci",
+                 "olmak", "bir olmak", "aklına gelmek", "gözüne girmek", "gözüne uyku girmemek",
+                 "karıştırmak", "kafa", "kafa (veya kafasını) karıştırmak"]
+        rows = [term(word, [word]) for word in words]
+        for form, target in [("geldi", "gelmek"), ("gelmedi", "gelmek"), ("girmedi", "girmek"),
+                             ("oldu", "olmak"), ("karıştırıyorsun", "karıştırmak")]:
+            rows.append(term(form, [[target, ["inflected"]]]))
+        cases = {
+            "aklıma hiç gelmedi": ["aklına gelmek"],
+            "aklıma bile hiç gelmedi": ["aklına gelmek"],
+            "ev aklıma çok geldi": ["aklına gelmek", "ev", "çok"],
+            "gözüme uyku girmedi": ["gözüne uyku girmemek"],
+            "gözüme hiç uyku girmedi": ["gözüne uyku girmemek"],
+            "gözüme girmedi": ["gözüne girmek"],
+            "kafamı karıştırıyorsun": ["kafa (veya kafasını) karıştırmak"],
+            "kafamı çok karıştırıyorsun": ["kafa (veya kafasını) karıştırmak"],
+        }
+        # Only verb phrases take other words between their parts, and not those with "olmak".
+        apart = {"bir öğrenci oldu": "bir olmak", "göz çok yolu": "göz yolu"}
+        with TemporaryDirectory() as temp:
+            with patch("fixtures.PACKS", [("Turkish", "tr", "en", rows)]):
+                create_library(Path(temp))
+            results = run([READER, "--library", temp],
+                          [search(text, suggestions=True, suggestion_limit=8) for text in [*cases, *apart]])
+        for (text, expected), result in zip(cases.items(), results):
+            with self.subTest(text):
+                self.assertEqual(result["suggestions"][:len(expected)], expected)
+        for (text, phrase), result in zip(apart.items(), results[len(cases):]):
+            with self.subTest(text):
+                self.assertNotIn(phrase, result["suggestions"])
+
     def test_related_entries_are_common_phrases_and_derived_words(self):
         words = ["en", "enli", "ensizlik", "endişe", "enayi", "göz", "gözlükçü", "gözde",
                  "etmek", "ah etmek", "el etmek", "devam etmek"]

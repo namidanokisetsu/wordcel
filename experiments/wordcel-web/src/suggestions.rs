@@ -160,6 +160,11 @@ impl Dictionary for DesktopDictionary<'_> {
             .map_or_else(|| Ok(vec![]), |analyzer| analyzer.other_owners(word))
     }
 
+    fn negative_infinitives(&self, word: &str) -> Result<Vec<String>> {
+        self.analyzer
+            .map_or_else(|| Ok(vec![]), |analyzer| analyzer.negative_infinitives(word))
+    }
+
     fn frequency(&self, word: &str) -> Result<f64> {
         let key = key(word);
         let mut rank = f64::INFINITY;
