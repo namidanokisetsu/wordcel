@@ -84,6 +84,38 @@ class TurkishNativeTests(unittest.TestCase):
         self.assertEqual(results[8]["suggestions"], results[9]["suggestions"][:2])
         self.assertTrue(all(r["entries"][0]["term"] == "kar" for r in results[7:]))
 
+    def test_phrase_suggestions_survive_typos_punctuation_and_extra_words(self):
+        words = ["üç", "ses", "üç boyutlu", "üç boyutlu film", "kulak", "kulak vermek", "vermek",
+                 "abdest almak", "almak", "gözden (veya gözünden) düşmek", "düşmek", "kitap",
+                 "merhaba", "hiçbir", "şey", "bir", "birey", "her şey"]
+        rows = [term(word, [word]) for word in words]
+        for form, target in [("kulak veriyorum", "kulak vermek"), ("veriyorum", "vermek"),
+                             ("alıyorum", "almak"), ("düştüm", "düşmek"), ("kitabı", "kitap")]:
+            rows.append(term(form, [[target, ["inflected"]]]))
+        cases = {
+            "kulak vermk": ["kulak vermek"],
+            "kulak veriyrum": ["kulak vermek"],
+            "abdest alıyorum": ["abdest almak"],
+            "abdest alıyrum": ["abdest almak"],
+            "gözdne düştüm": ["gözden (veya gözünden) düşmek"],
+            "üç boyutlu flim": ["üç boyutlu film"],
+            "üç boyutlu ses": ["üç boyutlu", "ses"],
+            "üç boyutlu, kitabı": ["üç boyutlu", "kitap"],
+            "merhaba?": ["merhaba"],
+            "hiçbirşey": ["hiçbir", "şey"],
+            "birşey": ["bir", "şey"],
+            "herşey": ["her şey"],
+        }
+        with TemporaryDirectory() as temp:
+            with patch("fixtures.PACKS", [("Turkish", "tr", "en", rows)]):
+                create_library(Path(temp))
+            results = run([READER, "--library", temp],
+                          [search(text, suggestions=True, suggestion_limit=8) for text in cases])
+        for (text, expected), result in zip(cases.items(), results):
+            with self.subTest(text):
+                listed = [entry["term"] for entry in result["entries"]] + result["suggestions"]
+                self.assertEqual(listed[:len(expected)], expected)
+
     def test_analysis_and_disambiguation_match_pinned_upstream(self):
         words = ["cevrimizi", "kırkların", "pervanelikte", "divanelikte", "kitabımızdan",
                  "kitaplığınızdakilerden", "Ankara’ya", "İstanbulʼda", "geldiğimde",
