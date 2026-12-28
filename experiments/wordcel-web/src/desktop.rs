@@ -298,6 +298,7 @@ impl Desktop {
         vertical: bool,
         preferred: Option<&str>,
         other_profiles: bool,
+        nested: bool,
     ) -> Result<Value> {
         if profile != self.active {
             return Err("Profile changed.".into());
@@ -307,7 +308,7 @@ impl Desktop {
         }
         let mut owner = profile.to_owned();
         let mut matches = Vec::new();
-        let mut found = self.find(text, profile, preview, offset, vertical)?;
+        let mut found = self.find(text, profile, preview, offset, vertical, nested)?;
         let preferred = preferred.filter(|id| *id != profile && self.profiles.contains(*id));
         if !preview && (other_profiles || preferred.is_some()) {
             if !found.2.entries.is_empty() {
@@ -318,7 +319,7 @@ impl Desktop {
                     continue;
                 }
                 self.configure_dictionaries(&other);
-                let candidate = self.find(text, &other, false, 0, false);
+                let candidate = self.find(text, &other, false, 0, false, nested);
                 let Ok(candidate) = candidate else { continue };
                 if candidate.2.entries.is_empty() {
                     continue;
@@ -365,6 +366,7 @@ impl Desktop {
         preview: bool,
         offset: usize,
         vertical: bool,
+        nested: bool,
     ) -> Result<(usize, usize, wordcel_web::search::SearchResult)> {
         let partner = self.partner(id);
         let profile = self.language(id);
@@ -384,6 +386,7 @@ impl Desktop {
                     max_length: 25,
                     morphology: profile == "tr",
                     suggestion_limit: Some(self.suggestion_limit(id)),
+                    completions: !nested,
                     context: None,
                 },
             )?;
@@ -930,7 +933,7 @@ pub fn serve(
                     continue;
                 }
                 let mut sample = json!({"version":1,"type":"sample","id":id,"owner":profile});
-                if let Ok((_, _, result)) = app.find(&word, &profile, true, 0, false) {
+                if let Ok((_, _, result)) = app.find(&word, &profile, true, 0, false, false) {
                     if !result.entries.is_empty() && result.source == app.language(&profile) {
                         let mut uris = Default::default();
                         let ruby = true;
@@ -947,6 +950,7 @@ pub fn serve(
             Action::Lookup {
                 preferred,
                 other_profiles,
+                nested,
                 id,
                 text,
                 language,
@@ -963,6 +967,7 @@ pub fn serve(
                     vertical,
                     preferred.as_deref(),
                     other_profiles,
+                    nested,
                 )
                 .unwrap_or_else(
                     |e| json!({"version":1,"type":"result","id":id,"error":e.to_string()}),
@@ -1069,20 +1074,20 @@ mod tests {
         )?;
 
         let mut app = Desktop::open(&options)?;
-        let local = app.lookup(1, "casa", "reader", false, 0, false, None, false)?;
+        let local = app.lookup(1, "casa", "reader", false, 0, false, None, false, false)?;
         assert_eq!(local["entries"][0]["source"], "Spanish");
-        let isolated = app.lookup(2, "house", "reader", false, 0, false, None, false)?;
+        let isolated = app.lookup(2, "house", "reader", false, 0, false, None, false, false)?;
         assert_eq!(isolated["entries"], json!([]));
         assert_eq!(isolated["offerOtherProfiles"], true);
 
-        let other = app.lookup(3, "house", "reader", false, 0, false, None, true)?;
+        let other = app.lookup(3, "house", "reader", false, 0, false, None, true, false)?;
         assert_eq!(other["owner"], "english");
         assert_eq!(other["entries"][0]["source"], "English");
-        let disabled = app.lookup(4, "ghost", "reader", false, 0, false, None, true)?;
+        let disabled = app.lookup(4, "ghost", "reader", false, 0, false, None, true, false)?;
         assert_eq!(disabled["entries"], json!([]));
         assert_eq!(disabled["otherProfilesEmpty"], true);
         assert!(app.search.library.active("en", None).is_empty());
-        let preview = app.lookup(5, "casa", "reader", true, 0, false, None, false)?;
+        let preview = app.lookup(5, "casa", "reader", true, 0, false, None, false, false)?;
         assert_eq!(preview["entries"][0]["source"], "Spanish");
 
         app.change_profile(
@@ -1094,7 +1099,7 @@ mod tests {
             Default::default(),
             Default::default(),
         )?;
-        let switched = app.lookup(6, "house", "english", false, 0, false, None, false)?;
+        let switched = app.lookup(6, "house", "english", false, 0, false, None, false, false)?;
         assert_eq!(switched["entries"][0]["source"], "English");
         assert!(app.search.library.active("es", None).is_empty());
         Ok(())

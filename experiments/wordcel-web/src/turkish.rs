@@ -143,6 +143,53 @@ impl Analyzer {
             .map_or(0.0, |(_, model)| model.probability(word))
     }
 
+    /// The word with every other owner, so "aklıma" gives "aklına", "aklınıza" and so on.
+    pub(crate) fn other_owners(&self, word: &str) -> Result<Vec<String>> {
+        const OWNERS: [&str; 6] = ["P3sg", "P2sg", "P2pl", "P1sg", "P1pl", "P3pl"];
+        let mut words = Vec::new();
+        for engine in [&self.formal, &self.tolerant] {
+            let analyzer = engine.engine.borrow();
+            for parse in analyzer.analyze_word(word)? {
+                let mut morphemes: Vec<_> = parse.morphemes.iter().map(String::as_str).collect();
+                let Some(owner) = morphemes.iter().position(|m| OWNERS.contains(m)) else {
+                    continue;
+                };
+                let count = morphemes[..owner]
+                    .iter()
+                    .rposition(|m| m.starts_with('A') && OWNERS.iter().any(|o| o[1..] == m[1..]));
+                // In "kendime" the pronoun itself has the owner's person.
+                let reflexive = parse.pos == "Pron";
+                // The number can change with the owner: "ellerine sağlık" is "eline sağlık".
+                let numbers = match count.map(|i| morphemes[i]) {
+                    Some(_) if reflexive => &[""][..],
+                    Some("A3pl") => &["A3pl", "A3sg"],
+                    Some(_) => &["A3sg", "A3pl"],
+                    None => &[""],
+                };
+                for number in numbers {
+                    for person in OWNERS {
+                        let own = person.replacen('P', "A", 1);
+                        morphemes[owner] = person;
+                        let mut morphemes = morphemes.clone();
+                        if let Some(count) = count {
+                            morphemes[count] = if reflexive { &own } else { number };
+                        }
+                        for form in analyzer.generate(&parse.lemma, &morphemes)? {
+                            let form = turkish_search::key(&form.word);
+                            if form != word && !words.contains(&form) {
+                                words.push(form);
+                            }
+                        }
+                    }
+                }
+            }
+            if !words.is_empty() {
+                break;
+            }
+        }
+        Ok(words)
+    }
+
     pub fn candidates(&self, text: &str, start: usize, end: usize) -> Result<Vec<Analysis>> {
         Ok(self.formal.readings(text, start, end)?.analyses)
     }

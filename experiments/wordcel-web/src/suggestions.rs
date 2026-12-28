@@ -41,6 +41,7 @@ impl TurkishSuggestions {
         analyzer: Option<&turkish::Analyzer>,
         text: &str,
         entries: &[Entry],
+        completions: bool,
         limit: usize,
     ) -> Result<Vec<String>> {
         let dictionary = DesktopDictionary {
@@ -53,7 +54,7 @@ impl TurkishSuggestions {
             .iter()
             .filter(|entry| entry.language == "tr")
             .map(|entry| entry.term.clone());
-        self.index.find(&dictionary, text, primary, alternatives, limit)
+        self.index.find(&dictionary, text, primary, alternatives, completions, limit)
     }
 }
 
@@ -154,6 +155,11 @@ impl Dictionary for DesktopDictionary<'_> {
         )
     }
 
+    fn other_owners(&self, word: &str) -> Result<Vec<String>> {
+        self.analyzer
+            .map_or_else(|| Ok(vec![]), |analyzer| analyzer.other_owners(word))
+    }
+
     fn frequency(&self, word: &str) -> Result<f64> {
         let key = key(word);
         let mut rank = f64::INFINITY;
@@ -173,7 +179,14 @@ impl Dictionary for DesktopDictionary<'_> {
     }
 
     fn probability(&self, word: &str) -> f64 {
-        self.analyzer
-            .map_or(0.0, |analyzer| analyzer.word_probability(word))
+        // The model has no phrases, so a phrase counts as its rarest word. The chance of all
+        // its words decides between phrases that share it, as most of those with "etmek" do.
+        self.analyzer.map_or(0.0, |analyzer| {
+            let words = word.split(' ').map(|word| analyzer.word_probability(word));
+            let (rarest, all) = words.fold((f64::INFINITY, 0.0), |(rarest, all), word| {
+                (rarest.min(word), all + word)
+            });
+            rarest + all / 1000.0
+        })
     }
 }

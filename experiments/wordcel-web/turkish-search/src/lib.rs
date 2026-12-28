@@ -21,6 +21,8 @@ pub trait Dictionary {
     fn inflected_forms(&self, folded: &[String]) -> Result<Vec<(String, String)>>;
     fn spelling_suggestions(&self, text: &str) -> Result<Vec<String>>;
     fn resolves_inflection(&self, text: &str) -> Result<bool>;
+    /// The word with every other owner, so "aklıma" gives "aklına", "aklınıza" and so on.
+    fn other_owners(&self, word: &str) -> Result<Vec<String>>;
     fn frequency(&self, word: &str) -> Result<f64>;
     fn probability(&self, word: &str) -> f64;
 }
@@ -256,12 +258,15 @@ impl Suggestions {
         }
     }
 
+    /// With `completions`, the results include every headword that starts with `text`.
+    /// Without it, those that only share their first letters with `primary` are left out.
     pub fn find(
         &self,
         dictionary: &impl Dictionary,
         text: &str,
         primary: Option<&str>,
         alternatives: impl IntoIterator<Item = String>,
+        completions: bool,
         limit: usize,
     ) -> Result<Vec<String>> {
         let typed = key(text)
@@ -289,7 +294,16 @@ impl Suggestions {
         {
             add(word, 0);
         }
+        let related_only = primary.as_ref().filter(|_| !completions);
+        if let Some(primary) = &primary {
+            for word in derived_headwords(dictionary, primary)? {
+                add(word, 1);
+            }
+        }
         for (index, prefix, priority) in [(Key::Exact, &term, 1), (Key::Folded, &fold, 2)] {
+            if related_only.is_some() {
+                break;
+            }
             for word in dictionary.headwords(index, prefix, true)? {
                 add(word, priority);
             }
@@ -302,7 +316,17 @@ impl Suggestions {
             }
         }
         if let Some(phrases) = primary.as_ref().and_then(|word| self.phrases.get(word)) {
-            for phrase in phrases.iter().take(CANDIDATES as usize) {
+            // Common verbs have over a thousand phrases, so rank them before the cut.
+            // The list is already sorted by length, which decides between equals.
+            let mut ranked = phrases
+                .iter()
+                .map(|phrase| Ok((dictionary.frequency(phrase)?, dictionary.probability(phrase), phrase)))
+                .collect::<Result<Vec<_>>>()?;
+            ranked.sort_by(|(rank, probability, _), (next, next_probability, _)| {
+                rank.total_cmp(next)
+                    .then_with(|| next_probability.total_cmp(probability))
+            });
+            for (_, _, phrase) in ranked.into_iter().take(CANDIDATES as usize) {
                 for word in dictionary.headwords(Key::Exact, phrase, false)? {
                     add(word, 1);
                 }
@@ -371,6 +395,27 @@ impl Suggestions {
             .take(limit)
             .map(|(_, _, _, word)| word)
             .collect())
+    }
+
+    /// The phrases that `text` is a form of, whoever it is about: "aklıma geldi" and
+    /// "aklımıza gelir" are both "aklına gelmek".
+    pub fn phrase_entries(&self, dictionary: &impl Dictionary, text: &str) -> Result<Vec<String>> {
+        let term = searchable(&key(text));
+        if !term.contains(' ') || term.chars().count() > 64 {
+            return Ok(vec![]);
+        }
+        let tokens = term
+            .split(' ')
+            .map(|word| {
+                let mut texts = vec![word.to_owned()];
+                texts.extend(dictionary.other_owners(word)?);
+                Ok(Token {
+                    spellings: read_spellings(dictionary, texts)?,
+                    known: true,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        self.corrected_headwords(dictionary, &tokens, false)
     }
 
     /// Finds phrases that differ from `fold` only by typos, spacing or punctuation.
@@ -615,14 +660,73 @@ fn split_word(dictionary: &impl Dictionary, word: &str) -> Result<Vec<String>> {
         .map_or(vec![], |thing| vec![first, thing]))
 }
 
-/// Keeps the typed word and adds the engine's corrections when nothing knows it.
+/// Headwords made from `word` with derivational suffixes, such as "gözlükçü" from "göz".
+fn derived_headwords(dictionary: &impl Dictionary, word: &str) -> Result<Vec<String>> {
+    let mut derived = Vec::new();
+    // The letters that the suffixes in `NOUN_SUFFIXES` and `VERB_SUFFIX` start with.
+    for letter in ['l', 'c', 'ç', 's', 'd', 't'] {
+        for head in dictionary.headwords(Key::Exact, &format!("{word}{letter}"), true)? {
+            if key(&head).strip_prefix(word).is_some_and(is_derivation) {
+                derived.push(head);
+            }
+        }
+    }
+    Ok(derived)
+}
+
+/// A capital letter stands for the letters that vowel harmony and assimilation choose from.
+const NOUN_SUFFIXES: [&str; 9] = ["lI", "lIk", "sIz", "CI", "CIk", "CA", "CIl", "DAş", "sAl"];
+const VERB_SUFFIX: &str = "lA";
+const VOICES: [&str; 5] = ["n", "ş", "t", "DIr", "Il"];
+const VERB_ENDINGS: [&str; 5] = ["mA", "yIş", "Iş", "yIcI", "IcI"];
+
+fn is_derivation(suffixes: &str) -> bool {
+    suffixes.is_empty()
+        || NOUN_SUFFIXES
+            .iter()
+            .any(|suffix| without_suffix(suffixes, suffix).is_some_and(is_derivation))
+        || without_suffix(suffixes, VERB_SUFFIX).is_some_and(is_verb_derivation)
+}
+
+fn is_verb_derivation(suffixes: &str) -> bool {
+    without_suffix(suffixes, "mAk") == Some("")
+        || VERB_ENDINGS
+            .iter()
+            .any(|suffix| without_suffix(suffixes, suffix).is_some_and(is_derivation))
+        || VOICES
+            .iter()
+            .any(|suffix| without_suffix(suffixes, suffix).is_some_and(is_verb_derivation))
+}
+
+fn without_suffix<'a>(text: &'a str, suffix: &str) -> Option<&'a str> {
+    let mut rest = text.chars();
+    for expected in suffix.chars() {
+        let letter = rest.next()?;
+        let matches = match expected {
+            'A' => matches!(letter, 'a' | 'e'),
+            'I' => matches!(letter, 'ı' | 'i' | 'u' | 'ü'),
+            'C' => matches!(letter, 'c' | 'ç'),
+            'D' => matches!(letter, 'd' | 't'),
+            _ => letter == expected,
+        };
+        if !matches {
+            return None;
+        }
+    }
+    Some(rest.as_str())
+}
+
+/// Keeps the typed word and adds the same word with other owners, or the engine's
+/// corrections when nothing knows it.
 fn read_token(dictionary: &impl Dictionary, word: &str) -> Result<Token> {
     let known = !spelling_word(word)
         || !dictionary.headwords(Key::Folded, &folded(word), false)?.is_empty()
         || !dictionary.inflected_forms(&[word.to_owned()])?.is_empty()
         || dictionary.resolves_inflection(word)?;
     let mut texts = vec![word.to_owned()];
-    if !known {
+    if known {
+        texts.extend(dictionary.other_owners(word)?);
+    } else {
         for text in dictionary.spelling_suggestions(word)? {
             let text = key(&text);
             if texts.len() <= CORRECTIONS && !texts.contains(&text) {
@@ -630,7 +734,14 @@ fn read_token(dictionary: &impl Dictionary, word: &str) -> Result<Token> {
             }
         }
     }
-    let spellings = texts
+    Ok(Token {
+        spellings: read_spellings(dictionary, texts)?,
+        known,
+    })
+}
+
+fn read_spellings(dictionary: &impl Dictionary, texts: Vec<String>) -> Result<Vec<Spelling>> {
+    texts
         .into_iter()
         .map(|text| {
             let lemmas = dictionary
@@ -640,8 +751,7 @@ fn read_token(dictionary: &impl Dictionary, word: &str) -> Result<Token> {
                 .collect();
             Ok(Spelling { text, lemmas })
         })
-        .collect::<Result<_>>()?;
-    Ok(Token { spellings, known })
+        .collect()
 }
 
 /// The most likely ways to spell the words together, best first, with the last word apart.
@@ -704,7 +814,7 @@ fn word_headwords(dictionary: &impl Dictionary, token: &Token) -> Result<Vec<Str
     Ok(vec![])
 }
 
-fn inflected_headwords(dictionary: &impl Dictionary, form: &str) -> Result<Vec<String>> {
+pub fn inflected_headwords(dictionary: &impl Dictionary, form: &str) -> Result<Vec<String>> {
     let mut heads = Vec::new();
     for (_, lemma) in dictionary.inflected_forms(&[form.to_owned()])? {
         for head in dictionary.headwords(Key::Exact, &lemma, false)? {

@@ -50,6 +50,8 @@ enum Request {
         #[serde(default)]
         suggestions: bool,
         suggestion_limit: Option<usize>,
+        #[serde(default)]
+        nested: bool,
         context: Option<(String, usize, usize)>,
         #[serde(default)]
         render: bool,
@@ -148,6 +150,7 @@ pub fn serve(path: &Path) -> Result<()> {
                 morphology,
                 suggestions,
                 suggestion_limit,
+                nested,
                 context,
                 render,
             } => {
@@ -170,6 +173,7 @@ pub fn serve(path: &Path) -> Result<()> {
                         suggestion_limit: suggestions.then_some(
                             suggestion_limit.unwrap_or(wordcel_web::search::DEFAULT_SUGGESTION_LIMIT),
                         ),
+                        completions: !nested,
                         context: context.as_ref().map(|(s, a, b)| (s.as_str(), *a, *b)),
                     },
                 )?;

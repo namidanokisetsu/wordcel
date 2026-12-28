@@ -32,6 +32,7 @@ window.onload = () => {
         const miss = {version:1,type:"result",text:"book",context:"book",source:"ja",entries:[],full:""};
         lookup("book");
         check(!sent.at(-1).other_profiles, "Search starts in the active profile");
+        check(sent.at(-1).nested === false, "typed text completes");
         receive({...miss,id:sent.at(-1).id,offerOtherProfiles:true});
         current.article.querySelector(".search-other-profiles").click();
         check(sent.at(-1).other_profiles && sent.at(-1).text === "book", "explicitly search other profiles");
@@ -60,7 +61,7 @@ window.onload = () => {
         chip.dispatchEvent(new MouseEvent("click",{detail:1,bubbles:true,cancelable:true}));
         check(row.scrollLeft > 0 && sent.length === afterDrag, "drag scrolls without activating the suggestion");
         chip.click();
-        check(sent.at(-1).text === "kar yağmak", "Suggestion opens its lookup");
+        check(sent.at(-1).text === "kar yağmak" && sent.at(-1).nested, "Suggestion opens its lookup");
         receive({...related,id:sent.at(-1).id,full:"",text:"kar yağmak"});
         check(searchSuggestions.hidden, "Hide the strip for a result without suggestions");
         back.click();

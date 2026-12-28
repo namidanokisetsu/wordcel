@@ -229,6 +229,8 @@ enum Action {
         preferred: Option<String>,
         #[serde(default)]
         other_profiles: bool,
+        #[serde(default)]
+        nested: bool,
         id: u64,
         text: String,
         language: String,

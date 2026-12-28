@@ -31,6 +31,8 @@ pub struct Query<'a> {
     pub max_length: usize,
     pub morphology: bool,
     pub suggestion_limit: Option<usize>,
+    /// Whether `text` is still being typed, so suggestions include words that start with it.
+    pub completions: bool,
     pub context: Option<(&'a str, usize, usize)>,
 }
 
@@ -216,6 +218,7 @@ impl Search {
             max_length,
             morphology,
             suggestion_limit,
+            completions,
             context,
         } = options;
         let suggestion_limit = suggestion_limit
@@ -422,7 +425,7 @@ impl Search {
         if let Some((prepared, limit)) =
             turkish_suggestions.filter(|_| source == "tr" || entries.is_empty())
         {
-            suggestions = prepared.find(&self.library, self.turkish.as_ref(), text, &entries, limit)?;
+            suggestions = prepared.find(&self.library, self.turkish.as_ref(), text, &entries, completions, limit)?;
         }
         let message = if !analyses.is_empty() {
             let mut alternatives: IndexSet<String> = suggestions.into_iter().collect();
