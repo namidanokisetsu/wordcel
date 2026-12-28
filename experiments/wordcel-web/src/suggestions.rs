@@ -2,7 +2,7 @@ use crate::{inventory::Library, lookup::Entry, turkish, Result};
 use indexmap::IndexSet;
 use rusqlite::params;
 use std::{collections::BTreeSet, path::PathBuf};
-use turkish_search::{key, prefix_end, Dictionary, Key, Suggestions, CANDIDATES};
+use turkish_search::{folded, key, prefix_end, Dictionary, Key, Suggestions, CANDIDATES};
 
 pub(crate) struct TurkishSuggestions {
     packs: BTreeSet<PathBuf>,
@@ -98,6 +98,10 @@ impl Dictionary for DesktopDictionary<'_> {
 
     fn phrase_aliases(&self, index: Key, prefix: &str) -> Result<Vec<String>> {
         let column = column(index);
+        let prefix = &match index {
+            Key::Exact => prefix.to_owned(),
+            Key::Folded => folded(prefix),
+        };
         let sql = format!(
             "SELECT target FROM forms WHERE {column} >= ?1 AND {column} < ?2
                            ORDER BY {column} LIMIT ?3"
@@ -114,24 +118,26 @@ impl Dictionary for DesktopDictionary<'_> {
         Ok(targets.into_iter().collect())
     }
 
-    fn inflected_forms(&self, folded: &[String]) -> Result<Vec<(String, String)>> {
-        let params = std::iter::repeat_n("?", folded.len())
+    /// Accepts forms with or without their Turkish letters.
+    fn inflected_forms(&self, forms: &[String]) -> Result<Vec<(String, String)>> {
+        let params = (1..=forms.len())
+            .map(|i| format!("?{i}"))
             .collect::<Vec<_>>()
             .join(",");
         let sql = format!(
-            "SELECT DISTINCT key, target FROM forms WHERE folded IN ({params})
+            "SELECT DISTINCT key, target FROM forms WHERE folded IN ({params}) OR key IN ({params})
                            ORDER BY key, target LIMIT {CANDIDATES}"
         );
-        let mut forms = Vec::new();
+        let mut matches = Vec::new();
         for &i in &self.packs {
             let mut query = self.library.databases[i].prepare_cached(&sql)?;
-            for row in query.query_map(rusqlite::params_from_iter(folded), |row| {
+            for row in query.query_map(rusqlite::params_from_iter(forms), |row| {
                 Ok((row.get(0)?, row.get(1)?))
             })? {
-                forms.push(row?);
+                matches.push(row?);
             }
         }
-        Ok(forms)
+        Ok(matches)
     }
 
     fn spelling_suggestions(&self, text: &str) -> Result<Vec<String>> {

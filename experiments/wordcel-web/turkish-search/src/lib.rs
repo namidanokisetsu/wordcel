@@ -6,6 +6,8 @@ use unicode_normalization::{char::canonical_combining_class, UnicodeNormalizatio
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 pub const CANDIDATES: i64 = 64;
+const CORRECTIONS: usize = 5;
+const COMBINATIONS: usize = 24;
 
 #[derive(Clone, Copy)]
 pub enum Key {
@@ -92,15 +94,130 @@ pub fn edit_variants(chars: &[char], insert_letters: bool) -> Vec<String> {
     variants.into_iter().collect()
 }
 
+/// Drops punctuation, so "anlarsın ya" and "Anlarsın ya!" compare equal.
+fn searchable(key: &str) -> String {
+    let quoted = key.starts_with('\'');
+    key.chars()
+        .filter(|&c| !is_mark(c))
+        .map(|c| {
+            if letter(c) || c.is_numeric() || matches!(c, '\'' | '-') {
+                c
+            } else {
+                ' '
+            }
+        })
+        .collect::<String>()
+        .split(' ')
+        .map(|word| if quoted { word.trim_matches('\'') } else { word })
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// "gözden (veya gözünden) düşmek" is also looked up as "gözden düşmek".
+fn without_parentheses(text: &str) -> String {
+    let mut depth = 0;
+    text.chars()
+        .filter(|c| {
+            match c {
+                '(' => depth += 1,
+                ')' if depth > 0 => {
+                    depth -= 1;
+                    return false;
+                }
+                _ => {}
+            }
+            depth == 0
+        })
+        .collect()
+}
+
+fn is_mark(c: char) -> bool {
+    use GeneralCategory::*;
+    matches!(
+        get_general_category(c),
+        NonspacingMark | SpacingMark | EnclosingMark
+    )
+}
+
+struct Phrase {
+    word: String,
+    folded: String,
+    letters: u32,
+}
+
+/// One bit per letter, to skip most phrases before measuring the edit distance.
+fn letters(folded: &str) -> u32 {
+    folded.bytes().fold(0, |set, b| match b {
+        b'a'..=b'z' => set | 1 << (b - b'a'),
+        _ => set,
+    })
+}
+
+/// Edit distance with swaps to the start of `text`, or None above `max`.
+fn distance(query: &[u8], text: &[u8], max: usize) -> Option<usize> {
+    if text.len() + max < query.len() {
+        return None;
+    }
+    let text = &text[..text.len().min(query.len() + max)];
+    let mut before = vec![0; text.len() + 1];
+    let mut last: Vec<usize> = (0..=text.len()).collect();
+    let mut row = vec![0; text.len() + 1];
+    for i in 1..=query.len() {
+        row[0] = i;
+        let mut best = i;
+        for j in 1..=text.len() {
+            let mut cost = (last[j - 1] + usize::from(query[i - 1] != text[j - 1]))
+                .min(last[j] + 1)
+                .min(row[j - 1] + 1);
+            if i > 1 && j > 1 && query[i - 1] == text[j - 2] && query[i - 2] == text[j - 1] {
+                cost = cost.min(before[j - 2] + 1);
+            }
+            row[j] = cost;
+            best = best.min(cost);
+        }
+        if best > max {
+            return None;
+        }
+        std::mem::swap(&mut before, &mut last);
+        std::mem::swap(&mut last, &mut row);
+    }
+    last.into_iter().min().filter(|&distance| distance <= max)
+}
+
+#[derive(Clone, Copy)]
+enum Match {
+    /// The same letters with the spaces left out, as in "herşey".
+    Joined,
+    /// A phrase that may still be typed, with at most this many typos.
+    Typed(usize),
+}
+
+/// Priority, then the order inside it.
+type Rank = (u8, usize);
+
+/// A word of the query, or what the spelling engine thinks was meant.
+struct Token {
+    spellings: Vec<Spelling>,
+    known: bool,
+}
+
+struct Spelling {
+    text: String,
+    lemmas: Vec<String>,
+}
+
 pub struct Suggestions {
     spelling: SymSpell,
     phrases: HashMap<String, Vec<String>>,
+    all_phrases: Vec<Phrase>,
 }
 
 impl Suggestions {
     pub fn new(words: impl IntoIterator<Item = String>) -> Self {
         let mut spelling = SymSpell::new(2, None, 7, 1);
         let mut phrases: HashMap<String, Vec<String>> = HashMap::new();
+        let mut all_phrases = Vec::new();
         let words: BTreeSet<_> = words.into_iter().map(|word| key(&word)).collect();
         for word in words {
             if spelling_word(&word) {
@@ -113,12 +230,30 @@ impl Suggestions {
                 {
                     phrases.entry(token.into()).or_default().push(word.clone());
                 }
+                let full = searchable(&folded(&word));
+                let short = searchable(&folded(&without_parentheses(&word)));
+                for folded in [Some(&full), Some(&short).filter(|&short| *short != full)]
+                    .into_iter()
+                    .flatten()
+                    .filter(|text| text.contains(' '))
+                {
+                    all_phrases.push(Phrase {
+                        letters: letters(folded),
+                        folded: folded.clone(),
+                        word: word.clone(),
+                    });
+                }
             }
         }
         for entries in phrases.values_mut() {
             entries.sort_by_key(|word| word.chars().count());
         }
-        Self { spelling, phrases }
+        all_phrases.sort_by(|a: &Phrase, b| a.folded.cmp(&b.folded));
+        Self {
+            spelling,
+            phrases,
+            all_phrases,
+        }
     }
 
     pub fn find(
@@ -129,17 +264,13 @@ impl Suggestions {
         alternatives: impl IntoIterator<Item = String>,
         limit: usize,
     ) -> Result<Vec<String>> {
-        let term = key(text)
+        let typed = key(text)
             .split(space)
             .filter(|word| !word.is_empty())
             .collect::<Vec<_>>()
             .join(" ");
-        if limit == 0
-            || !(2..=64).contains(&term.chars().count())
-            || !term
-                .chars()
-                .all(|c| letter(c) || matches!(c, ' ' | '\'' | '-'))
-        {
+        let term = searchable(&typed);
+        if limit == 0 || !(2..=64).contains(&term.chars().count()) {
             return Ok(vec![]);
         }
         let fold = folded(&term);
@@ -147,8 +278,8 @@ impl Suggestions {
         let mut found = IndexMap::new();
         let mut add = |word: String, priority: u8| {
             let normalized = key(&word);
-            if normalized != term && primary.as_ref() != Some(&normalized) {
-                found.entry(word).or_insert(priority);
+            if normalized != typed && primary.as_ref() != Some(&normalized) {
+                found.entry(word).or_insert((priority, 0));
             }
         };
         for word in
@@ -177,23 +308,44 @@ impl Suggestions {
                 }
             }
         }
-        if primary.is_none() && found.len() < limit && spelling_word(&fold) {
+        // Try spelling recovery when direct candidates are sparse, even if all ranked results are shown.
+        if primary.is_none() && found.len() < limit.min(5) && spelling_word(&fold) {
             let mut corrections = self.spellings(&fold, 1);
             for word in dictionary.spelling_suggestions(&term)? {
                 if !corrections.contains(&word) {
                     corrections.push(word);
                 }
             }
-            add_corrections(dictionary, &mut found, corrections, 3)?;
+            add_corrections(dictionary, &mut found, corrections, 4)?;
             if found.is_empty() && fold.chars().count() >= 6 {
                 for word in inflected_corrections(dictionary, &fold)? {
-                    found.insert(word, 3);
+                    found.insert(word, (4, 0));
                 }
                 if found.is_empty() {
-                    add_corrections(dictionary, &mut found, self.spellings(&fold, 2), 4)?;
+                    add_corrections(dictionary, &mut found, self.spellings(&fold, 2), 5)?;
                 }
             }
         }
+        if primary.is_none() && found.len() < limit.min(5) {
+            if !term.contains(' ') {
+                self.add_phrases(dictionary, &mut found, &fold, Match::Joined, 3)?;
+                let joined = found.values().any(|&(priority, _)| priority <= 3);
+                if !joined && !dictionary.resolves_inflection(&term)? {
+                    for (order, word) in split_word(dictionary, &term)?.into_iter().enumerate() {
+                        found.shift_remove(&word);
+                        found.insert(word, (3, order));
+                    }
+                }
+            } else {
+                for word in self.phrase_headwords(dictionary, &fold, true)? {
+                    found.entry(word).or_insert((3, 0));
+                }
+                if found.is_empty() {
+                    self.recover_phrase(dictionary, &mut found, &term, &fold)?;
+                }
+            }
+        }
+        found.retain(|word, _| key(word) != typed);
         let mut ranked = Vec::with_capacity(found.len());
         for (word, priority) in found {
             ranked.push((
@@ -221,6 +373,201 @@ impl Suggestions {
             .collect())
     }
 
+    /// Finds phrases that differ from `fold` only by typos, spacing or punctuation.
+    fn similar(&self, fold: &str, kind: Match) -> Vec<(usize, &str)> {
+        let length = fold.len();
+        let max = match kind {
+            Match::Joined => 0,
+            Match::Typed(most) => most.min(match length {
+                0..=4 => 0,
+                5..=7 => 1,
+                _ => 2,
+            }),
+        };
+        let set = letters(fold);
+        let mut matches: Vec<_> = self
+            .all_phrases
+            .iter()
+            .filter(|phrase| (set & !phrase.letters).count_ones() as usize <= max)
+            .filter_map(|phrase| {
+                let edits = if matches!(kind, Match::Joined) {
+                    fold.bytes()
+                        .eq(phrase.folded.bytes().filter(|&b| b != b' '))
+                        .then_some(0)
+                } else {
+                    distance(
+                        fold.as_bytes(),
+                        phrase.folded.as_bytes(),
+                        max,
+                    )
+                };
+                edits.map(|edits| (edits, phrase.word.as_str()))
+            })
+            .collect();
+        matches.sort_by_key(|(edits, word)| (*edits, word.len()));
+        matches.truncate(CANDIDATES as usize);
+        matches
+    }
+
+    fn add_phrases(
+        &self,
+        dictionary: &impl Dictionary,
+        found: &mut IndexMap<String, Rank>,
+        fold: &str,
+        kind: Match,
+        priority: u8,
+    ) -> Result<()> {
+        for (edits, phrase) in self.similar(fold, kind) {
+            for word in dictionary.headwords(Key::Exact, phrase, false)? {
+                found.entry(word).or_insert((priority, edits));
+            }
+        }
+        Ok(())
+    }
+
+    /// Phrases spelled like `fold`, ignoring punctuation and optional parts.
+    fn phrase_headwords(
+        &self,
+        dictionary: &impl Dictionary,
+        fold: &str,
+        prefix: bool,
+    ) -> Result<Vec<String>> {
+        let start = self
+            .all_phrases
+            .partition_point(|phrase| phrase.folded.as_str() < fold);
+        let mut heads = Vec::new();
+        for phrase in self.all_phrases[start..]
+            .iter()
+            .take_while(|phrase| {
+                if prefix {
+                    phrase.folded.starts_with(fold)
+                } else {
+                    phrase.folded == fold
+                }
+            })
+            .take(CANDIDATES as usize)
+        {
+            heads.extend(dictionary.headwords(Key::Exact, &phrase.word, false)?);
+        }
+        // The plain phrase goes before the same one with optional parts.
+        heads.sort_by_key(|head| head.chars().count());
+        Ok(heads)
+    }
+
+    /// Corrects each unknown word with the spelling engine and looks the phrase up again.
+    /// Letter distance is only for what the engine cannot correct.
+    fn recover_phrase(
+        &self,
+        dictionary: &impl Dictionary,
+        found: &mut IndexMap<String, Rank>,
+        term: &str,
+        fold: &str,
+    ) -> Result<()> {
+        let tokens = term
+            .split(' ')
+            .map(|word| read_token(dictionary, word))
+            .collect::<Result<Vec<_>>>()?;
+        for (order, head) in self
+            .corrected_headwords(dictionary, &tokens, true)?
+            .into_iter()
+            .enumerate()
+        {
+            found.entry(head).or_insert((4, order));
+        }
+        if !found.is_empty() {
+            return Ok(());
+        }
+        // A near phrase is only a guess when every word is already spelled correctly.
+        let known = tokens.iter().all(|token| token.known);
+        self.add_phrases(
+            dictionary,
+            found,
+            fold,
+            Match::Typed(1),
+            if known { 6 } else { 4 },
+        )?;
+        if known || found.is_empty() {
+            self.add_contained(dictionary, found, &tokens)?;
+        }
+        if !known && !found.values().any(|&(priority, _)| priority == 4) {
+            self.add_phrases(dictionary, found, fold, Match::Typed(2), 6)?;
+        }
+        Ok(())
+    }
+
+    /// Splits a longer query into the headwords it contains, longest first.
+    fn add_contained(
+        &self,
+        dictionary: &impl Dictionary,
+        found: &mut IndexMap<String, Rank>,
+        tokens: &[Token],
+    ) -> Result<()> {
+        let mut used = vec![false; tokens.len()];
+        for size in (1..=tokens.len().min(6)).rev() {
+            for start in 0..=tokens.len() - size {
+                let range = start..start + size;
+                if used[range.clone()].contains(&true) {
+                    continue;
+                }
+                let heads = if size == 1 {
+                    word_headwords(dictionary, &tokens[start])?
+                } else {
+                    self.corrected_headwords(dictionary, &tokens[range.clone()], false)?
+                };
+                if heads.is_empty() {
+                    continue;
+                }
+                used[range].fill(true);
+                for (order, head) in heads.into_iter().enumerate() {
+                    found.entry(head).or_insert(if size > 1 {
+                        (5, start * CANDIDATES as usize + order)
+                    } else {
+                        (7, start)
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Phrases made of the likely spellings of `tokens`, in the engine's order.
+    fn corrected_headwords(
+        &self,
+        dictionary: &impl Dictionary,
+        tokens: &[Token],
+        prefix: bool,
+    ) -> Result<Vec<String>> {
+        let mut heads: Vec<String> = Vec::new();
+        for (start, last) in combinations(tokens) {
+            let text = format!("{start}{}", last.text);
+            let mut matches = self.phrase_headwords(dictionary, &folded(&text), prefix)?;
+            let mut targets: Vec<String> = if prefix {
+                dictionary.phrase_aliases(Key::Folded, &text)?
+            } else {
+                dictionary
+                    .inflected_forms(&[text])?
+                    .into_iter()
+                    .map(|(_, lemma)| lemma)
+                    .collect()
+            };
+            targets.sort_by_key(|target| target.chars().count());
+            for target in targets {
+                matches.extend(dictionary.headwords(Key::Exact, &target, false)?);
+            }
+            // The inflected phrase may be missing from the form list, as with "gözden düştüm".
+            for lemma in &last.lemmas {
+                let base = folded(&format!("{start}{lemma}"));
+                matches.extend(self.phrase_headwords(dictionary, &base, false)?);
+            }
+            for head in matches {
+                if !heads.contains(&head) {
+                    heads.push(head);
+                }
+            }
+        }
+        Ok(heads)
+    }
+
     fn spellings(&self, word: &str, distance: usize) -> Vec<String> {
         self.spelling
             .lookup(
@@ -236,6 +583,137 @@ impl Suggestions {
             .map(|candidate| candidate.term)
             .collect()
     }
+}
+
+/// "şey" is often joined to the word before it, as in "hiçbirşey".
+/// Splitting any other word would hide the right correction for ordinary typos.
+fn split_word(dictionary: &impl Dictionary, word: &str) -> Result<Vec<String>> {
+    let Some(before) = word.strip_suffix("şey").or(word.strip_suffix("sey")) else {
+        return Ok(vec![]);
+    };
+    if before.chars().count() < 3 {
+        return Ok(vec![]);
+    }
+    let mut heads = dictionary.headwords(Key::Exact, before, false)?;
+    if heads.is_empty() {
+        heads = dictionary.headwords(Key::Folded, &folded(before), false)?;
+    }
+    let mut best = None;
+    for head in heads {
+        let rank = dictionary.frequency(&head)?;
+        if best.as_ref().is_none_or(|(lowest, _)| rank < *lowest) {
+            best = Some((rank, head));
+        }
+    }
+    let Some((_, first)) = best else {
+        return Ok(vec![]);
+    };
+    let thing = dictionary.headwords(Key::Exact, "şey", false)?;
+    Ok(thing
+        .into_iter()
+        .next()
+        .map_or(vec![], |thing| vec![first, thing]))
+}
+
+/// Keeps the typed word and adds the engine's corrections when nothing knows it.
+fn read_token(dictionary: &impl Dictionary, word: &str) -> Result<Token> {
+    let known = !spelling_word(word)
+        || !dictionary.headwords(Key::Folded, &folded(word), false)?.is_empty()
+        || !dictionary.inflected_forms(&[word.to_owned()])?.is_empty()
+        || dictionary.resolves_inflection(word)?;
+    let mut texts = vec![word.to_owned()];
+    if !known {
+        for text in dictionary.spelling_suggestions(word)? {
+            let text = key(&text);
+            if texts.len() <= CORRECTIONS && !texts.contains(&text) {
+                texts.push(text);
+            }
+        }
+    }
+    let spellings = texts
+        .into_iter()
+        .map(|text| {
+            let lemmas = dictionary
+                .inflected_forms(&[text.clone()])?
+                .into_iter()
+                .map(|(_, lemma)| lemma)
+                .collect();
+            Ok(Spelling { text, lemmas })
+        })
+        .collect::<Result<_>>()?;
+    Ok(Token { spellings, known })
+}
+
+/// The most likely ways to spell the words together, best first, with the last word apart.
+fn combinations(tokens: &[Token]) -> Vec<(String, &Spelling)> {
+    let Some((last, before)) = tokens.split_last() else {
+        return vec![];
+    };
+    let mut starts = vec![(0, String::new())];
+    for token in before {
+        starts = starts
+            .iter()
+            .flat_map(|(cost, start)| {
+                token
+                    .spellings
+                    .iter()
+                    .enumerate()
+                    .map(move |(order, word)| (cost + order, format!("{start}{} ", word.text)))
+            })
+            .collect();
+        starts.sort_by_key(|(cost, _)| *cost);
+        starts.truncate(COMBINATIONS);
+    }
+    let mut all: Vec<_> = starts
+        .iter()
+        .flat_map(|(cost, start)| {
+            last.spellings
+                .iter()
+                .enumerate()
+                .map(move |(order, word)| (cost + order, start.clone(), word))
+        })
+        .collect();
+    all.sort_by_key(|(cost, _, _)| *cost);
+    all.truncate(COMBINATIONS);
+    all.into_iter()
+        .map(|(_, start, word)| (start, word))
+        .collect()
+}
+
+/// Headwords for one word, from its first spelling that has any.
+fn word_headwords(dictionary: &impl Dictionary, token: &Token) -> Result<Vec<String>> {
+    for spelling in &token.spellings {
+        if spelling.text.chars().count() < 2 {
+            continue;
+        }
+        let mut heads = dictionary.headwords(Key::Exact, &spelling.text, false)?;
+        if heads.is_empty() {
+            heads = inflected_headwords(dictionary, &spelling.text)?;
+        }
+        let fold = folded(&spelling.text);
+        if heads.is_empty() {
+            heads = dictionary.headwords(Key::Folded, &fold, false)?;
+        }
+        if heads.is_empty() && fold != spelling.text {
+            heads = inflected_headwords(dictionary, &fold)?;
+        }
+        if !heads.is_empty() {
+            return Ok(heads);
+        }
+    }
+    Ok(vec![])
+}
+
+fn inflected_headwords(dictionary: &impl Dictionary, form: &str) -> Result<Vec<String>> {
+    let mut heads = Vec::new();
+    for (_, lemma) in dictionary.inflected_forms(&[form.to_owned()])? {
+        for head in dictionary.headwords(Key::Exact, &lemma, false)? {
+            if !heads.contains(&head) {
+                heads.push(head);
+            }
+        }
+    }
+    Ok(heads)
 }
 
 fn inflected_corrections(dictionary: &impl Dictionary, word: &str) -> Result<BTreeSet<String>> {
@@ -258,7 +736,7 @@ fn inflected_corrections(dictionary: &impl Dictionary, word: &str) -> Result<BTr
 
 fn add_corrections(
     dictionary: &impl Dictionary,
-    found: &mut IndexMap<String, u8>,
+    found: &mut IndexMap<String, Rank>,
     corrections: Vec<String>,
     priority: u8,
 ) -> Result<()> {
@@ -266,11 +744,11 @@ fn add_corrections(
         let heads = dictionary.headwords(Key::Folded, &folded(&word), false)?;
         if heads.is_empty() {
             if dictionary.resolves_inflection(&word)? {
-                found.entry(word).or_insert(priority);
+                found.entry(word).or_insert((priority, 0));
             }
         } else {
             for head in heads {
-                found.entry(head).or_insert(priority);
+                found.entry(head).or_insert((priority, 0));
             }
         }
     }
