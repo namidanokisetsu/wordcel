@@ -757,9 +757,9 @@ function lookup(text, {preview = false, offset = 0, profile = language.value, ne
 
 function dispatch() {
     if (inFlight !== null || !pending) return;
-    const {id, text, profile, preview, offset, vertical, preferred, otherProfiles} = pending;
+    const {id, text, profile, preview, offset, nested, vertical, preferred, otherProfiles} = pending;
     inFlight = id;
-    send("lookup", {id, text, language: profile, preview, offset, vertical, preferred, other_profiles:otherProfiles});
+    send("lookup", {id, text, language: profile, preview, offset, nested, vertical, preferred, other_profiles:otherProfiles});
 }
 
 function remember() {

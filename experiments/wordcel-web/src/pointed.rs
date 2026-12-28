@@ -153,6 +153,7 @@ impl<'a> Hit<'a> {
                     max_length: limit,
                     morphology: !exact && morphology,
                     suggestion_limit: None,
+                    completions: false,
                     context: Some((self.text, a, b)),
                 },
             )

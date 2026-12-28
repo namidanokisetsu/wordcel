@@ -116,6 +116,48 @@ class TurkishNativeTests(unittest.TestCase):
                 listed = [entry["term"] for entry in result["entries"]] + result["suggestions"]
                 self.assertEqual(listed[:len(expected)], expected)
 
+    def test_idioms_are_suggested_whoever_they_are_about(self):
+        words = ["ak", "akıl", "el", "gelmek", "gitmek", "çok", "aklına gelmek", "hoşuna gitmek",
+                 "canı sıkılmak", "kendine gelmek", "sağlık",
+                 "eline (veya elinize veya ellerinize) sağlık"]
+        rows = [term(word, [word]) for word in words]
+        for form, target in [("geldi", "gelmek"), ("geldim", "gelmek"), ("gitti", "gitmek"),
+                             ("sıkılıyor", "sıkılmak"), ("hoşuna gitti", "hoşuna gitmek")]:
+            rows.append(term(form, [[target, ["inflected"]]]))
+        cases = {
+            "aklıma geldi": ["aklına gelmek"],
+            "hoşuma gitti": ["hoşuna gitmek"],
+            "çok hoşuma gitti": ["hoşuna gitmek", "çok"],
+            "canım sıkılıyor": ["canı sıkılmak"],
+            "kendime geldim": ["kendine gelmek"],
+            "ellerine sağlık": ["eline (veya elinize veya ellerinize) sağlık"],
+        }
+        with TemporaryDirectory() as temp:
+            with patch("fixtures.PACKS", [("Turkish", "tr", "en", rows)]):
+                create_library(Path(temp))
+            results = run([READER, "--library", temp],
+                          [search(text, suggestions=True, suggestion_limit=8) for text in cases])
+        for (text, expected), result in zip(cases.items(), results):
+            with self.subTest(text):
+                self.assertEqual(result["suggestions"][:len(expected)], expected)
+
+    def test_related_entries_are_common_phrases_and_derived_words(self):
+        words = ["en", "enli", "ensizlik", "endişe", "enayi", "göz", "gözlükçü", "gözde",
+                 "etmek", "ah etmek", "el etmek", "devam etmek"]
+        # More rare phrases than one search reads, all shorter than the common one.
+        words += [f"{a}{b}q etmek" for a in "bcdfghjklmnprstvyz" for b in "aeıioöuü"]
+        rows = [term(word, [word]) for word in words]
+        with TemporaryDirectory() as temp:
+            with patch("fixtures.PACKS", [("Turkish", "tr", "en", rows)]):
+                create_library(Path(temp))
+            etmek, en, göz, typed = run([READER, "--library", temp], [
+                search(word, suggestions=True, suggestion_limit=10, nested=nested)
+                for word, nested in [("etmek", True), ("en", True), ("göz", True), ("en", False)]])
+        self.assertEqual(etmek["suggestions"][:3], ["devam etmek", "el etmek", "ah etmek"])
+        self.assertCountEqual(en["suggestions"], ["enli", "ensizlik"])
+        self.assertEqual(göz["suggestions"], ["gözlükçü"])
+        self.assertIn("endişe", typed["suggestions"])
+
     def test_analysis_and_disambiguation_match_pinned_upstream(self):
         words = ["cevrimizi", "kırkların", "pervanelikte", "divanelikte", "kitabımızdan",
                  "kitaplığınızdakilerden", "Ankara’ya", "İstanbulʼda", "geldiğimde",
