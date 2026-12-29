@@ -8,6 +8,9 @@ pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 pub const CANDIDATES: i64 = 64;
 const CORRECTIONS: usize = 5;
 const COMBINATIONS: usize = 24;
+/// How many words can sit between the parts of a phrase, and in a query that is searched for them.
+const GAP: usize = 3;
+const MAX_GAPPED: usize = 8;
 
 #[derive(Clone, Copy)]
 pub enum Key {
@@ -23,6 +26,8 @@ pub trait Dictionary {
     fn resolves_inflection(&self, text: &str) -> Result<bool>;
     /// The word with every other owner, so "aklıma" gives "aklına", "aklınıza" and so on.
     fn other_owners(&self, word: &str) -> Result<Vec<String>>;
+    /// The infinitive of a negative verb: "girmedi" gives "girmemek" and "alamıyor" "alamamak".
+    fn negative_infinitives(&self, word: &str) -> Result<Vec<String>>;
     fn frequency(&self, word: &str) -> Result<f64>;
     fn probability(&self, word: &str) -> f64;
 }
@@ -134,6 +139,36 @@ fn without_parentheses(text: &str) -> String {
         .collect()
 }
 
+/// Every way to read a headword with alternatives: "kafa (veya kafasını) karıştırmak" is
+/// "kafa karıştırmak" and "kafasını karıştırmak". An alternative takes the place of the words
+/// before it, at most as many as it has itself.
+fn alternatives(text: &str) -> Vec<String> {
+    let mut readings = vec![without_parentheses(text)];
+    for (open, _) in text.match_indices("(veya ") {
+        let Some(length) = text[open..].find(')') else {
+            break;
+        };
+        let before = without_parentheses(&text[..open]);
+        let before: Vec<_> = before.split_whitespace().collect();
+        let after = without_parentheses(&text[open + length + 1..]);
+        for choice in text[open + "(veya ".len()..open + length].split(" veya ") {
+            for replaced in 1..=choice.split_whitespace().count().min(before.len()) {
+                let start = before[..before.len() - replaced].join(" ");
+                readings.push(format!("{start} {choice} {after}"));
+            }
+        }
+    }
+    readings
+}
+
+/// Only verb phrases do. "bir olmak" and "iyi olmak" would match too many ordinary sentences.
+fn takes_words_between(head: &str) -> bool {
+    let head = key(&without_parentheses(head));
+    (head.ends_with("mak") || head.ends_with("mek"))
+        && !head.starts_with("bir ")
+        && !head.ends_with(" olmak")
+}
+
 fn is_mark(c: char) -> bool {
     use GeneralCategory::*;
     matches!(
@@ -233,12 +268,9 @@ impl Suggestions {
                     phrases.entry(token.into()).or_default().push(word.clone());
                 }
                 let full = searchable(&folded(&word));
-                let short = searchable(&folded(&without_parentheses(&word)));
-                for folded in [Some(&full), Some(&short).filter(|&short| *short != full)]
-                    .into_iter()
-                    .flatten()
-                    .filter(|text| text.contains(' '))
-                {
+                let mut spellings = BTreeSet::from([full]);
+                spellings.extend(alternatives(&word).iter().map(|text| searchable(&folded(text))));
+                for folded in spellings.iter().filter(|text| text.contains(' ')) {
                     all_phrases.push(Phrase {
                         letters: letters(folded),
                         folded: folded.clone(),
@@ -415,7 +447,44 @@ impl Suggestions {
                 })
             })
             .collect::<Result<Vec<_>>>()?;
-        self.corrected_headwords(dictionary, &tokens, false)
+        let all: Vec<_> = tokens.iter().collect();
+        let heads = self.corrected_headwords(dictionary, &all, false)?;
+        if !heads.is_empty() {
+            return Ok(heads);
+        }
+        Ok(self.gapped_headwords(dictionary, &all)?.map_or(vec![], |(_, heads)| heads))
+    }
+
+    /// Verb phrases with up to `GAP` other words between their parts, so "aklıma hiç gelmedi" is
+    /// "aklına gelmek". The first and last words have to belong to the phrase. Also gives the
+    /// positions of the words that do.
+    fn gapped_headwords(
+        &self,
+        dictionary: &impl Dictionary,
+        tokens: &[&Token],
+    ) -> Result<Option<(Vec<usize>, Vec<String>)>> {
+        let count = tokens.len();
+        if !(3..=MAX_GAPPED).contains(&count) {
+            return Ok(None);
+        }
+        // Leave out as few words as possible.
+        for skipped in 1..=GAP.min(count - 2) {
+            for set in 0..1usize << (count - 2) {
+                if set.count_ones() as usize != skipped {
+                    continue;
+                }
+                let kept: Vec<_> = (0..count)
+                    .filter(|&i| i == 0 || i == count - 1 || set & 1 << (i - 1) == 0)
+                    .collect();
+                let words: Vec<_> = kept.iter().map(|&i| tokens[i]).collect();
+                let mut heads = self.corrected_headwords(dictionary, &words, false)?;
+                heads.retain(|head| takes_words_between(head));
+                if !heads.is_empty() {
+                    return Ok(Some((kept, heads)));
+                }
+            }
+        }
+        Ok(None)
     }
 
     /// Finds phrases that differ from `fold` only by typos, spacing or punctuation.
@@ -513,7 +582,7 @@ impl Suggestions {
             .map(|word| read_token(dictionary, word))
             .collect::<Result<Vec<_>>>()?;
         for (order, head) in self
-            .corrected_headwords(dictionary, &tokens, true)?
+            .corrected_headwords(dictionary, &tokens.iter().collect::<Vec<_>>(), true)?
             .into_iter()
             .enumerate()
         {
@@ -547,8 +616,13 @@ impl Suggestions {
         found: &mut IndexMap<String, Rank>,
         tokens: &[Token],
     ) -> Result<()> {
+        let words: Vec<_> = tokens.iter().collect();
         let mut used = vec![false; tokens.len()];
         for size in (1..=tokens.len().min(6)).rev() {
+            // Look for separated phrases once every phrase in one piece is found.
+            if size == 1 {
+                self.add_gapped(dictionary, found, &words, &mut used)?;
+            }
             for start in 0..=tokens.len() - size {
                 let range = start..start + size;
                 if used[range.clone()].contains(&true) {
@@ -557,7 +631,7 @@ impl Suggestions {
                 let heads = if size == 1 {
                     word_headwords(dictionary, &tokens[start])?
                 } else {
-                    self.corrected_headwords(dictionary, &tokens[range.clone()], false)?
+                    self.corrected_headwords(dictionary, &words[range.clone()], false)?
                 };
                 if heads.is_empty() {
                     continue;
@@ -575,11 +649,41 @@ impl Suggestions {
         Ok(())
     }
 
+    fn add_gapped(
+        &self,
+        dictionary: &impl Dictionary,
+        found: &mut IndexMap<String, Rank>,
+        words: &[&Token],
+        used: &mut [bool],
+    ) -> Result<()> {
+        for size in 3..=words.len().min(MAX_GAPPED) {
+            for start in 0..=words.len() - size {
+                if used[start] || used[start + size - 1] {
+                    continue;
+                }
+                let range = start..start + size;
+                let Some((kept, heads)) = self.gapped_headwords(dictionary, &words[range])? else {
+                    continue;
+                };
+                if kept.iter().any(|i| used[start + i]) {
+                    continue;
+                }
+                for i in kept {
+                    used[start + i] = true;
+                }
+                for (order, head) in heads.into_iter().enumerate() {
+                    found.entry(head).or_insert((5, start * CANDIDATES as usize + order));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Phrases made of the likely spellings of `tokens`, in the engine's order.
     fn corrected_headwords(
         &self,
         dictionary: &impl Dictionary,
-        tokens: &[Token],
+        tokens: &[&Token],
         prefix: bool,
     ) -> Result<Vec<String>> {
         let mut heads: Vec<String> = Vec::new();
@@ -743,19 +847,27 @@ fn read_token(dictionary: &impl Dictionary, word: &str) -> Result<Token> {
 fn read_spellings(dictionary: &impl Dictionary, texts: Vec<String>) -> Result<Vec<Spelling>> {
     texts
         .into_iter()
-        .map(|text| {
-            let lemmas = dictionary
-                .inflected_forms(&[text.clone()])?
-                .into_iter()
-                .map(|(_, lemma)| lemma)
-                .collect();
+        .enumerate()
+        .map(|(order, text)| {
+            // Some idioms are only negative, such as "gözüne uyku girmemek".
+            let mut lemmas = if order == 0 {
+                dictionary.negative_infinitives(&text)?
+            } else {
+                vec![]
+            };
+            lemmas.extend(
+                dictionary
+                    .inflected_forms(&[text.clone()])?
+                    .into_iter()
+                    .map(|(_, lemma)| lemma),
+            );
             Ok(Spelling { text, lemmas })
         })
         .collect()
 }
 
 /// The most likely ways to spell the words together, best first, with the last word apart.
-fn combinations(tokens: &[Token]) -> Vec<(String, &Spelling)> {
+fn combinations<'a>(tokens: &[&'a Token]) -> Vec<(String, &'a Spelling)> {
     let Some((last, before)) = tokens.split_last() else {
         return vec![];
     };

@@ -190,6 +190,26 @@ impl Analyzer {
         Ok(words)
     }
 
+    /// The infinitive of a negative verb: "girmedi" gives "girmemek" and "alamıyor" "alamamak".
+    pub(crate) fn negative_infinitives(&self, word: &str) -> Result<Vec<String>> {
+        let analyzer = self.formal.engine.borrow();
+        let mut words = Vec::new();
+        for parse in analyzer.analyze_word(word)? {
+            let Some(end) = parse.morphemes.iter().position(|m| m == "Neg" || m == "Unable") else {
+                continue;
+            };
+            let mut morphemes: Vec<_> = parse.morphemes[..=end].iter().map(String::as_str).collect();
+            morphemes.extend(["Inf1", "Noun", "A3sg"]);
+            for form in analyzer.generate(&parse.lemma, &morphemes)? {
+                let form = turkish_search::key(&form.word);
+                if !words.contains(&form) {
+                    words.push(form);
+                }
+            }
+        }
+        Ok(words)
+    }
+
     pub fn candidates(&self, text: &str, start: usize, end: usize) -> Result<Vec<Analysis>> {
         Ok(self.formal.readings(text, start, end)?.analyses)
     }
