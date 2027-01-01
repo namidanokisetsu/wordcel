@@ -307,7 +307,8 @@ impl Suggestions {
             .collect::<Vec<_>>()
             .join(" ");
         let term = searchable(&typed);
-        if limit == 0 || !(2..=64).contains(&term.chars().count()) {
+        let max_len = if term.contains(' ') { 600 } else { 64 };
+        if limit == 0 || !(2..=max_len).contains(&term.chars().count()) {
             return Ok(vec![]);
         }
         let fold = folded(&term);
@@ -581,29 +582,34 @@ impl Suggestions {
             .split(' ')
             .map(|word| read_token(dictionary, word))
             .collect::<Result<Vec<_>>>()?;
-        for (order, head) in self
-            .corrected_headwords(dictionary, &tokens.iter().collect::<Vec<_>>(), true)?
-            .into_iter()
-            .enumerate()
-        {
-            found.entry(head).or_insert((4, order));
-        }
-        if !found.is_empty() {
-            return Ok(());
+        if tokens.len() <= 6 {
+            for (order, head) in self
+                .corrected_headwords(dictionary, &tokens.iter().collect::<Vec<_>>(), true)?
+                .into_iter()
+                .enumerate()
+            {
+                found.entry(head).or_insert((4, order));
+            }
+            if !found.is_empty() {
+                return Ok(());
+            }
         }
         // A near phrase is only a guess when every word is already spelled correctly.
         let known = tokens.iter().all(|token| token.known);
-        self.add_phrases(
-            dictionary,
-            found,
-            fold,
-            Match::Typed(1),
-            if known { 6 } else { 4 },
-        )?;
+        let short_phrase = fold.chars().count() <= 64;
+        if short_phrase {
+            self.add_phrases(
+                dictionary,
+                found,
+                fold,
+                Match::Typed(1),
+                if known { 6 } else { 4 },
+            )?;
+        }
         if known || found.is_empty() {
             self.add_contained(dictionary, found, &tokens)?;
         }
-        if !known && !found.values().any(|&(priority, _)| priority == 4) {
+        if short_phrase && !known && !found.values().any(|&(priority, _)| priority == 4) {
             self.add_phrases(dictionary, found, fold, Match::Typed(2), 6)?;
         }
         Ok(())
