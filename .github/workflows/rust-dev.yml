@@ -1,7 +1,7 @@
 name: Rust Wordcel developer builds
 on:
   push:
-    branches: [experiment/rust-html-parity]
+    branches: [rust]
   workflow_dispatch:
 
 permissions:
