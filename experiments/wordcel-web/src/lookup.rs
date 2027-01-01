@@ -112,6 +112,32 @@ impl Library {
         limit: usize,
         exact: bool,
     ) -> Result<Vec<Entry>> {
+        if language == "tr" {
+            if let Some(db) = &self.reverse_turkish {
+                let hash: Option<String> = db.query_row(
+                    "SELECT value FROM metadata WHERE key='enhanced_sha256'", [], |row| row.get(0)
+                ).ok();
+                let matching_pack = hash.as_deref().is_some_and(|hash| self.active("tr", None).iter()
+                    .any(|&i| self.packs[i].value("sha256") == hash));
+                if matching_pack {
+                    let query = text.trim().to_lowercase();
+                    let query = query.strip_prefix("to ").unwrap_or(&query);
+                    let mut statement = db.prepare_cached(
+                        "SELECT t.headword FROM query q JOIN hit h ON h.query_id=q.id JOIN target t ON t.id=h.target_id WHERE q.term=? ORDER BY h.position LIMIT ?"
+                    )?;
+                    let heads = statement.query_map(rusqlite::params![query, limit as i64], |row| row.get::<_, String>(0))?
+                        .collect::<rusqlite::Result<Vec<_>>>()?;
+                    let mut results = Vec::new();
+                    for head in heads {
+                        let mut found = self.lookup(&head, "tr", None, Some(60), false)?;
+                        found.retain(|entry| key(&entry.term, "tr") == key(&head, "tr"));
+                        for entry in &mut found { entry.route = "English gloss".into(); }
+                        results.extend(found);
+                    }
+                    if !results.is_empty() { return Ok(results); }
+                }
+            }
+        }
         let words: Vec<_> = text
             .split(|c| !crate::language::alphanumeric(c))
             .filter(|s| !s.is_empty())

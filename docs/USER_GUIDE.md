@@ -11,6 +11,11 @@ Wiktionary for Turkish or Japanese. Use **Dictionaries > Import ZIPs…** to sel
 one or more Yomitan dictionary archives. Set dictionary order in **Dictionaries**
 for each profile. For Turkish, choose the OCR model in **Screen OCR**.
 
+For Turkdict's ranked English lookup and related entries, place the matching
+release's `reverse-en-tr-v1.sqlite.gz` (decompressed as `turkdict-reverse.sqlite`)
+and `related-entries.json` (renamed `turkdict-related.json`) in Wordcel's
+`dictionaries` data directory. Update both files with the dictionary release.
+
 ## Look up words
 
 Open **Search** from the tray or menu bar and type or paste a word. To look up

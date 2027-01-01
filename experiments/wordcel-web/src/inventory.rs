@@ -28,6 +28,7 @@ pub struct Library {
     defaults: Value,
     pub errors: Vec<String>,
     pub(crate) databases: Vec<Connection>,
+    pub(crate) reverse_turkish: Option<Connection>,
 }
 
 pub struct Recommendation {
@@ -206,7 +207,9 @@ impl Library {
             }
         }
         let (packs, databases) = newest.into_values().map(|(pack, db, _)| (pack, db)).unzip();
+        let reverse_turkish = Connection::open_with_flags(directory.join("turkdict-reverse.sqlite"), OpenFlags::SQLITE_OPEN_READ_ONLY).ok();
         let mut library = Self {
+            reverse_turkish,
             packs,
             databases,
             errors,

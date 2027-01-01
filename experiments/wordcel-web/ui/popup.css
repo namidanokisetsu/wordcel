@@ -206,7 +206,7 @@ article:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.rela
 }
 .turkdict-preview-glosses { display:none; margin-block-start:0 }
 :where(.preview) .turkdict-preview-glosses { display:var(--turkdict-preview-glosses,block) }
-:where(.preview .turkdict-preview-glosses) ~ .entry-senses { display:var(--turkdict-preview-senses,none) }
+:where(.preview .turkdict-preview-glosses) ~ :is(.entry-senses,.sense-card) { display:var(--turkdict-preview-senses,none) }
 .preview article .turkdict-preview-glosses > li { list-style:decimal inside }
 .turkdict-preview-glosses > li:first-child { margin-block-start:0 }
 .turkdict-preview-glosses .reading-heading { display:inline }
@@ -309,3 +309,18 @@ article .lookup-text { white-space:pre-wrap; font-size:var(--sentence-size,inher
 .sample-body { height:auto; max-height:min(340px,100%); overflow:hidden }
 .sample-body main { flex:0 1 auto; min-height:0; margin:0; display:flex; flex-direction:column }
 .sample-body article { height:auto }
+
+/* Turkish search follows the same entry-first layout as Turkdict. */
+article .matches-heading { margin:.85em 0 .25em; color:var(--muted); font-size:.86em; font-weight:600 }
+article .turkish-matches {
+  display:block; margin-block:.4em 0; border-top:1px solid var(--border)
+}
+article .turkish-matches .suggestion {
+  display:flex; flex-direction:column; align-items:start; width:100%; min-height:0;
+  padding:.3em 0; border-radius:0; background:transparent; text-align:start; line-height:1.15
+}
+article .turkish-matches .suggestion + .suggestion { border-top:1px solid var(--border) }
+article .turkish-matches .suggestion:hover { background:var(--hover) }
+article .turkish-matches .match-gloss { margin-top:.12em; color:var(--muted); font-size:.8em }
+.turkdict .sense-card + .sense-card { margin-block-start:.72em }
+.turkdict .sense-card .entry-senses + .entry-senses { margin-block-start:.44em }

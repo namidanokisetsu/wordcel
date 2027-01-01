@@ -526,7 +526,11 @@ pub fn render<'a>(
     if !result.suggestions.is_empty() {
         html.push_str("<div class=\"suggestions\">");
         for (i, s) in result.suggestions.iter().enumerate() {
-            write!(html, "<a href=\"suggest:{i}\">{}</a>", escape(s)).unwrap();
+            write!(html, "<a href=\"suggest:{i}\"><strong>{}</strong>", escape(s)).unwrap();
+            if let Some(glosses) = result.suggestion_glosses.get(i).filter(|glosses| !glosses.is_empty()) {
+                write!(html, "<span class=\"match-gloss\">{}</span>", escape(&glosses.join("; "))).unwrap();
+            }
+            html.push_str("</a>");
         }
         html.push_str("</div>");
     }
@@ -630,6 +634,7 @@ fn unmatched_passage_keeps_selectable_source_and_suggestions() {
         entries: vec![],
         kanji: vec![],
         suggestions: vec!["emmek".into()],
+        suggestion_glosses: vec![],
         message: "No entry found.".into(),
         matched_length: 0,
         analyses: vec![],

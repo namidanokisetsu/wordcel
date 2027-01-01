@@ -122,8 +122,8 @@ function content(html, images = {}) {
         if (/^suggest:\d+$/.test(href)) {
             const button = document.createElement("button");
             button.className = "suggestion";
-            button.textContent = result.textContent;
-            button.dataset.lookupTerm = button.textContent;
+            button.dataset.lookupTerm = result.querySelector("strong")?.textContent || result.textContent;
+            button.append(...result.childNodes);
             return button;
         }
         return result;
@@ -462,6 +462,58 @@ function enhancedEntries(block) {
             }
         }
     }
+    for (const parent of new Set([...block.querySelectorAll(".entry-senses")].map(row => row.parentElement))) {
+        let card = null;
+        for (const chunk of [...parent.children]) {
+            if (!chunk.classList.contains("entry-senses")) { card = null; continue; }
+            if (!card || chunk.querySelector(":scope > .sense > .sense-number")) {
+                card = document.createElement("div");
+                card.className = "sense-card";
+                chunk.before(card);
+            }
+            card.append(chunk);
+        }
+    }
+}
+
+function turkishMatches(body, reverse = false) {
+    const groups = [...body.querySelectorAll(":scope > .word-group")];
+    const suggestions = body.querySelector(":scope > .suggestions");
+    const list = suggestions || document.createElement("div");
+    list.classList.add("turkish-matches");
+    const seen = new Set([...list.querySelectorAll("[data-lookup-term]")].map(row => row.dataset.lookupTerm));
+    const rows = [];
+    for (const group of groups.slice(reverse ? 0 : 1)) {
+        const term = group.querySelector(".headword h2")?.textContent.trim();
+        if (!term) continue;
+        if (!seen.has(term)) {
+            const row = document.createElement("button");
+            row.className = "suggestion";
+            row.dataset.lookupTerm = term;
+            const title = document.createElement("strong");
+            title.textContent = term;
+            row.append(title);
+            const glosses = [...group.querySelectorAll(".reading-heading .gloss:lang(en)")]
+                .map(gloss => gloss.textContent.trim().replace(/^[,;·]\s*/, "")).filter(Boolean);
+            if (glosses.length) {
+                const gloss = document.createElement("span");
+                gloss.className = "match-gloss";
+                gloss.textContent = [...new Set(glosses)].slice(0, 4).join("; ");
+                row.append(gloss);
+            }
+            rows.push(row);
+            seen.add(term);
+        }
+        group.remove();
+    }
+    list.prepend(...rows);
+    if (!suggestions && rows.length) body.append(list);
+    if (groups.length && !reverse && list.childElementCount) {
+        const heading = document.createElement("h3");
+        heading.className = "matches-heading";
+        heading.textContent = "Related entries";
+        list.before(heading);
+    }
 }
 
 function turkdictPreview(block) {
@@ -488,7 +540,8 @@ function turkdictPreview(block) {
         meanings.append(entry);
     }
     if (!meanings.childElementCount) return;
-    block.querySelector(".entry-senses").before(meanings);
+    const first = block.querySelector(".entry-senses");
+    (first.closest(".sense-card") || first).before(meanings);
 }
 
 function groupExamples(block) {
@@ -671,7 +724,6 @@ function display(article, html, page = current) {
     const body = document.createElement("section");
     body.className = "lookup-entries";
     body.append(content(html, page.data.images));
-    if (!page.sample && page.data.source === "tr") page.suggestions = body.querySelector(":scope > .suggestions");
     for (const block of body.querySelectorAll("[data-dictionary]")) {
         const name = block.dataset.dictionary;
         const enhanced = /^turkdict(?:$| (?:Modern|Enhanced) - )/i.test(name) &&
@@ -694,6 +746,9 @@ function display(article, html, page = current) {
                 }
             }
         }
+    }
+    if (!page.sample && !page.fromHover && (page.data.source === "tr" || page.data.target === "tr")) {
+        turkishMatches(body, page.data.source === "en");
     }
     linkEnglishForm(body, page);
     const characters = new Set((page.data.kanji || []).map(k => k.character));
@@ -1109,7 +1164,7 @@ function showProfileSettings() {
 function loadLookupOptions(id) {
     const source = profiles[id]?.language || id;
     element("suggestion-limit-row").hidden = source !== "tr";
-    element("suggestion-limit").value = profiles[id]?.suggestionLimit ?? 5;
+    element("suggestion-limit").value = profiles[id]?.suggestionLimit ?? 15;
     element("lookup-freeze").checked = scanKeys[id]?.refresh === false;
     element("selection-lookup").checked = Boolean(profiles[id]?.selection);
     element("selection-lookup-row").hidden = source !== "ja";

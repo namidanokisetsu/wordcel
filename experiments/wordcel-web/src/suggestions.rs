@@ -2,11 +2,14 @@ use crate::{inventory::Library, lookup::Entry, turkish, Result};
 use indexmap::IndexSet;
 use rusqlite::params;
 use std::{collections::BTreeSet, path::PathBuf};
-use turkish_search::{folded, key, prefix_end, Dictionary, Key, Suggestions, CANDIDATES};
+use turkish_search::{
+    folded, inflected_headwords, key, prefix_end, Dictionary, Key, Suggestions, CANDIDATES,
+};
 
 pub(crate) struct TurkishSuggestions {
     packs: BTreeSet<PathBuf>,
     index: Suggestions,
+    related: Option<serde_json::Value>,
 }
 
 impl TurkishSuggestions {
@@ -29,10 +32,97 @@ impl TurkishSuggestions {
                 }
             }
         }
+        let related_hash: Option<String> = library.reverse_turkish.as_ref().and_then(|db| db.query_row(
+            "SELECT value FROM metadata WHERE key='enhanced_sha256'", [], |row| row.get(0)
+        ).ok());
+        let related = library.packs.iter().find(|pack| pack.enabled && related_hash.as_deref() == Some(pack.value("sha256")))
+            .and_then(|pack| pack.path.parent())
+            .and_then(|directory| std::fs::read(directory.join("turkdict-related.json")).ok())
+            .and_then(|data| serde_json::from_slice(&data).ok());
         Ok(Some(Self {
             packs,
             index: Suggestions::new(words),
+            related,
         }))
+    }
+
+    /// Prefer a much more common spelling when an unlikely input only matched a form.
+    pub(crate) fn corrections(
+        &self,
+        library: &Library,
+        analyzer: &turkish::Analyzer,
+        text: &str,
+        entries: &[Entry],
+    ) -> Result<(bool, Vec<String>)> {
+        if text.chars().count() < 4
+            || text.chars().any(|c| !c.is_alphabetic())
+            || entries.is_empty()
+            || entries.iter().any(|entry| entry.route == "exact")
+        {
+            return Ok((false, vec![]));
+        }
+        let typed = key(text);
+        let probability = analyzer.word_probability(&typed);
+        if probability > -6.2 {
+            return Ok((false, vec![]));
+        }
+        let dictionary = DesktopDictionary {
+            library,
+            packs: library.active("tr", None),
+            analyzer: Some(analyzer),
+        };
+        let fold = folded(&typed);
+        let relaxed = entries.iter().any(|entry| entry.route.contains("spelling"));
+        let mut candidates = analyzer
+            .spelling_suggestions(&typed)?
+            .into_iter()
+            .map(|word| (analyzer.word_probability(&word), word))
+            .collect::<Vec<_>>();
+        if relaxed
+            && candidates
+                .iter()
+                .any(|(chance, word)| *chance > -6.2 && folded(word) == fold)
+        {
+            return Ok((false, vec![]));
+        }
+        candidates.retain(|(chance, word)| {
+            *chance >= probability + 2.0 && key(word) == *word && folded(word) != fold
+        });
+        candidates.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let rare = entries
+            .iter()
+            .all(|entry| analyzer.word_probability(&key(&entry.term)) < -5.5);
+        let mut confident = false;
+        let mut words = Vec::new();
+        for (_, word) in candidates {
+            let mut heads = dictionary.headwords(Key::Exact, &word, false)?;
+            if heads.is_empty() {
+                heads = inflected_headwords(&dictionary, &word)?;
+                heads.truncate(1);
+            }
+            let candidate = folded(&word);
+            let (short, long) = if fold.len() < candidate.len() {
+                (&fold, &candidate)
+            } else {
+                (&candidate, &fold)
+            };
+            let bytes = long.as_bytes();
+            let doubled = short.len() + 1 == long.len()
+                && (1..bytes.len()).any(|i| {
+                    bytes[i] == bytes[i - 1]
+                        && [&bytes[..i], &bytes[i + 1..]].concat() == short.as_bytes()
+                });
+            for head in heads {
+                if !entries.iter().any(|entry| key(&entry.term) == key(&head))
+                    && !words.contains(&head)
+                    && words.len() < 3
+                {
+                    confident |= relaxed && rare || doubled;
+                    words.push(head);
+                }
+            }
+        }
+        Ok((confident, words))
     }
 
     pub(crate) fn find(
@@ -54,7 +144,20 @@ impl TurkishSuggestions {
             .iter()
             .filter(|entry| entry.language == "tr")
             .map(|entry| entry.term.clone());
-        self.index.find(&dictionary, text, primary, alternatives, completions, limit)
+        let mut found = IndexSet::new();
+        if let Some(primary) = primary {
+            if let Some(group) = self.related.as_ref().and_then(|data| data.get(primary)) {
+                for field in ["cross_references", "fixed_expressions", "derived_words"] {
+                    for word in group[field].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
+                        if word != primary && !dictionary.headwords(Key::Exact, &key(word), false)?.is_empty() {
+                            found.insert(word.to_owned());
+                        }
+                    }
+                }
+            }
+        }
+        found.extend(self.index.find(&dictionary, text, primary, alternatives, completions, limit)?);
+        Ok(found.into_iter().take(limit).collect())
     }
 }
 
@@ -161,8 +264,10 @@ impl Dictionary for DesktopDictionary<'_> {
     }
 
     fn negative_infinitives(&self, word: &str) -> Result<Vec<String>> {
-        self.analyzer
-            .map_or_else(|| Ok(vec![]), |analyzer| analyzer.negative_infinitives(word))
+        self.analyzer.map_or_else(
+            || Ok(vec![]),
+            |analyzer| analyzer.negative_infinitives(word),
+        )
     }
 
     fn frequency(&self, word: &str) -> Result<f64> {

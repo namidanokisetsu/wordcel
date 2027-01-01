@@ -42,30 +42,21 @@ window.onload = () => {
         check(current.article.querySelector(".search-other-profiles"), "Back restores the active-profile miss");
         lookup("kar");
         const related = {...miss, source:"tr", text:"kar", context:"kar", full:
-            '<div class="suggestions"><a href="suggest:0">kar yağmak</a></div>'};
+            '<section class="word-group" data-group><header class="headword"><h2>kar</h2></header></section>' +
+            '<section class="word-group" data-group><header class="headword"><h2>kâr</h2></header></section>' +
+            '<div class="suggestions"><a href="suggest:0"><strong>kar yağmak</strong><span class="match-gloss">to snow</span></a></div>'};
         receive({...related,id:sent.at(-1).id});
-        check(element("search").nextElementSibling === searchSuggestions && !searchSuggestions.hidden &&
-            !current.article.querySelector(".suggestions"), "Turkish suggestions stay next to search");
-        const row = searchSuggestions.firstElementChild, chip = row.querySelector("button");
-        row.style.width = "3em";
-        check(getComputedStyle(row).scrollbarWidth === "none", "suggestion scrollbar hidden");
-        row.dispatchEvent(new WheelEvent("wheel",{deltaY:12,bubbles:true,cancelable:true}));
-        check(row.scrollLeft > 0, "vertical wheel scrolls suggestions horizontally");
-        row.scrollLeft = 0;
-        chip.setPointerCapture = () => {};
-        const pointer = (type, x) => chip.dispatchEvent(new PointerEvent(type,
-            {pointerId:1,pointerType:"mouse",buttons:1,clientX:x,bubbles:true}));
-        pointer("pointerdown", 30);
-        pointer("pointermove", 10);
-        const afterDrag = sent.length;
-        chip.dispatchEvent(new MouseEvent("click",{detail:1,bubbles:true,cancelable:true}));
-        check(row.scrollLeft > 0 && sent.length === afterDrag, "drag scrolls without activating the suggestion");
-        chip.click();
-        check(sent.at(-1).text === "kar yağmak" && sent.at(-1).nested, "Suggestion opens its lookup");
+        check(searchSuggestions.hidden, "Turkish matches do not precede the entry");
+        check(current.article.querySelectorAll(".word-group").length === 1, "Only the first entry is expanded");
+        check(current.article.querySelector(".turkish-matches .suggestion")?.dataset.lookupTerm === "kâr", "Other entries become rows");
+        const row = [...current.article.querySelectorAll(".turkish-matches .suggestion")].find(button => button.dataset.lookupTerm === "kar yağmak");
+        check(row?.querySelector(".match-gloss")?.textContent === "to snow", "Match rows include glosses");
+        row.click();
+        check(sent.at(-1).text === "kar yağmak" && sent.at(-1).nested, "Match opens its lookup");
         receive({...related,id:sent.at(-1).id,full:"",text:"kar yağmak"});
-        check(searchSuggestions.hidden, "Hide the strip for a result without suggestions");
+        check(!current.article.querySelector(".turkish-matches"), "No empty match list");
         back.click();
-        check(searchSuggestions.querySelector("button")?.textContent === "kar yağmak", "Back restores suggestions");
+        check(current.article.querySelectorAll(".turkish-matches .suggestion").length === 2, "Back restores matches");
         query.value = "";
         edited();
         navigation.open();

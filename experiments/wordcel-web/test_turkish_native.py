@@ -79,7 +79,7 @@ class TurkishNativeTests(unittest.TestCase):
         self.assertEqual(results[5]["entries"][0]["term"], "kitap")
         self.assertTrue(results[5]["entries"][0]["morphology"])
         self.assertIn("kitaplarımızdan", results[6]["suggestions"])
-        self.assertEqual(len(results[0]["suggestions"]), 5)
+        self.assertEqual(len(results[0]["suggestions"]), 8)
         self.assertEqual([len(r["suggestions"]) for r in results[7:]], [0, 2, 8])
         self.assertEqual(results[8]["suggestions"], results[9]["suggestions"][:2])
         self.assertTrue(all(r["entries"][0]["term"] == "kar" for r in results[7:]))

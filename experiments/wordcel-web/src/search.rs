@@ -21,8 +21,8 @@ pub struct Search {
     turkish_suggestions: Option<TurkishSuggestions>,
 }
 
-pub const DEFAULT_SUGGESTION_LIMIT: usize = 5;
-pub const MAX_SUGGESTION_LIMIT: usize = 10;
+pub const DEFAULT_SUGGESTION_LIMIT: usize = 15;
+pub const MAX_SUGGESTION_LIMIT: usize = 15;
 
 pub struct Query<'a> {
     pub source: Option<&'a str>,
@@ -43,10 +43,28 @@ pub struct SearchResult {
     pub target: String,
     pub entries: Vec<Entry>,
     pub suggestions: Vec<String>,
+    #[serde(skip_serializing)]
+    pub suggestion_glosses: Vec<Vec<String>>,
     pub message: String,
     pub kanji: Vec<Value>,
     pub matched_length: usize,
     pub analyses: Vec<crate::turkish::Analysis>,
+}
+
+fn collect_glosses(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::Array(items) => for item in items { collect_glosses(item, out); },
+        Value::Object(object) => {
+            if object.get("data").and_then(|d| d.get("content")).and_then(Value::as_str) == Some("gloss")
+                && object.get("lang").and_then(Value::as_str) == Some("en") {
+                if let Some(text) = object.get("content").and_then(Value::as_str) {
+                    let text = text.trim().trim_start_matches([',', ';', '·']).trim();
+                    if !text.is_empty() && !out.iter().any(|old| old == text) { out.push(text.to_owned()); }
+                }
+            } else if let Some(content) = object.get("content") { collect_glosses(content, out); }
+        }
+        _ => {}
+    }
 }
 
 fn words(text: &str) -> impl Iterator<Item = &str> {
@@ -425,7 +443,40 @@ impl Search {
         if let Some((prepared, limit)) =
             turkish_suggestions.filter(|_| source == "tr" || entries.is_empty())
         {
-            suggestions = prepared.find(&self.library, self.turkish.as_ref(), text, &entries, completions, limit)?;
+            suggestions = prepared.find(
+                &self.library,
+                self.turkish.as_ref(),
+                text,
+                &entries,
+                completions,
+                limit,
+            )?;
+        }
+        if !exact_only
+            && morphology
+            && source == "tr"
+            && !entries.is_empty()
+            && suggestion_limit != Some(0)
+        {
+            if let Some((prepared, analyzer)) =
+                self.turkish_suggestions.as_ref().zip(self.turkish.as_ref())
+            {
+                let (confident, corrections) =
+                    prepared.corrections(&self.library, analyzer, text, &entries)?;
+                if !corrections.is_empty() {
+                    let mut alternatives: IndexSet<String> = corrections.into_iter().collect();
+                    if confident {
+                        alternatives.extend(entries.iter().map(|entry| entry.term.clone()));
+                        entries.clear();
+                        matched_length = 0;
+                    }
+                    alternatives.extend(suggestions);
+                    suggestions = alternatives
+                        .into_iter()
+                        .take(suggestion_limit.unwrap_or(8))
+                        .collect();
+                }
+            }
         }
         let message = if !analyses.is_empty() {
             let mut alternatives: IndexSet<String> = suggestions.into_iter().collect();
@@ -447,12 +498,24 @@ impl Search {
         } else {
             ""
         };
+        let mut suggestion_glosses = Vec::new();
+        if foreign == "tr" {
+            for suggestion in &suggestions {
+                let mut glosses = Vec::new();
+                for entry in self.library.lookup(suggestion, "tr", None, Some(1), false)? {
+                    for definition in &entry.definitions { collect_glosses(definition, &mut glosses); }
+                }
+                glosses.truncate(4);
+                suggestion_glosses.push(glosses);
+            }
+        }
         Ok(SearchResult {
             text: text.into(),
             source: source.into(),
             target: target.into(),
             entries,
             suggestions,
+            suggestion_glosses,
             message: message.into(),
             kanji,
             matched_length,
@@ -481,5 +544,23 @@ impl Library {
             }
 
         Ok(kanji)
+    }
+}
+
+#[cfg(test)]
+mod presentation_tests {
+    use super::*;
+
+    #[test]
+    fn suggestion_glosses_use_english_headings_without_examples() {
+        let definition = json!({"content":[
+            {"lang":"en","data":{"content":"gloss"},"content":"beauty"},
+            {"lang":"tr","data":{"content":"gloss"},"content":"güzellik"},
+            {"lang":"en","data":{"content":"example-translation"},"content":"An example"},
+            {"lang":"en","data":{"content":"gloss"},"content":"beauty"}
+        ]});
+        let mut glosses = Vec::new();
+        collect_glosses(&definition, &mut glosses);
+        assert_eq!(glosses, ["beauty"]);
     }
 }
