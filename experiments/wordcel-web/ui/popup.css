@@ -13,7 +13,8 @@ body, .sample-body { margin: 0; height: 100vh; display: flex; flex-direction: co
   background: var(--background, black); color: var(--foreground, white);
   font: 15px Wordcel, Japanese, Arabic, sans-serif }
 .macos body, .macos .sample-body { border:0 }
-.macos-popup body { padding-inline:8px; border:1px solid var(--border); border-radius:10px }
+.macos-popup body { padding-inline:6px; border:0; border-radius:10px }
+.macos-popup :is(body,#pages,article):focus-visible { outline:none }
 article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Wordcel, Japanese, Arabic, sans-serif }
 .grip { position:fixed; z-index:2; inset:0; margin:auto; user-select:none }
 .preview .grip, body:has(dialog[open]) .grip { display:none }
@@ -86,10 +87,11 @@ article:focus-visible { outline:none }
 :where(article:lang(tr) .dictionaries:not(:has(> .dictionary + .dictionary)) > .dictionary > details > summary.source) { display:none }
 article { height:100%; overflow-x:hidden; overflow-y:auto; overscroll-behavior:none;
   overflow-wrap:anywhere; scrollbar-gutter:stable }
-.macos-popup #pages article { padding-inline:.45em .8em; line-height:1.42 }
-.macos-popup #query { padding-inline:.45em }
-.macos-popup article:lang(tr) .headword h2 { font-weight:500; margin-block-end:.24em }
-.macos-popup .preview article:lang(tr) .headword h2 { font-size:1.2em; line-height:1.32 }
+.macos-popup #pages article { padding-inline-end:4px; scrollbar-gutter:auto; line-height:1.42 }
+.macos-popup article:lang(tr) .headword { margin-block-end:.25em }
+.macos-popup article:lang(tr) .headword h2 { font-weight:500; line-height:1.2; margin:0 }
+.macos-popup .turkdict-preview-glosses { margin-block:0 }
+.macos-popup .turkdict-preview-glosses > li { margin-block:0 }
 .macos-popup .turkdict .example-card { padding:.3em .55em }
 .from-hover #search { display:none }
 .from-hover #pages { margin:0 }
@@ -106,6 +108,7 @@ article:lang(ja) ruby { ruby-align: center }
 article:lang(ar) { font-family: var(--font, Wordcel), Arabic, Wordcel, sans-serif }
 .headword h2 { display:inline }
 .headword h2:has(> .freq-dots) { display:flex; align-items:baseline; gap:.75em }
+.macos-popup .headword h2:has(> .freq-dots) { align-items:end }
 .headword .form-link { background:transparent; color:var(--muted); font-size:.9em; margin-inline-start:.35em; padding:0 .2em }
 .headword .form-link:hover { color:inherit; text-decoration:underline }
 .headword > span.metadata { margin-inline-start: .45em }

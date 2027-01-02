@@ -15,7 +15,8 @@ use tao::{
 };
 use wordcel_web::Result;
 
-pub(super) mod click;
+mod pointer;
+pub(crate) use pointer::{ClickTarget, HoverMotion};
 
 pub const DEFAULT_POPUP_WIDTH: u32 = 360;
 pub const MINIMUM_POPUP_WIDTH: u32 = 240;
@@ -33,7 +34,9 @@ pub fn left_button() -> bool {
 
 fn open_privacy_settings(pane: &str) {
     if let Err(error) = std::process::Command::new("/usr/bin/open")
-        .arg(format!("x-apple.systempreferences:com.apple.preference.security?{pane}"))
+        .arg(format!(
+            "x-apple.systempreferences:com.apple.preference.security?{pane}"
+        ))
         .spawn()
     {
         eprintln!("Open macOS privacy settings: {error}");
@@ -192,7 +195,10 @@ fn narrow_popup_resize_keeps_the_opposite_edge_fixed() {
 
 pub fn popup_origin(window: &Window) -> [f64; 2] {
     let frame = native(window).frame();
-    [frame.origin.x, primary_top() - frame.origin.y - frame.size.height]
+    [
+        frame.origin.x,
+        primary_top() - frame.origin.y - frame.size.height,
+    ]
 }
 
 pub fn place_popup(window: &Window, [x, y, w, h]: [i64; 4]) {
@@ -211,7 +217,9 @@ pub fn popup_pointer() -> [f64; 2] {
 }
 
 pub fn disable_transitions(window: &Window) {
-    native(window).setAnimationBehavior(objc2_app_kit::NSWindowAnimationBehavior::None);
+    let panel = native(window);
+    panel.setAnimationBehavior(objc2_app_kit::NSWindowAnimationBehavior::None);
+    panel.setHasShadow(false);
 }
 pub fn visible(window: &Window, show: bool) {
     if show {
@@ -265,10 +273,10 @@ impl Display {
             (point[i] as f64 * size[i] as f64 / self.bounds[i + 2] as f64).round() as i32
         })
     }
-    pub fn anchor(self, point: [i32; 2], vertical: bool) -> Value {
+    pub fn anchor(self, point: [i32; 2], _vertical: bool) -> Value {
         let [x, y, _, _] = self.bounds;
         json!({"point":[x+point[0],y+point[1]],"area":self.bounds,"origin":[x,y],"scale":1.0,
-               "preference":"more_room","vertical":vertical,"expand_down":false,"source":null})
+               "preference":"above","vertical":false,"expand_down":false,"source":null})
     }
     pub fn same_monitor(self, other: Self) -> bool {
         self == other

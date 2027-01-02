@@ -1,9 +1,11 @@
+use super::area::Region;
+#[cfg(target_os = "macos")]
+use super::macos::HoverMotion;
 #[cfg(windows)]
-use super::platform::CaptureSource;
+use super::platform::{click, CaptureSource};
 pub use super::platform::{exclude, visible};
 #[cfg(windows)]
 pub use super::platform::{focus_overlay, focusable};
-use super::{area::Region, platform::click};
 use super::{
     platform::{left_button, pressed, Display},
     Recognizer, Scan,
@@ -23,6 +25,7 @@ use wordcel_web::{
 };
 
 struct HoverWord {
+    #[cfg(windows)]
     origin: [i32; 2],
     bounds: BoundingBox,
     text: String,
@@ -396,6 +399,8 @@ pub enum Event {
     },
     Unpin,
     Released,
+    #[cfg(target_os = "macos")]
+    Moved(HoverMotion),
     #[cfg(windows)]
     Scroll(i32),
     End(Option<String>),
@@ -407,9 +412,8 @@ pub struct Session {
     pub peek_until: Option<std::time::Instant>,
     pub generation: Arc<AtomicU64>,
     pub pinned: Arc<AtomicBool>,
+    #[cfg(windows)]
     click_keys: Option<Keys>,
-    #[cfg(target_os = "macos")]
-    intercept_click: Arc<AtomicBool>,
     stopped: Arc<AtomicBool>,
     pub region: Option<Region>,
     pub excluded: bool,
@@ -422,8 +426,6 @@ pub struct Session {
 impl Drop for Session {
     fn drop(&mut self) {
         self.stopped.store(true, SeqCst);
-        #[cfg(target_os = "macos")]
-        click::disarm();
     }
 }
 
@@ -432,6 +434,7 @@ impl Session {
         self.region.is_some() && self.auto_copy.load(SeqCst)
     }
 
+    #[cfg(windows)]
     pub fn watch_click(&self, shown: u64, proxy: &EventLoopProxy<Message>) {
         if self.pinned.load(SeqCst) {
             click::disarm();
@@ -457,10 +460,7 @@ impl Session {
             }
             true
         };
-        #[cfg(windows)]
         click::arm(pin);
-        #[cfg(target_os = "macos")]
-        self.intercept_click.store(click::arm(pin), SeqCst);
     }
 
     pub fn copy_area(&self, window: &tao::window::Window) {
@@ -514,8 +514,6 @@ impl Session {
         let stopped = Arc::new(AtomicBool::new(false));
         let generation = Arc::new(AtomicU64::new(0));
         let pinned = Arc::new(AtomicBool::new(false));
-        #[cfg(target_os = "macos")]
-        let intercept_click = Arc::new(AtomicBool::new(false));
         let auto_copy = Arc::new(AtomicBool::new(keys.auto_copy));
         let copying = auto_copy.clone();
         let pending_copy = Arc::new(AtomicBool::new(false));
@@ -530,9 +528,8 @@ impl Session {
             pending_copy: pending_copy.clone(),
             capture: request.clone(),
             pinned: pinned.clone(),
+            #[cfg(windows)]
             click_keys: keys.click_pin().then(|| keys.clone()),
-            #[cfg(target_os = "macos")]
-            intercept_click: intercept_click.clone(),
             id,
             generation: generation.clone(),
             stopped: stopped.clone(),
@@ -822,11 +819,8 @@ impl Session {
                 let (screen, point) = pointer.unwrap();
                 let regional = !hold;
                 let changed = display != Some((screen, regional));
-                // Held Windows clicks belong to the hook, including sub-frame taps.
-                #[cfg(windows)]
+                // Held clicks are handled by the Windows hook or the macOS hit window.
                 let clicked = clicked && regional;
-                #[cfg(target_os = "macos")]
-                let clicked = clicked && (regional || !intercept_click.load(SeqCst));
                 // Pin what was visible even if a refresh just reset the cursor cache.
                 let at_word = cursor == Some(point);
                 #[cfg(target_os = "macos")]
@@ -896,7 +890,13 @@ impl Session {
                     }
                     continue;
                 }
-                if (regional || keys.refresh)
+                // Keep fixed-region subtitle refreshes, but do not capture stationary hover.
+                #[cfg(target_os = "macos")]
+                let refresh_here = regional || cursor != Some(point);
+                #[cfg(windows)]
+                let refresh_here = true;
+                if refresh_here
+                    && (regional || keys.refresh)
                     && (excluded || last.is_none())
                     && refresh.is_some_and(|t| t.elapsed() >= Duration::from_millis(500))
                 {
@@ -920,27 +920,34 @@ impl Session {
                 };
                 if let Some((hit, bounds)) = scan.hover_hit(pixel, &language, last.as_ref()) {
                     let same = last.as_ref().filter(|old| old.matches(&hit, bounds));
-                    if same.is_some_and(|old| {
+                    let unchanged = same.is_some_and(|old| {
                         old.start == hit.start && old.end == hit.end && old.text == hit.text
-                    }) {
+                    });
+                    #[cfg(target_os = "macos")]
+                    let movement = |generation| {
+                        Event::Moved(HoverMotion::new(
+                            generation,
+                            screen,
+                            point,
+                            bounds,
+                            scan.size,
+                            click_pin && !regional,
+                        ))
+                    };
+                    if unchanged {
+                        #[cfg(target_os = "macos")]
+                        if !send(movement(generation.load(SeqCst))) {
+                            break;
+                        }
                         continue;
                     }
                     let mut selection = scan.selection(hit);
-                    #[cfg(target_os = "macos")]
-                    let point = if unspaced(&language) {
-                        point
-                    } else {
-                        let [sx, sy] = screen.ocr_scale(scan.size);
-                        [
-                            (bounds.center_x / sx).round() as i32,
-                            (bounds.center_y / sy).round() as i32,
-                        ]
-                    };
-                    let (origin, bounds) =
-                        same.map_or((point, bounds), |old| (old.origin, old.bounds));
+                    #[cfg(windows)]
+                    let origin = same.map_or(point, |old| old.origin);
                     last = Some(HoverWord {
+                        #[cfg(windows)]
                         origin,
-                        bounds,
+                        bounds: same.map_or(bounds, |old| old.bounds),
                         text: selection.text.clone(),
                         query: selection.query.clone(),
                         start: selection.start,
@@ -948,7 +955,17 @@ impl Session {
                     });
                     selection.generation = NEXT.fetch_add(1, SeqCst);
                     generation.store(selection.generation, SeqCst);
-                    selection.anchor = Some(screen.anchor(origin, selection.vertical));
+                    #[cfg(target_os = "macos")]
+                    {
+                        selection.anchor = Some(screen.anchor(point, selection.vertical));
+                        if !send(movement(selection.generation)) {
+                            break;
+                        }
+                    }
+                    #[cfg(windows)]
+                    {
+                        selection.anchor = Some(screen.anchor(origin, selection.vertical));
+                    }
                     if commands.send(Action::Scanned(Ok(selection))).is_err() {
                         break;
                     }
@@ -992,6 +1009,7 @@ fn refreshed_hover_tracks_one_occurrence_across_crops() {
     let initial = frame(0, "", "var", 0.2);
     let (hit, bounds) = initial.hit([90, 50], "tr").unwrap();
     let last = HoverWord {
+        #[cfg(windows)]
         origin: [90, 50],
         bounds,
         text: hit.text.into(),

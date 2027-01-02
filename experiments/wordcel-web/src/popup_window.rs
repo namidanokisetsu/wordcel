@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use tao::dpi::{LogicalSize, Position};
 use tao::window::Window;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct HoverAnchor {
     point: [i64; 2],
     area: [i64; 4],
@@ -16,6 +16,12 @@ pub struct HoverAnchor {
 }
 
 impl HoverAnchor {
+    #[cfg(target_os = "macos")]
+    pub fn with_pointer(mut self, point: [i64; 2]) -> Self {
+        self.point = point;
+        self
+    }
+
     #[cfg(not(target_os = "macos"))]
     fn position(&self, x: i64, y: i64) -> Position {
         #[cfg(target_os = "windows")]
@@ -269,6 +275,15 @@ impl PopupWindow {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub fn follow_pointer(&mut self, window: &Window, point: [i64; 2]) {
+        if let Some((anchor, _)) = &self.peek {
+            if anchor.point != point {
+                self.move_preview(window, anchor.clone().with_pointer(point));
+            }
+        }
+    }
+
     pub fn fit(&mut self, window: &Window, height: Option<u32>, anchor: Option<HoverAnchor>) {
         let Some(target) = height else {
             self.peek = None;
@@ -290,6 +305,9 @@ impl PopupWindow {
         let requested = [width, i64::from(target) + frame_h];
         self.peek = if let Some(anchor) = anchor {
             self.entered = false;
+            #[cfg(target_os = "macos")]
+            let expanded = requested;
+            #[cfg(not(target_os = "macos"))]
             let expanded = [width, 340 + frame_h];
             anchor
                 .placement()

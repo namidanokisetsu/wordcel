@@ -518,6 +518,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut live: Option<scan::live::Session> = None;
     #[cfg(any(windows, target_os = "macos"))]
     let mut shown = 0;
+    #[cfg(target_os = "macos")]
+    let mut hover_motion: Option<scan::macos::HoverMotion> = None;
+    #[cfg(target_os = "macos")]
+    let mut click_target = scan::macos::ClickTarget::new(&event_loop)
+        .map_err(|error| eprintln!("Wordcel hover target: {error}"))
+        .ok();
     #[cfg(any(windows, target_os = "macos"))]
     let mut cursor_margin = None;
     #[cfg(any(windows, target_os = "macos"))]
@@ -635,7 +641,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     | Message::Fit(None, ..)
             )
         );
+        #[cfg(target_os = "macos")]
+        if !window.is_visible()
+            || live.as_ref().is_none_or(|session| {
+                session.pinned.load(std::sync::atomic::Ordering::SeqCst)
+                    || session.peek_until.is_some()
+            })
+        {
+            if let Some(target) = &mut click_target {
+                target.hide();
+            }
+        }
         match event {
+            #[cfg(target_os = "macos")]
+            Event::WindowEvent {
+                window_id, event, ..
+            } if click_target
+                .as_ref()
+                .is_some_and(|target| target.id() == window_id) =>
+            {
+                use std::sync::atomic::Ordering::SeqCst;
+                if let Some(generation) = click_target.as_mut().unwrap().event(event) {
+                    if let Some(session) = live.as_ref().filter(|session| {
+                        generation == shown && generation == session.generation.load(SeqCst)
+                    }) {
+                        if !session.pinned.swap(true, SeqCst) {
+                            let _ = view.evaluate_script("window.pinScan(true)");
+                        }
+                    }
+                }
+            }
             Event::WindowEvent {
                 window_id, event, ..
             } if settings_window
@@ -694,7 +729,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if matches!(action, Control::Released) {
                     held = false;
                 }
+                #[cfg(target_os = "macos")]
+                if matches!(
+                    action,
+                    Control::Released | Control::Capture(..) | Control::Hide | Control::End(_)
+                ) {
+                    if let Some(target) = &mut click_target {
+                        target.hide();
+                    }
+                }
                 match action {
+                    #[cfg(target_os = "macos")]
+                    Control::Moved(motion) => {
+                        use std::sync::atomic::Ordering::SeqCst;
+                        if live.as_ref().is_some_and(|session| {
+                            session.generation.load(SeqCst) == motion.generation
+                                && !session.pinned.load(SeqCst)
+                                && session.peek_until.is_none()
+                        }) {
+                            hover_motion = Some(motion);
+                            if shown == motion.generation && window.is_visible() {
+                                popup.follow_pointer(&window, motion.point);
+                                if let Some(target) = &mut click_target {
+                                    target.show(motion);
+                                }
+                            }
+                        }
+                    }
                     Control::Start(language, keys, automatic) if live.is_none() => {
                         if automatic && (window.is_visible() || area.busy() || !keys.background()) {
                             let _ = view.evaluate_script("window.endScan()");
@@ -1248,11 +1309,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     let reveal = !window.is_visible();
                     shown = current;
+                    #[cfg(target_os = "macos")]
+                    let motion = hover_motion.filter(|motion| {
+                        motion.generation == current
+                            && session.peek_until.is_none()
+                            && !session.pinned.load(std::sync::atomic::Ordering::SeqCst)
+                    });
+                    #[cfg(target_os = "macos")]
+                    let anchor = anchor.map(|anchor| match motion {
+                        Some(motion) => anchor.with_pointer(motion.point),
+                        None => anchor,
+                    });
                     popup.fit(&window, height, anchor);
                     if reveal {
                         scan::live::visible(&window, true);
                     }
-                    #[cfg(any(windows, target_os = "macos"))]
+                    #[cfg(target_os = "macos")]
+                    if let Some((target, motion)) = click_target.as_mut().zip(motion) {
+                        target.show(motion);
+                    }
+                    #[cfg(windows)]
                     session.watch_click(shown, &live_proxy);
                     return;
                 }
@@ -1306,18 +1382,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         return;
                     }
                     shown = 0;
+                    #[cfg(target_os = "macos")]
+                    if let Some(target) = &mut click_target {
+                        target.hide();
+                    }
                     if data["miss"] == true {
                         scan::live::visible(&window, false);
                         return;
-                    }
-                    #[cfg(target_os = "macos")]
-                    if live.as_ref().is_some_and(|session| {
-                        !session.pinned.load(std::sync::atomic::Ordering::SeqCst)
-                    }) {
-                        if let Ok(anchor) = serde_json::from_value(data["anchor"].clone()) {
-                            // Move the existing preview before WebKit paints the new definition.
-                            popup.move_preview(&window, anchor);
-                        }
                     }
                 }
                 #[cfg(any(windows, target_os = "macos"))]
