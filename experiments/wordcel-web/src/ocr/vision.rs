@@ -53,10 +53,26 @@ fn bounds(rect: CGRect) -> BoundingBox {
     let top = (1. - (rect.origin.y + rect.size.height)).max(0.);
     let bottom = (1. - rect.origin.y).min(1.);
     BoundingBox {
+        corners: None,
         center_x: (left + right) / 2.,
         center_y: (top + bottom) / 2.,
         width: (right - left).max(0.),
         height: (bottom - top).max(0.),
+    }
+}
+
+fn word_bounds(observation: &VNRectangleObservation) -> BoundingBox {
+    let corners = unsafe {
+        [observation.topLeft(), observation.topRight(), observation.bottomRight(), observation.bottomLeft()]
+    }.map(|point| [point.x, 1. - point.y]);
+    // Keep the fast rectangle path for horizontal text and the existing
+    // character interpolation for vertical text.
+    if (corners[0][1] - corners[1][1]).abs() > 0.0001
+        && (corners[0][0] - corners[1][0]).abs() > 0.0001
+    {
+        BoundingBox::from_corners(corners)
+    } else {
+        bounds(unsafe { observation.boundingBox() })
     }
 }
 
@@ -105,7 +121,7 @@ fn paragraph(
             }];
             break;
         };
-        let b = Some(bounds(unsafe { rectangle.boundingBox() }));
+        let b = Some(word_bounds(&rectangle));
         if let Some(previous) = words
             .last_mut()
             .filter(|w| per_character && adjacent && w.bounds == b)

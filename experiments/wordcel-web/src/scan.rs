@@ -247,6 +247,12 @@ impl Scan {
         word.center_y = t as f64 + word.center_y * (b - t) as f64;
         word.width *= (r - l) as f64;
         word.height *= (b - t) as f64;
+        if let Some(corners) = &mut word.corners {
+            for [x, y] in corners {
+                *x = l as f64 + *x * (r - l) as f64;
+                *y = t as f64 + *y * (b - t) as f64;
+            }
+        }
         Some((hit, word))
     }
 
@@ -318,6 +324,7 @@ fn repeat_hold_only_reuses_identical_pixels() {
                 text: "var".into(),
                 source_start: None,
                 bounds: Some(ocr::BoundingBox {
+                    corners: None,
                     center_x: 0.5,
                     center_y: 0.5,
                     width: 0.5,

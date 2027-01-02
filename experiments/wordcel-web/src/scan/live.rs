@@ -34,10 +34,6 @@ struct HoverWord {
     end: usize,
 }
 
-fn contains_word_point(b: BoundingBox, x: f64, y: f64) -> bool {
-    (x - b.center_x).abs() <= b.width / 2. && (y - b.center_y).abs() <= b.height / 2.
-}
-
 impl HoverWord {
     fn matches(&self, hit: &Hit<'_>, word: BoundingBox) -> bool {
         let same_text = if unspaced(hit.language) {
@@ -46,8 +42,8 @@ impl HoverWord {
             self.query == hit.query
         };
         same_text
-            && contains_word_point(self.bounds, word.center_x, word.center_y)
-            && contains_word_point(word, self.bounds.center_x, self.bounds.center_y)
+            && self.bounds.contains([word.center_x, word.center_y])
+            && word.contains([self.bounds.center_x, self.bounds.center_y])
     }
 }
 
@@ -63,7 +59,7 @@ impl Scan {
             // gap if the word is still present at its original center.
             let old = last?;
             let b = old.bounds;
-            if unspaced(language) || !contains_word_point(b, point[0] as f64, point[1] as f64) {
+            if unspaced(language) || !b.contains(point.map(f64::from)) {
                 return None;
             }
             self.hit(
@@ -834,7 +830,7 @@ impl Session {
                             } else {
                                 screen.pixel(point, scan.size)
                             };
-                            contains_word_point(word.bounds, f64::from(x), f64::from(y))
+                            word.bounds.contains([f64::from(x), f64::from(y)])
                         });
                 if !changed && (clicked || key_pinned) && at_word && last.is_some() {
                     pinned.store(true, SeqCst);
@@ -986,6 +982,7 @@ fn refreshed_hover_tracks_one_occurrence_across_crops() {
         let word = |x| Word {
             text: term.into(),
             bounds: Some(BoundingBox {
+                corners: None,
                 center_x: (x - left) as f64 / 200.,
                 center_y: 0.5,
                 width,

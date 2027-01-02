@@ -331,7 +331,6 @@ impl Paddle {
             if cancelled() {
                 return Err("Scan ended.".into());
             }
-            let [l, t, r, b] = region.bounds;
             let crop = region.crop(&image);
             let scaled = (48. * crop.width() as f64 / crop.height() as f64)
                 .ceil()
@@ -354,7 +353,7 @@ impl Paddle {
                     .0
             });
             let length = steps as f64 * scaled as f64 / stride as f64;
-            if let Some(line) = decode(indices, &self.alphabet, length, [l, t, r, b], [w, h]) {
+            if let Some(line) = decode(indices, &self.alphabet, length, &region, [w, h]) {
                 lines.push(line);
             }
         }
@@ -366,9 +365,10 @@ fn decode(
     indices: impl Iterator<Item = usize>,
     alphabet: &[String],
     length: f64,
-    [l, t, r, b]: [u32; 4],
+    region: &Region,
     [w, h]: [u32; 2],
 ) -> Option<Paragraph> {
+    let [l, t, r, b] = region.bounds;
     let mut full_text = String::new();
     let mut previous = 0;
     let mut positions = vec![];
@@ -381,11 +381,27 @@ fn decode(
     }
     let mut words = vec![];
     let x = |step: f64| (l as f64 + (r - l) as f64 * (step / length).clamp(0., 1.)) / w as f64;
-    let bounds = |left: f64, right: f64| BoundingBox {
-        center_x: (left + right) / 2.,
-        center_y: (t + b) as f64 / (2. * h as f64),
-        width: right - left,
-        height: (b - t) as f64 / h as f64,
+    let bounds = |left: f64, right: f64| {
+        if region.slope == 0. {
+            BoundingBox {
+                corners: None,
+                center_x: (left + right) / 2.,
+                center_y: (t + b) as f64 / (2. * h as f64),
+                width: right - left,
+                height: (b - t) as f64 / h as f64,
+            }
+        } else {
+            let middle = (r + l) as f64 / 2.;
+            let top = ((t + b) as f64 - region.line_height as f64) / 2.;
+            let top_at = |x: f64| (top + region.slope * (x * w as f64 - middle)) / h as f64;
+            let thickness = region.line_height as f64 / h as f64;
+            BoundingBox::from_corners([
+                [left, top_at(left)],
+                [right, top_at(right)],
+                [right, top_at(right) + thickness],
+                [left, top_at(left) + thickness],
+            ])
+        }
     };
     for (start, end) in word_spans(&full_text, "tr") {
         let left = x(positions[start] - 0.5);
@@ -451,6 +467,7 @@ fn group(lines: Vec<Paragraph>, aspect: f64) -> Vec<Paragraph> {
             let width = (left + b.width).max(a.center_x + a.width / 2.) - x;
             let height = (top + b.height).max(a.center_y + a.height / 2.) - y;
             p.bounds = Some(BoundingBox {
+                corners: None,
                 center_x: x + width / 2.,
                 center_y: y + height / 2.,
                 width,
@@ -471,7 +488,7 @@ fn accents_and_wrapped_lines_preserve_unicode_offsets() {
             [1, 1, 2, 3, 4, 5, 6, 5, 3].into_iter(),
             &alphabet,
             9.,
-            [10, y, 190, y + 20],
+            &Region { bounds: [10, y, 190, y + 20], slope: 0., line_height: 20 },
             [240, 100],
         )
         .unwrap()

@@ -770,10 +770,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 && session.peek_until.is_none()
                         }) {
                             hover_motion = Some(motion);
-                            if shown == motion.generation && window.is_visible() {
+                            if window.is_visible() {
                                 popup.follow_pointer(&window, motion.point);
                                 if let Some(target) = &mut click_target {
-                                    target.show(motion);
+                                    if shown == motion.generation {
+                                        target.show(motion);
+                                    } else {
+                                        target.hide();
+                                    }
                                 }
                             }
                         }

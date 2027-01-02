@@ -52,9 +52,46 @@ pub struct BoundingBox {
     pub center_y: f64,
     pub width: f64,
     pub height: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corners: Option<[[f64; 2]; 4]>,
 }
 
 impl BoundingBox {
+    pub(crate) fn from_corners(corners: [[f64; 2]; 4]) -> Self {
+        let [left, right] = corners.iter().fold([f64::INFINITY, f64::NEG_INFINITY], |[lo, hi], [x, _]| {
+            [lo.min(*x), hi.max(*x)]
+        });
+        let [top, bottom] = corners.iter().fold([f64::INFINITY, f64::NEG_INFINITY], |[lo, hi], [_, y]| {
+            [lo.min(*y), hi.max(*y)]
+        });
+        Self {
+            center_x: (left + right) / 2.,
+            center_y: (top + bottom) / 2.,
+            width: right - left,
+            height: bottom - top,
+            corners: Some(corners),
+        }
+    }
+
+    pub fn contains(self, point: [f64; 2]) -> bool {
+        if (point[0] - self.center_x).abs() > self.width / 2.
+            || (point[1] - self.center_y).abs() > self.height / 2.
+        {
+            return false;
+        }
+        let Some(corners) = self.corners else {
+            return true;
+        };
+        let mut positive = false;
+        let mut negative = false;
+        for (a, b) in corners.into_iter().zip(corners.into_iter().cycle().skip(1)) {
+            let cross = (b[0] - a[0]) * (point[1] - a[1]) - (b[1] - a[1]) * (point[0] - a[0]);
+            positive |= cross > 0.;
+            negative |= cross < 0.;
+        }
+        !(positive && negative)
+    }
+
     fn axes(self, vertical: bool) -> (f64, f64, f64, f64) {
         if vertical {
             (self.center_y, self.height, self.center_x, self.width)
@@ -199,6 +236,8 @@ impl Frame {
         language: &'a str,
     ) -> Option<(Hit<'a>, BoundingBox)> {
         let interpolate = unspaced(language);
+        let mut angled = None;
+        let mut best_angled = f64::INFINITY;
         for prepared in &self.0 {
             let p = &prepared.paragraph;
             let mut nearest = None;
@@ -212,8 +251,7 @@ impl Frame {
                 }
                 let left = b.center_x - b.width / 2.0;
                 let top = b.center_y - b.height / 2.0;
-                let inside = (left..=left + b.width).contains(&point[0])
-                    && (top..=top + b.height).contains(&point[1]);
+                let inside = b.contains(point);
                 if !inside
                     && !(interpolate
                         && [i.checked_sub(1), Some(i + 1)]
@@ -260,21 +298,48 @@ impl Frame {
                     source_box: p.bounds,
                     pointed_start: None,
                 };
-                if !interpolate {
+                if !interpolate && b.corners.is_none() {
                     return Some((hit, b));
                 }
                 let scale = |v| if v == 0.0 { 1.0 } else { v };
                 let distance = ((point[0] - b.center_x) / scale(b.width)).powi(2)
                     + ((point[1] - b.center_y) / scale(b.height)).powi(2);
-                if distance < best {
+                if !interpolate {
+                    if distance < best_angled {
+                        best_angled = distance;
+                        angled = Some((hit, b));
+                    }
+                } else if distance < best {
                     best = distance;
-                    nearest = Some((hit, b))
+                    nearest = Some((hit, b));
                 }
             }
             if nearest.is_some() {
                 return nearest;
             }
         }
-        None
+        angled
+    }
+}
+
+#[test]
+fn tilted_words_do_not_pick_an_earlier_line_inside_its_outer_box() {
+    let lines = [("first", 0.), ("second", 0.12), ("third", 0.24)];
+    let frame = Frame::new(
+        lines.into_iter().map(|(text, shift)| {
+            let corners = [[0.1, 0.4], [0.7, 0.1], [0.7, 0.22], [0.1, 0.52]]
+                .map(|[x, y]| [x, y + shift]);
+            let bounds = Some(BoundingBox::from_corners(corners));
+            Paragraph {
+                source_lines: Vec::new(),
+                full_text: text.into(),
+                words: vec![Word { text: text.into(), bounds, source_start: Some(0) }],
+                bounds,
+                is_vertical: false,
+            }
+        }).collect(),
+    );
+    for (y, expected) in [(0.28, "first"), (0.40, "second"), (0.50, "third")] {
+        assert_eq!(frame.hit([0.45, y], "tr").unwrap().query, expected);
     }
 }

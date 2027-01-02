@@ -72,6 +72,7 @@ fn paragraph(
         bottom = bottom.max(b.center_y + b.height / 2.);
     }
     let bounds = Some(BoundingBox {
+        corners: None,
         center_x: left + (right - left) / 2.,
         center_y: top + (bottom - top) / 2.,
         width: right - left,
@@ -119,6 +120,7 @@ fn paragraph(
                 words.push(Word {
                     text: word.chars().skip(first).take(last - first).collect(),
                     bounds: Some(BoundingBox {
+                        corners: None,
                         center_x: left + (first + last) as f64 * width / 2.,
                         width: (last - first) as f64 * width,
                         ..b
@@ -229,6 +231,7 @@ impl Recognizer {
                 items.push((
                     word.Text()?.to_string(),
                     BoundingBox {
+                        corners: None,
                         center_x: (left + right) / 2.,
                         center_y: (top + bottom) / 2.,
                         width: (right - left).max(0.),
@@ -253,6 +256,7 @@ impl Recognizer {
 #[test]
 fn turkish_lookup_stops_at_punctuation_inside_windows_word_boxes() {
     let bounds = BoundingBox {
+        corners: None,
         center_x: 0.6,
         center_y: 0.2,
         width: 0.4,
@@ -265,6 +269,7 @@ fn turkish_lookup_stops_at_punctuation_inside_windows_word_boxes() {
             (
                 "Kaç".into(),
                 BoundingBox {
+                    corners: None,
                     center_x: 0.2,
                     ..bounds
                 },
