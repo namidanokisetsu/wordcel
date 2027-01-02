@@ -64,7 +64,7 @@ function settingsPreview(element, send) {
         shadow.append(sheet,style,frame);
         frame.onclick = event => {
             const kanji = event.target.closest("button.kanji");
-            if (kanji) return showKanji(kanji.closest("h2"), kanji.textContent, page);
+            if (kanji) return showKanji(kanji.closest("h2"), kanji.textContent, page, kanji);
             if (!pinned && !event.target.closest("summary,button") && getSelection().isCollapsed) mode(true);
         };
     }

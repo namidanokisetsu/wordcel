@@ -595,9 +595,9 @@ window.onload = () => {
         const top = current.article.scrollTop;
         current.article.querySelector(".kanji-cards button").click();
         check(current.kanjiPanel.querySelector('[title="A · B"]').textContent === "cat", "shared meaning");
-        for (const label of ["feline","音 ビョウ","訓 ねこ","子猫 こねこ kitten","苗 seedling"])
+        for (const label of ["feline","On (音) ビョウ","Kun (訓) ねこ","子猫 こねこ kitten","苗 seedling"])
             check(current.kanjiPanel.textContent.includes(label), "kanji " + label);
-        back.click();
+        current.kanjiPanel.querySelector(".kanji-back").click();
         check(current.article.scrollTop === top && getSelection().toString() === "Prev", "kanji back");
         const count = sent.length;
         text.parentNode.dispatchEvent(new MouseEvent("mouseup", {bubbles:true}));

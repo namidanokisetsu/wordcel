@@ -946,8 +946,14 @@ pub fn serve(
                     continue;
                 }
                 let mut sample = json!({"version":1,"type":"sample","id":id,"owner":profile});
-                if let Ok((_, _, result)) = app.find(&word, &profile, true, 0, false, false) {
+                if let Ok((_, _, mut result)) = app.find(&word, &profile, true, 0, false, false) {
                     if !result.entries.is_empty() && result.source == app.language(&profile) {
+                        if result.source == "ja" {
+                            let first = &result.entries[0];
+                            let (term, reading) = (first.term.clone(), first.reading.clone());
+                            result.entries.retain(|entry| entry.term == term && entry.reading == reading);
+                            result.kanji.retain(|row| row["character"].as_str().is_some_and(|char| term.contains(char)));
+                        }
                         let mut uris = Default::default();
                         let ruby = true;
                         let (full, recordings) = render::render(&result, &mut uris, ruby);

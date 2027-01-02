@@ -71,7 +71,7 @@ button:disabled { color: var(--muted); cursor: default }
 button:hover:enabled, button[aria-pressed=true], summary:hover { background: var(--hover) }
 :focus-visible { outline: 1px solid currentColor; outline-offset: -1px }
 #pages { flex:1; min-height:0; min-width:0; margin-top:3px; overflow:clip }
-article > section { display:flow-root }
+article > section:not([hidden]) { display:flow-root }
 article:focus-visible { outline:none }
 .lookup-entries { display:flow-root; min-width:0 }
 .dictionary-tabs:not([hidden]) {
@@ -134,20 +134,26 @@ article:lang(ar) { font-family: var(--font, Wordcel), Arabic, Wordcel, sans-seri
 }
 .kanji-cards > div { padding:1px 2px 4px 1px }
 .compact .kanji-cards { display:none }
-.kanji-cards > div, .kanji-detail { display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:start; gap:.4em }
-.kanji-cards > div { grid-template-columns:36px minmax(0,1fr); gap:0 }
+.kanji-cards > div { display:grid; grid-template-columns:36px minmax(0,1fr); align-items:start }
 .kanji-detail { margin-block-start:.5em }
-.kanji-detail > button, .kanji-cards button { padding:0; color:var(--headword,inherit); background:transparent;
-  font-size:clamp(2em,20vw,96px); line-height:1.2 }
-.kanji-cards button { font-size:30px; text-align:start; line-height:inherit }
-.kanji-cards button:hover,.kanji-detail > button:hover { text-decoration:underline }
+.kanji-cards button { padding:0; color:var(--headword,inherit); background:transparent; font-size:30px; text-align:start; line-height:inherit }
+.kanji-cards button:hover { text-decoration:underline }
+.kanji-panel-header { display:flex; flex-wrap:wrap; align-items:baseline; gap:.35em .75em; margin-block:.3em }
+.kanji-panel-header > h2 { font-size:1.08em; color:inherit }
+.kanji-panel-header > h2 span { color:var(--headword,inherit); font-size:1.3em }
+.kanji-back { color:var(--muted); font-size:.86em; border-radius:.3em }
+.kanji-word { color:var(--muted); font-size:.9em }
+.kanji-word ruby { color:var(--foreground,inherit) }
+.kanji-choices { display:flex; flex-wrap:wrap; gap:.3em; margin-block:.55em }
+.kanji-choices button { min-inline-size:2em; border-radius:.3em; border:1px solid var(--border) }
+.kanji-choices button[aria-pressed=true] { border-color:var(--headword,currentColor); color:var(--headword,inherit) }
+.kanji-notation { margin-block:.6em; color:var(--muted); font-size:.86em }
 .kanji-reading { color:var(--reading,var(--muted)) }
 .kanji-detail p, .kanji-cards p { margin:0 }
 .kanji-cards p { overflow-wrap:break-word }
 .kanji-detail p:not(:has(.kanji-reading)) { margin-block-end:.5em }
 h2 button.kanji { background: transparent; padding: 0; color: inherit; font: inherit }
 h2 button.kanji:hover { text-decoration: underline }
-section[aria-label="Kanji details"] h2 button.kanji:not([aria-pressed=true]) { color:var(--foreground,inherit) }
 h2 { color: var(--headword, inherit); font-size: var(--heading-size, 20px); font-weight: normal; margin: 0 }
 p, ol, ul { margin: 2px 0 }
 ol, ul { padding-inline-start: 0 }
@@ -186,6 +192,8 @@ li > div:first-child:not(.example,.meaning) { display:inline }
 :is(body,.sample-body):not(.compact) .definitions > li::before, .from-hover article:not(:lang(ja)) .definitions > li::before { content:counter(definition) "."; direction:ltr;
   text-align:var(--sense-number-align,right); color:var(--muted) }
 article:not(:lang(ja)) .definitions { --sense-number-align:start }
+.compact article .jmdict-senses > li { list-style:decimal inside }
+.alternate-forms { margin-block:.4em; color:var(--muted); font-size:.9em }
 .meaning { min-width:0 }
 /* Keep bilingual explanations and examples flush with the dictionary heading. */
 .definitions:has(> li > .meaning > .sense > .explanation) {
@@ -339,9 +347,9 @@ article .lookup-text { white-space:pre-wrap; font-size:var(--sentence-size,inher
 article .lookup-empty { color:var(--muted); margin-block:.45em }
 
 
-.sample-body { height:auto; max-height:min(340px,100%); overflow:hidden }
-.sample-body main { flex:0 1 auto; min-height:0; margin:0; display:flex; flex-direction:column }
-.sample-body article { height:auto }
+.sample-body { height:auto; max-height:340px; overflow:hidden }
+.sample-body #pages { flex:0 1 auto; min-height:0; margin:0; display:flex; flex-direction:column }
+.sample-body article { height:auto; flex:0 1 auto; min-height:0 }
 
 /* Turkish search follows the same entry-first layout as Turkdict. */
 article .matches-heading { margin:.85em 0 .25em; color:var(--muted); font-size:.86em; font-weight:600 }

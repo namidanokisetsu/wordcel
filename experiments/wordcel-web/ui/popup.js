@@ -114,6 +114,7 @@ function content(html, images = {}) {
         if (node.className && typeof node.className === "string") result.className = node.className;
         if (tag === "span" && (["frequency","tr-grammar-tag","usage"].includes(node.className) ||
             node.classList.contains("inline-pos"))) result.title = node.title;
+        if (tag === "small" && node.parentElement?.classList.contains("source")) result.title = node.title;
         if (node.classList.contains("freq-dots")) {
             result.title = node.title;
             result.setAttribute("role", "img");
@@ -172,7 +173,7 @@ function controls() {
     searchSuggestions.hidden = !suggestions;
     matchTabs();
     if (current?.sentence) current.sentence.hidden = !pinned || !current.fromHover;
-    back.hidden = !history.length && !current?.kanjiPanel;
+    back.hidden = !history.length || Boolean(current?.kanjiPanel);
     document.body.classList.toggle("from-hover", Boolean(current?.fromHover));
     displayMode(document.body, current);
     if (current) applyDisplay(current.article, current);
@@ -208,7 +209,7 @@ async function fit(placeAtSource = false) {
     if (preview) await document.fonts.ready;
     if (page !== current || page.preview !== preview || page.data !== data || !page.fromHover) return;
     const chrome = document.body.getBoundingClientRect().height - pages.getBoundingClientRect().height;
-    const layout = page.article.firstElementChild;
+    const layout = page.kanjiPanel || page.article.firstElementChild;
     const height = Math.ceil(Math.max(layout.getBoundingClientRect().height, layout.scrollHeight) + chrome);
     const anchor = page.data.anchor;
     send("fit", {height: Math.min(anchor?.area[3] ?? screen.availHeight, Math.max(page.preview ? 72 : 190, height)),
@@ -220,9 +221,14 @@ function closeKanji(page = current) {
     page.kanjiPanel.remove();
     page.kanjiPanel = null;
     page.article.firstElementChild.hidden = false;
+    if (page.kanjiOpener?.isConnected) page.kanjiOpener.focus({preventScroll:true});
+    page.kanjiOpener = null;
     page.article.scrollTop = page.previousScroll;
     if (page.previousSelection) getSelection().setBaseAndExtent(...page.previousSelection);
-    if (!page.sample) controls();
+    if (!page.sample) {
+        controls();
+        if (page.fromHover) fit();
+    }
 }
 
 function kanjiLine(body, label, values, examples = false) {
@@ -233,7 +239,7 @@ function kanjiLine(body, label, values, examples = false) {
         line.append(small, " ");
     }
     const group = document.createElement("span");
-    if (label === "音" || label === "訓") group.className = "kanji-reading";
+    if (label === "On (音)" || label === "Kun (訓)") group.className = "kanji-reading";
     values.forEach((v,i) => {
         if (examples) group.append(document.createElement("br"));
         else if (i) group.append(" · ");
@@ -251,13 +257,14 @@ function kanjiCards(body, rows, characters, page) {
         const card = document.createElement("div"), info = document.createElement("div");
         const button = document.createElement("button");
         button.textContent = char;
-        button.title = "Details";
+        button.title = "Kanji details";
+        button.setAttribute("aria-label", "Kanji: " + char);
         button.onmousedown = e => e.preventDefault();
         button.onclick = () => {
             const head = [...body.querySelectorAll("h2")].find(h => (h.querySelector("ruby > span") || h).textContent.includes(char));
             const heading = head || document.createElement("h2");
             if (!head) heading.textContent = char;
-            showKanji(heading, char, page);
+            showKanji(heading, char, page, button);
         };
         for (const row of group) {
             if (group.length > 1 && row.source) {
@@ -265,7 +272,7 @@ function kanjiCards(body, rows, characters, page) {
                 source.textContent = row.source;
                 info.append(source);
             }
-            for (const [key,label,max] of [["meanings","",3],["onyomi","音",4],["kunyomi","訓",4]]) {
+            for (const [key,label,max] of [["meanings","",3],["onyomi","On (音)",4],["kunyomi","Kun (訓)",4]]) {
                 const values = row[key] || [];
                 if (values.length) {
                     const text = values.slice(0,max).join(" · ") + (values.length > max ? " …" : "");
@@ -286,12 +293,44 @@ function kanjiButtons(heading, characters) {
         const button = document.createElement("button");
         button.className = "kanji";
         button.textContent = char;
+        button.title = "Kanji details";
+        button.setAttribute("aria-label", "Kanji: " + char);
         button.onmousedown = event => event.preventDefault();
         return button;
     }));
 }
 
-function showKanji(heading, character, page = current) {
+function wordReading(word, reading) {
+    const fragment = document.createDocumentFragment();
+    const ruby = (base, kana) => {
+        const element = document.createElement("ruby");
+        const guide = document.createElement("rt");
+        guide.textContent = kana;
+        element.append(base, guide);
+        return element;
+    };
+    if (!reading) {
+        fragment.append(word);
+        return fragment;
+    }
+    const parts = [...word.matchAll(/([\p{Script=Han}々]+)([ぁ-ゖ]*)/gu)];
+    let remaining = reading;
+    if (parts.map(part => part[0]).join("") === word && /^[ぁ-ゖ]+$/.test(reading)) {
+        for (const [index, [, base, separator]] of parts.entries()) {
+            const last = index === parts.length - 1;
+            if (last && !remaining.endsWith(separator)) break;
+            const length = last ? remaining.length - separator.length : remaining.indexOf(separator);
+            if (length <= 0 || (!last && (!separator || remaining.indexOf(separator, length + 1) !== -1))) break;
+            fragment.append(ruby(base, remaining.slice(0, length)), separator);
+            remaining = remaining.slice(length + separator.length);
+            if (last) return fragment;
+        }
+    }
+    fragment.replaceChildren(ruby(word, reading));
+    return fragment;
+}
+
+function showKanji(heading, character, page = current, opener = null) {
     if (page.preview) page.sample ? popupPreview.mode(true) : togglePin();
     const article = page.article;
     if (!page.kanjiPanel) {
@@ -299,28 +338,64 @@ function showKanji(heading, character, page = current) {
         page.previousSelection = article.contains(selection.anchorNode) && article.contains(selection.focusNode)
             ? [selection.anchorNode, selection.anchorOffset, selection.focusNode, selection.focusOffset] : null;
         page.previousScroll = article.scrollTop;
+        page.kanjiOpener = opener;
         page.kanjiPanel = document.createElement("section");
-        page.kanjiPanel.lang = "ja";
+        page.kanjiPanel.lang = "en";
         page.kanjiPanel.setAttribute("aria-label", "Kanji details");
         article.firstElementChild.hidden = true;
         article.append(page.kanjiPanel);
     }
     const panel = page.kanjiPanel;
-    const title = heading.cloneNode(true);
-    title.removeAttribute("data-speak");
-    title.removeAttribute("tabindex");
-    kanjiButtons(title, new Set(page.data.kanji.map(row => row.character)));
-    for (const button of title.querySelectorAll("button"))
-        button.setAttribute("aria-pressed", String(button.textContent === character));
-    panel.replaceChildren(title);
-    const rows = page.data.kanji.filter(row => row.character === character);
-    const detail = document.createElement("div"), glyph = document.createElement("button"), body = document.createElement("div");
-    detail.className = "kanji-detail";
+    const source = heading.cloneNode(true);
+    const reading = [...source.querySelectorAll("rt")].map(rt => rt.textContent).join("")
+        || heading.parentElement?.querySelector(":scope > .metadata > :is(.reading,.pitch-reading)")
+            ?.textContent.replace(/^\[|\]$/g, "");
+    source.querySelectorAll("rt").forEach(rt => rt.remove());
+    const word = source.textContent.trim();
+    const title = document.createElement("h2"), glyph = document.createElement("span");
+    const goBack = document.createElement("button"), header = document.createElement("header");
+    header.className = "kanji-panel-header";
+    glyph.lang = "ja";
     glyph.textContent = character;
-    glyph.title = "Back";
-    glyph.onclick = () => closeKanji(page);
-    detail.append(glyph, body);
-    panel.append(detail);
+    title.append("Kanji: ", glyph);
+    title.tabIndex = -1;
+    goBack.className = "kanji-back";
+    goBack.textContent = "← Back";
+    goBack.setAttribute("aria-label", "Back to word");
+    goBack.onclick = () => closeKanji(page);
+    header.append(goBack, title);
+    panel.replaceChildren(header);
+    if (word && word !== character) {
+        const context = document.createElement("p"), term = document.createElement("span");
+        context.className = "kanji-word";
+        term.lang = "ja";
+        term.append(wordReading(word, reading));
+        context.append("In ", term);
+        panel.append(context);
+    }
+    const known = new Set(page.data.kanji.map(row => row.character));
+    const choices = [...new Set([...word, character])].filter(char => known.has(char));
+    let selected;
+    if (choices.length > 1) {
+        const group = document.createElement("div");
+        group.className = "kanji-choices";
+        group.setAttribute("role", "group");
+        group.setAttribute("aria-label", "Kanji in this word");
+        for (const char of choices) {
+            const button = document.createElement("button");
+            button.lang = "ja";
+            button.textContent = char;
+            button.setAttribute("aria-pressed", String(char === character));
+            button.onclick = () => showKanji(heading, char, page, button);
+            if (char === character) selected = button;
+            group.append(button);
+        }
+        panel.append(group);
+    }
+    const rows = page.data.kanji.filter(row => row.character === character);
+    const body = document.createElement("div");
+    body.className = "kanji-detail";
+    panel.append(body);
     const japanese = /[\u3040-\u30ff\u3400-\u9fff\uff66-\uff9f\u{20000}-\u{323af}]/u;
     const sources = new Map();
     for (const row of rows) {
@@ -335,7 +410,7 @@ function showKanji(heading, character, page = current) {
     for (const row of rows) {
         for (const [field, label, filter] of [
             ["meanings", "", value => !japanese.test(value)],
-            ["onyomi", "音"], ["kunyomi", "訓"], ["meanings", "", value => japanese.test(value)],
+            ["onyomi", "On (音)"], ["kunyomi", "Kun (訓)"], ["meanings", "", value => japanese.test(value)],
             ["examples","Examples"], ["components","Parts"]
         ]) {
             const values = [];
@@ -362,8 +437,19 @@ function showKanji(heading, character, page = current) {
             if (values.length) kanjiLine(body, label, values, field === "examples");
         }
     }
+    if (rows.some(row => row.kunyomi?.some(reading => /[.-]/.test(reading)))) {
+        const note = document.createElement("details"), summary = document.createElement("summary");
+        note.className = "kanji-notation";
+        summary.textContent = "Reading notation";
+        note.append(summary, "A dot marks the kana written after the kanji. A trailing hyphen marks a prefix; a leading hyphen marks a suffix.");
+        panel.append(note);
+    }
+    (selected || title).focus({preventScroll:true});
     article.scrollTop = 0;
-    if (!page.sample) controls();
+    if (!page.sample) {
+        controls();
+        if (page.fromHover) fit();
+    }
 }
 
 pages.addEventListener("click", event => {
@@ -420,7 +506,7 @@ searchSuggestions.addEventListener("click", event => {
 pages.addEventListener("click", event => {
     if (followReference(event)) return;
     const button = event.target.closest("button.kanji");
-    if (button && current?.article.contains(button)) showKanji(button.closest("h2"), button.textContent);
+    if (button && current?.article.contains(button)) showKanji(button.closest("h2"), button.textContent, current, button);
 });
 
 function markPreviewMeanings(block) {
@@ -1920,7 +2006,9 @@ document.addEventListener("keydown", event => {
     if (!beforeScan) {
         event.preventDefault();
         if (event.repeat) return;
-        if (query.value) {
+        if (current?.kanjiPanel) {
+            closeKanji();
+        } else if (query.value) {
             query.value = "";
             edited();
             query.focus();

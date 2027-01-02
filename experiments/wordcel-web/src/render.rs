@@ -411,6 +411,87 @@ fn definition_section(
     html.push_str("</div>");
 }
 
+fn jmdict_sections(entries: &[&Entry], html: &mut String, images: &mut HashSet<String>) {
+    let mut meanings = Vec::new();
+    let mut forms = indexmap::IndexSet::new();
+    for entry in entries {
+        let owner = entry.id.split(':').next().unwrap_or("");
+        let mut reading_forms = false;
+        for definition in &entry.definitions {
+            let children = definition["content"].as_array();
+            if let Some((children, index)) = children.and_then(|children| {
+                let index = children.iter().position(|child| {
+                    child["data"]["content"] == "tag"
+                        && child["content"] == "other surface forms and readings"
+                })?;
+                Some((children, index))
+            }) {
+                let mut form = String::new();
+                children_html(children, &[index], &mut form, owner, images, false);
+                if !form.trim().is_empty() {
+                    forms.insert(form.trim().to_owned());
+                }
+                reading_forms = true;
+                continue;
+            }
+            if reading_forms && definition.is_string() {
+                forms.insert(escape(definition.as_str().unwrap().trim()));
+                continue;
+            }
+            reading_forms = false;
+            if !meanings.iter().any(|(previous, _)| *previous == definition) {
+                meanings.push((definition, owner));
+            }
+        }
+    }
+
+    if !meanings.is_empty() {
+        let numbered = meanings.len() > 1;
+        html.push_str(if numbered {
+            r#"<div class="entry-senses"><ol class="definitions jmdict-senses">"#
+        } else {
+            r#"<div class="entry-senses"><div class="jmdict-senses">"#
+        });
+        for (definition, owner) in meanings {
+            html.push_str(if numbered {
+                r#"<li><div class="meaning">"#
+            } else {
+                r#"<div class="sense">"#
+            });
+            if let Some(children) = definition["content"].as_array() {
+                let omit = children
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, child)| {
+                        (child["data"]["content"] == "tag"
+                            && child["content"]
+                                .as_str()
+                                .and_then(|label| label.strip_prefix("JMdict Sense #"))
+                                .is_some_and(|number| number.parse::<u32>().is_ok()))
+                        .then_some(index)
+                    })
+                    .collect::<Vec<_>>();
+                children_html(children, &omit, html, owner, images, false);
+            } else {
+                content(definition, html, owner, images, false);
+            }
+            html.push_str(if numbered { "</div></li>" } else { "</div>" });
+        }
+        html.push_str(if numbered {
+            "</ol></div>"
+        } else {
+            "</div></div>"
+        });
+    }
+    if !forms.is_empty() {
+        html.push_str(
+            r#"<details class="alternate-forms"><summary>Alternate forms and readings</summary>"#,
+        );
+        html.push_str(&forms.into_iter().collect::<Vec<_>>().join(" · "));
+        html.push_str("</details>");
+    }
+}
+
 pub fn render<'a>(
     result: &'a SearchResult,
     images: &mut HashSet<String>,
@@ -483,12 +564,21 @@ pub fn render<'a>(
         html.push_str("</header><div class=\"dictionaries\" data-slot=\"dictionaries\">");
         for (source, entries) in sources {
             let name = escape(source);
+            let jmdict =
+                result.source == "ja" && (source == "JMdict" || source.starts_with("JMdict "));
             let title = if source.starts_with("turkdict Enhanced - ") {
                 "turkdict"
+            } else if jmdict {
+                "JMdict"
             } else {
                 &name
             };
-            write!(html,"<section class=\"dictionary\" data-dictionary=\"{name}\"><details open><summary class=\"source\"><small>{title}</small></summary>").unwrap();
+            write!(html,"<section class=\"dictionary\" data-dictionary=\"{name}\"><details open><summary class=\"source\"><small title=\"{name}\">{title}</small></summary>").unwrap();
+            if jmdict {
+                jmdict_sections(&entries, &mut html, images);
+                html.push_str("</details></section>");
+                continue;
+            }
             if result.source == "tr" {
                 for entry in &entries {
                     if entry.language != "tr" {
