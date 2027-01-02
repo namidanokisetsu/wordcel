@@ -65,7 +65,6 @@ article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Word
 input, button, select { font: inherit; color: inherit; background: var(--control); border: 0; padding: .2em .35em }
 input { flex: 1 1 6em; min-width: 3em; border-bottom: 1px solid var(--border) }
 button, select, summary { cursor: pointer }
-a[data-lookup-term] { cursor:pointer }
 button:disabled { color: var(--muted); cursor: default }
 button:hover:enabled, button[aria-pressed=true], summary:hover { background: var(--hover) }
 :focus-visible { outline: 1px solid currentColor; outline-offset: -1px }
@@ -319,7 +318,7 @@ rt { font-size: var(--ruby,50%) }
 article .context { font-size:var(--sentence-size,15px) }
 article .context:not([hidden]) { display:var(--captured-sentence,none); white-space:pre-wrap; text-align:start; overflow-wrap:anywhere;
   color:var(--muted); background:transparent; padding:0; margin-bottom:.25em; opacity:1 }
-body:not(.preview) article:lang(ja) [data-speak] { cursor:pointer }
+body:not(.preview) article [data-speak] { cursor:pointer }
 .spoken-text { color:var(--headword,AccentColor) }
 #read-menu { position:fixed; z-index:5; max-width:100%; max-height:100%; overflow:auto;
   background:var(--background,black); border:1px solid var(--border); border-radius:.35em; padding:.25em }
@@ -354,9 +353,9 @@ article .lookup-empty { color:var(--muted); margin-block:.45em }
 
 /* Turkish search follows the same entry-first layout as Turkdict. */
 article .matches-heading { margin:.85em 0 .25em; color:var(--muted); font-size:.86em; font-weight:600 }
-article .turkish-matches {
-  display:block; margin-block:.4em 0; border-top:1px solid var(--border)
-}
+article .turkish-matches { display:block; margin-block:.4em 0 }
+article .matches-heading + .turkish-matches { margin-block-start:0 }
+.preview article :is(.matches-heading,.turkish-matches) { display:none }
 article .turkish-matches .suggestion {
   display:flex; flex-direction:column; align-items:start; width:100%; min-height:0;
   padding:.3em 0; border-radius:0; background:transparent; text-align:start; line-height:1.15

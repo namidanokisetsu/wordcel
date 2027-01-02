@@ -100,11 +100,10 @@ function content(html, images = {}) {
         const href = tag === "a" ? node.getAttribute("href") || "" : "";
         const term = href.startsWith("?query=") ? new URLSearchParams(href.slice(1)).get("query")?.trim() : "";
         const reference = term && Array.from(term).length <= 2000;
-        const result = document.createElement(reference ? "a" : tags.has(tag) ? tag : "span");
+        const result = document.createElement(tags.has(tag) ? tag : "span");
         if (reference) {
-            result.dataset.lookupTerm = term;
-            result.setAttribute("role", "link");
-            result.tabIndex = 0;
+            result.dataset.readReference = "";
+            result.setAttribute("role", "button");
         }
         if (tag === "section" && node.hasAttribute("data-dictionary")) result.dataset.dictionary = node.dataset.dictionary;
         if (tag === "section" && node.hasAttribute("data-group")) result.dataset.group = "";
@@ -453,14 +452,10 @@ function showKanji(heading, character, page = current, opener = null) {
 pages.addEventListener("click", event => {
     if (!beforeScan || !current?.preview || event.button !== 0) return;
     if (event.target.closest(".form-link")) return;
-    if (event.target.closest(".turkish-matches") && followReference(event)) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        return;
-    }
+    togglePin();
+    recordings.readClick(event);
     event.preventDefault();
     event.stopImmediatePropagation();
-    togglePin();
 }, true);
 
 function followReference(event) {
@@ -1977,7 +1972,7 @@ window.toggleSearch = () => {
     if (!lookupSelection()) send("close");
 };
 pages.onmouseup = event => {
-    if (event.button === 0 && current?.data.source === "ja" && current.data.selectionLookup && !event.target.closest("button,summary,a[data-lookup-term]"))
+    if (event.button === 0 && current?.data.source === "ja" && current.data.selectionLookup && !event.target.closest("button,summary,[data-read-reference]"))
         lookupSelection();
 };
 pages.onkeydown = event => {
@@ -1987,12 +1982,8 @@ pages.onkeydown = event => {
         event.preventDefault();
         scrollEntry(box, code);
     }
-    if (event.key === "Enter" && !event.repeat && !event.isComposing) {
-        if (event.target.matches("a[data-lookup-term]")) {
-            event.preventDefault();
-            event.target.click();
-        } else if (current?.data.source === "ja" && event.target.tagName === "ARTICLE") lookupSelection();
-    }
+    if (event.key === "Enter" && !event.repeat && !event.isComposing &&
+        current?.data.source === "ja" && event.target.tagName === "ARTICLE") lookupSelection();
 };
 window.addEventListener("blur", () => {
     if (!beforeScan && !current?.fromHover && !document.querySelector("dialog[open]")) send("blur");

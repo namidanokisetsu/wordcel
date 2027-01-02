@@ -71,7 +71,7 @@ function localAudio(element, send, page, status, lookupSelection, {embedded = fa
                 pieces.push(node.data);
                 if (node.data.trim()) textNodes?.push(node);
             } else if (node.nodeType === Node.ELEMENT_NODE) {
-                if (node !== block && (node.matches("[data-speak],[hidden]") ||
+                if (node !== block && (node.matches("[data-speak]:not([data-read-reference]),[hidden]") ||
                     (node.matches(excluded) && !node.matches("a[data-lookup-term]")) ||
                     (painted && (node.closest("details:not([open])") ||
                         getComputedStyle(node).display === "none" ||
@@ -139,6 +139,9 @@ function localAudio(element, send, page, status, lookupSelection, {embedded = fa
             if (block.matches(".reading-heading,.entry-senses") && block.querySelector("[data-speak]")) continue;
             if (!spokenText(block, false)) continue;
             mark(block, item);
+        }
+        for (const reference of body.querySelectorAll("[data-read-reference]")) {
+            if (spokenText(reference, false)) mark(reference, item);
         }
     }
     function finish(job, result) {
@@ -295,13 +298,23 @@ function localAudio(element, send, page, status, lookupSelection, {embedded = fa
     }
     const host = element("pages");
     function blockAt(node) {
-        return !node.closest(excluded) && node.closest("[data-speak]");
+        return node.closest("[data-read-reference][data-speak]") ||
+            (!node.closest(excluded) && node.closest("[data-speak]"));
+    }
+    function readClick(event) {
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
+            event.shiftKey || event.altKey || !getSelection().isCollapsed) return;
+        let block = blockAt(event.target);
+        const previewGloss = event.target.closest(".turkdict-preview-glosses .gloss");
+        if (previewGloss) {
+            const dictionary = previewGloss.closest("[data-dictionary]");
+            block = [...dictionary.querySelectorAll(".entry-senses .gloss[data-speak]")]
+                .find(gloss => gloss.textContent === previewGloss.textContent && visible(gloss));
+        }
+        if (block) play(block);
     }
     host.addEventListener("click", event => {
-        if (page()?.data.source !== "ja" || event.defaultPrevented || event.button !== 0 ||
-            event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !getSelection().isCollapsed) return;
-        const block = blockAt(event.target);
-        if (block) play(block);
+        if (!embedded || page()?.data.source === "ja") readClick(event);
     });
     let pointerSelection;
     host.addEventListener("pointerdown", event => {
@@ -348,6 +361,7 @@ function localAudio(element, send, page, status, lookupSelection, {embedded = fa
     window.addEventListener("blur", () => closeMenu());
 
     return {
+        readClick,
         stop,
         closeMenu,
         hasDatabase(item) { return Boolean(config(item)?.file); },
