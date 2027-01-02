@@ -189,12 +189,10 @@ function syncFooter(footer, page, showBack = false) {
         if (tabs) footer.append(tabs);
     }
     const popupControls = window.wordcelMacOS && !window.wordcelSettings && !page?.preview;
-    element("popup-settings").hidden = !popupControls || !page?.fromHover;
     element("popup-close").hidden = !popupControls;
     footer.hidden = !tabs && !showBack && !popupControls;
 }
 
-element("popup-settings").onclick = () => navigation.open();
 element("popup-close").onclick = () => send("close");
 
 function displayMode(root, page) {

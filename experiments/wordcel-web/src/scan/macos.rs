@@ -171,13 +171,18 @@ impl PopupResize {
         frame
     }
 
-    pub fn update(&self, window: &Window) {
+    pub fn update(&self, window: &Window) -> [Option<u32>; 2] {
         let [x, y, w, h] = self.frame_at(popup_pointer());
         let window = native(window);
         let frame = CGRect::new(CGPoint::new(x, primary_top() - y - h), CGSize::new(w, h));
         if window.frame() != frame {
             window.setFrame_display(frame, true);
         }
+        let size = window.frame().size;
+        let size = [size.width, size.height].map(|length| length.round() as u32);
+        std::array::from_fn(|axis| {
+            (size[axis] != self.frame[axis + 2].round() as u32).then_some(size[axis])
+        })
     }
 }
 
@@ -191,6 +196,29 @@ fn narrow_popup_resize_keeps_the_opposite_edge_fixed() {
     };
     assert_eq!(drag.frame_at([160., 70.]), [160., 70., 320., 320.]);
     assert_eq!(drag.frame_at([400., 300.]), [240., 200., 240., 190.]);
+}
+
+// Put the leading edge by the pointer. Centering clamps every lookup on
+// the leftmost half-popup width to the same horizontal position.
+pub fn hover_left(cursor: i64, left: i64, right: i64, width: i64) -> i64 {
+    let aligned = if cursor + width <= right {
+        cursor
+    } else {
+        cursor - width
+    };
+    aligned.clamp(left, right - width)
+}
+
+#[test]
+fn same_line_lookups_move_near_both_screen_edges() {
+    assert_eq!(
+        [30, 65, 110].map(|x| hover_left(x, 0, 1440, 360)),
+        [30, 65, 110]
+    );
+    assert_eq!(
+        [1260, 1295, 1340].map(|x| hover_left(x, 0, 1440, 360)),
+        [900, 935, 980]
+    );
 }
 
 pub fn popup_origin(window: &Window) -> [f64; 2] {

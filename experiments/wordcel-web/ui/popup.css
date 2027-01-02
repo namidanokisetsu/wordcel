@@ -17,7 +17,7 @@ body, .sample-body { margin: 0; height: 100vh; display: flex; flex-direction: co
 .macos-popup :is(body,#pages,article):focus-visible { outline:none }
 article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Wordcel, Japanese, Arabic, sans-serif }
 .grip { position:fixed; z-index:2; inset:0; margin:auto; user-select:none }
-.preview .grip, body:has(dialog[open]) .grip { display:none }
+:root:not(.macos-popup) .preview .grip, body:has(dialog[open]) .grip { display:none }
 .grip[data-edge*=n] { bottom:auto; height:5px }
 .grip[data-edge*=s] { top:auto; height:5px }
 .grip[data-edge*=w] { right:auto; width:5px }
@@ -51,10 +51,8 @@ article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Word
 #actions > button { width:25px; flex:none; height:25px; padding:4px; background:transparent;
   border-radius:4px; line-height:1; vertical-align:middle }
 #actions button:hover { background:var(--hover) }
-#popup-settings, #popup-close { order:1; font-size:17px }
-#popup-settings { margin-inline-start:auto }
-#popup-settings[hidden] + #popup-close { margin-inline-start:auto }
-.macos #actions > :is(#popup-settings, #popup-close):not(:hover) { background:transparent; color:var(--muted) }
+#popup-close { order:1; font-size:17px; margin-inline-start:auto }
+.macos #actions > #popup-close:not(:hover) { background:transparent; color:var(--muted) }
 #actions svg { width:100%; height:100%; stroke:currentColor; stroke-width:1.5;
   stroke-linecap:round; stroke-linejoin:round; fill:none; display:block; pointer-events:none }
 #query:focus-visible { outline:none }

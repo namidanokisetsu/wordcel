@@ -53,6 +53,8 @@ impl HoverAnchor {
 
 #[derive(Default)]
 pub struct PopupWindow {
+    #[cfg(target_os = "macos")]
+    hover_width: Option<u32>,
     #[cfg(windows)]
     source_focus: Option<isize>,
     #[cfg(target_os = "macos")]
@@ -230,7 +232,9 @@ impl PopupWindow {
         window.set_visible(false);
         self.remember_search(window);
         #[cfg(target_os = "macos")]
-        let width = crate::scan::macos::DEFAULT_POPUP_WIDTH;
+        let width = self
+            .hover_width
+            .unwrap_or(crate::scan::macos::DEFAULT_POPUP_WIDTH);
         #[cfg(windows)]
         let width = 480;
         window.set_inner_size(LogicalSize::new(width, 340));
@@ -257,6 +261,12 @@ impl PopupWindow {
         }
         window.set_focusable(true);
         self.fit(window, None, None);
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn set_hover_width(&mut self, width: u32) -> bool {
+        let width = width.max(crate::scan::macos::MINIMUM_POPUP_WIDTH);
+        self.hover_width.replace(width) != Some(width)
     }
 
     #[cfg(target_os = "macos")]
@@ -306,6 +316,14 @@ impl PopupWindow {
         self.peek = if let Some(anchor) = anchor {
             self.entered = false;
             #[cfg(target_os = "macos")]
+            let requested = [
+                i64::from(
+                    self.hover_width
+                        .unwrap_or(crate::scan::macos::DEFAULT_POPUP_WIDTH),
+                ) + frame_w,
+                requested[1],
+            ];
+            #[cfg(target_os = "macos")]
             let expanded = requested;
             #[cfg(not(target_os = "macos"))]
             let expanded = [width, 340 + frame_h];
@@ -320,7 +338,12 @@ impl PopupWindow {
                         let [left, _, area_width, _] = anchor.area;
                         let [_, y, w, h] = rect;
                         [
-                            (anchor.point[0] - w / 2).clamp(left, left + area_width - w),
+                            crate::scan::macos::hover_left(
+                                anchor.point[0],
+                                left,
+                                left + area_width,
+                                w,
+                            ),
                             y,
                             w,
                             h,

@@ -104,6 +104,9 @@ enum Action {
     #[cfg(any(windows, target_os = "macos"))]
     #[serde(skip)]
     RememberSize([u32; 2]),
+    #[cfg(target_os = "macos")]
+    #[serde(skip)]
+    RememberHoverWidth(u32),
     #[cfg(any(windows, target_os = "macos"))]
     ScanKeys {
         #[serde(default)]
@@ -546,7 +549,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         *control = ControlFlow::Wait;
         #[cfg(target_os = "macos")]
         if let Some(drag) = &resize {
-            if window.is_visible() && scan::left_button() {
+            if !window.is_visible() {
+                resize = None;
+            } else if scan::left_button() {
                 if matches!(event, Event::NewEvents(_)) {
                     drag.update(&window);
                 }
@@ -554,7 +559,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     std::time::Instant::now() + std::time::Duration::from_millis(16),
                 );
             } else {
+                let [width, height] = drag.update(&window);
                 resize = None;
+                if live.is_some() {
+                    if let Some(width) = width {
+                        if popup.set_hover_width(width) {
+                            let _ = commands.send(Action::RememberHoverWidth(width));
+                        }
+                    }
+                } else {
+                    let size = [
+                        width.unwrap_or(corner_size[0]),
+                        height.unwrap_or(corner_size[1]),
+                    ];
+                    if corner_size != size {
+                        corner_size = size;
+                        let _ = commands.send(Action::RememberSize(size));
+                    }
+                }
             }
         }
         #[cfg(any(windows, target_os = "macos"))]
@@ -986,6 +1008,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     area.cancel(&window);
                 }
                 selection.generation += 1;
+                #[cfg(windows)]
                 if matches!(action.as_str(), "quit" | "hide")
                     && live.is_none()
                     && popup.is_search()
@@ -1165,6 +1188,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(Message::Blur) => {
+                #[cfg(target_os = "macos")]
+                if resize.is_some() {
+                    return;
+                }
                 if tray.is_some()
                     && window.is_visible()
                     && live.is_none()
@@ -1192,6 +1219,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 #[cfg(target_os = "macos")]
                 {
+                    if let Some(session) = &live {
+                        if !session
+                            .pinned
+                            .swap(true, std::sync::atomic::Ordering::SeqCst)
+                        {
+                            let _ = view.evaluate_script("window.pinScan(true)");
+                        }
+                    }
                     let minimum_height = if live.is_some() { 72 } else { 190 };
                     resize = Some(scan::macos::PopupResize::new(
                         &window,
@@ -1199,6 +1234,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         minimum_height,
                     ));
                     popup.clear_preview_geometry();
+                    *control = ControlFlow::WaitUntil(std::time::Instant::now());
                 }
                 #[cfg(not(target_os = "macos"))]
                 let _ = window.drag_resize_window(direction);
@@ -1293,6 +1329,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 window.set_always_on_top(pinned);
             }
             Event::UserEvent(Message::Fit(height, anchor, generation)) => {
+                #[cfg(target_os = "macos")]
+                if height.is_some() && resize.is_some() {
+                    return;
+                }
                 #[cfg(any(windows, target_os = "macos"))]
                 if let Some(session) = &live {
                     if height.is_none() {
@@ -1484,6 +1524,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 };
                 #[cfg(any(windows, target_os = "macos"))]
                 if data["type"] == "init" && enable_tray {
+                    #[cfg(target_os = "macos")]
+                    if let Ok(width) = serde_json::from_value::<u32>(data["hoverWidth"].clone()) {
+                        popup.set_hover_width(width);
+                    }
                     match tray::build(activation.clone()) {
                         Ok(icon) => {
                             if let Ok([w, h]) =

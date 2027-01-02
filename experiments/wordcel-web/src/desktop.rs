@@ -778,6 +778,15 @@ pub fn serve(
                 }
                 continue;
             }
+            #[cfg(target_os = "macos")]
+            Action::RememberHoverWidth(width) => {
+                let mut next = app.settings.clone();
+                next["hoverWidth"] = json!(width);
+                if save(&app.settings_path, &next).is_ok() {
+                    app.settings = next;
+                }
+                continue;
+            }
             #[cfg(any(windows, target_os = "macos"))]
             Action::RememberRegion(region) => {
                 let mut next = app.settings.clone();
@@ -938,7 +947,7 @@ pub fn serve(
                     && options.report.is_none();
                 json!({"version":1,"type":"init","settingsOnly":settings_only,"trace":trace,"smokeSetup":smoke_setup,"smokeVoice":smoke_voice,"quickSetup":options.writable && !settings_only && !options.background && !importing && !options.scan && !options.hover && options.report.is_none() && options.query.is_empty() && app.search.library.packs.is_empty() && !app.settings_path.exists(),"catalogLanguages":include_str!("dictionary_languages.txt").split_whitespace().collect::<Vec<_>>(),"login":login::available(&options).then(||login::registration(None).unwrap_or(false)),"startHover":start_hover,"hoverRegion":app.settings["hoverRegion"],"hoverStartup":app.settings["hoverStartup"],"audio":app.recordings(),"shortcuts":app.shortcut_bindings(),"startScan":options.scan,"scrollKeys":cfg!(windows),"preload":app.settings["preload"]!=false,"profiles":app.descriptions(),"scan":cfg!(any(windows,target_os="macos")),"packs":app.dictionaries(),"importing":importing,"writable":options.writable && cfg!(any(windows,target_os="macos")),"language":app.active,"languages":app.profiles.iter().collect::<Vec<_>>(),
                 "scanKeys":app.settings["scanKeys"], "initial":options.query,"hover":options.hover,"offset":options.offset,
-                "cornerSize":app.settings["cornerSize"],"vertical":options.vertical,"probe":options.report.is_some(),
+                "cornerSize":app.settings["cornerSize"],"hoverWidth":app.settings["hoverWidth"],"vertical":options.vertical,"probe":options.report.is_some(),
                 "timing":options.report.is_some() || timing})
             }
             Action::Sample { id, profile, word } => {
