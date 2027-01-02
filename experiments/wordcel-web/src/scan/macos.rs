@@ -12,6 +12,8 @@ use serde_json::{json, Value};
 use tao::{platform::macos::WindowExtMacOS, window::Window};
 use wordcel_web::Result;
 
+pub(super) mod click;
+
 const STATE: CGEventSourceStateID = CGEventSourceStateID::CombinedSessionState;
 pub fn pressed(_win: u16, mac: u16) -> bool {
     CGEventSource::key_state(STATE, mac)

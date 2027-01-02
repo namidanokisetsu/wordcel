@@ -272,15 +272,20 @@ fn content(
                     write!(out, r#" lang="{lang}""#).unwrap();
                 }
                 let italic = kind == "example-sentence-a" || style["fontStyle"] == "italic";
-                let bold = node["data"]["weight"] == "600"
-                    || matches!(style["fontWeight"].as_str(), Some("bold" | "600"))
-                    || style["fontWeight"] == 600
-                    || style["fontWeight"] == "700"
-                    || style["fontWeight"] == 700;
-                match (bold, italic) {
-                    (true, true) => out.push_str(r#" style="font-weight:bold;font-style:italic""#),
-                    (true, false) => out.push_str(r#" style="font-weight:bold""#),
-                    (false, true) => out.push_str(r#" style="font-style:italic""#),
+                let weight = match (style["fontWeight"].as_u64(), style["fontWeight"].as_str()) {
+                    (Some(600), _) | (_, Some("600")) => Some("600"),
+                    (Some(700), _) | (_, Some("700" | "bold")) => Some("bold"),
+                    _ if node["data"]["weight"] == "600" => Some("600"),
+                    _ => None,
+                };
+                match (weight, italic) {
+                    (Some(weight), true) => {
+                        write!(out, r#" style="font-weight:{weight};font-style:italic""#).unwrap()
+                    }
+                    (Some(weight), false) => {
+                        write!(out, r#" style="font-weight:{weight}""#).unwrap()
+                    }
+                    (None, true) => out.push_str(r#" style="font-style:italic""#),
                     _ if matches!(kind, "examples" | "example-translation") => {
                         example_style(style, out)
                     }
@@ -431,6 +436,13 @@ pub fn render<'a>(
         } else {
             html.push_str(&escape(word));
         }
+        let frequency =
+            metadata::frequency(sources.values().flatten().copied(), result.source == "tr");
+        if result.source == "tr" {
+            if let Some(bars) = &frequency {
+                html.push_str(bars);
+            }
+        }
         html.push_str("</h2>");
         let pitches: Vec<_> = sources
             .values()
@@ -455,7 +467,9 @@ pub fn render<'a>(
             });
         }
         metadata.extend(pitches.into_iter().filter_map(pitch::notation));
-        metadata.extend(metadata::frequency(sources.values().flatten().copied()));
+        if result.source != "tr" {
+            metadata.extend(frequency);
+        }
         if !metadata.is_empty() {
             write!(
                 html,
@@ -526,9 +540,23 @@ pub fn render<'a>(
     if !result.suggestions.is_empty() {
         html.push_str("<div class=\"suggestions\">");
         for (i, s) in result.suggestions.iter().enumerate() {
-            write!(html, "<a href=\"suggest:{i}\"><strong>{}</strong>", escape(s)).unwrap();
-            if let Some(glosses) = result.suggestion_glosses.get(i).filter(|glosses| !glosses.is_empty()) {
-                write!(html, "<span class=\"match-gloss\">{}</span>", escape(&glosses.join("; "))).unwrap();
+            write!(
+                html,
+                "<a href=\"suggest:{i}\"><strong>{}</strong>",
+                escape(s)
+            )
+            .unwrap();
+            if let Some(glosses) = result
+                .suggestion_glosses
+                .get(i)
+                .filter(|glosses| !glosses.is_empty())
+            {
+                write!(
+                    html,
+                    "<span class=\"match-gloss\">{}</span>",
+                    escape(&glosses.join("; "))
+                )
+                .unwrap();
             }
             html.push_str("</a>");
         }

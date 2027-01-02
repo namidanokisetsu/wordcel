@@ -1,9 +1,9 @@
-use super::area::Region;
 #[cfg(windows)]
 use super::platform::CaptureSource;
 pub use super::platform::{exclude, visible};
 #[cfg(windows)]
 pub use super::platform::{focus_overlay, focusable};
+use super::{area::Region, platform::click};
 use super::{
     platform::{left_button, pressed, Display},
     Recognizer, Scan,
@@ -37,10 +37,12 @@ fn contains_word_point(b: BoundingBox, x: f64, y: f64) -> bool {
 
 impl HoverWord {
     fn matches(&self, hit: &Hit<'_>, word: BoundingBox) -> bool {
-        if unspaced(hit.language) {
-            return self.start == hit.start && self.end == hit.end && self.text == hit.text;
-        }
-        self.query == hit.query
+        let same_text = if unspaced(hit.language) {
+            self.start == hit.start && self.end == hit.end && self.text == hit.text
+        } else {
+            self.query == hit.query
+        };
+        same_text
             && contains_word_point(self.bounds, word.center_x, word.center_y)
             && contains_word_point(word, self.bounds.center_x, self.bounds.center_y)
     }
@@ -101,7 +103,12 @@ impl Default for Keys {
             refresh: live_refresh(),
             reserve: false,
             hold: "Shift,Middle".into(),
-            pin: "Click".into(),
+            pin: if cfg!(target_os = "macos") {
+                "Click,KeyC"
+            } else {
+                "Click"
+            }
+            .into(),
             dismiss: "Escape".into(),
         }
     }
@@ -197,17 +204,31 @@ impl Keys {
         }
         self.hold
             .split(',')
-            .chain([self.pin.as_str(), self.dismiss.as_str()])
+            .chain(self.pin.split(','))
+            .chain([self.dismiss.as_str()])
             .filter(|key| key.starts_with('F'))
             .filter_map(|key| codes(key).map(|pair| pair.0))
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
             .collect()
     }
+    fn click_pin(&self) -> bool {
+        self.pin.split(',').any(|key| key == "Click")
+    }
+
+    fn keyboard_pin(&self) -> Option<&str> {
+        self.pin.split(',').find(|key| *key != "Click")
+    }
+
     pub fn valid(&self) -> bool {
-        if self.pin == self.dismiss
+        let pins: std::collections::HashSet<_> = self.pin.split(',').collect();
+        if pins.len() > usize::from(self.click_pin()) + 1
+            || pins.len() != self.pin.split(',').count()
+            || pins.contains(self.dismiss.as_str())
+            || pins
+                .iter()
+                .any(|key| *key != "Click" && codes(key).is_none())
             || codes(&self.dismiss).is_none()
-            || (self.pin != "Click" && codes(&self.pin).is_none())
         {
             return false;
         }
@@ -221,11 +242,15 @@ impl Keys {
                 };
                 valid
                     && used.insert(key)
-                    && [&self.pin, &self.dismiss].iter().all(|other| {
-                        *other != key
-                            && !(matches!(key, "Shift" | "Alt" | "Control")
-                                && other.starts_with(key))
-                    })
+                    && pins
+                        .iter()
+                        .copied()
+                        .chain([self.dismiss.as_str()])
+                        .all(|other| {
+                            other != key
+                                && !(matches!(key, "Shift" | "Alt" | "Control")
+                                    && other.starts_with(key))
+                        })
             })
         })
     }
@@ -382,8 +407,9 @@ pub struct Session {
     pub peek_until: Option<std::time::Instant>,
     pub generation: Arc<AtomicU64>,
     pub pinned: Arc<AtomicBool>,
-    #[cfg(windows)]
     click_keys: Option<Keys>,
+    #[cfg(target_os = "macos")]
+    intercept_click: Arc<AtomicBool>,
     stopped: Arc<AtomicBool>,
     pub region: Option<Region>,
     pub excluded: bool,
@@ -395,7 +421,9 @@ pub struct Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        self.stopped.store(true, SeqCst)
+        self.stopped.store(true, SeqCst);
+        #[cfg(target_os = "macos")]
+        click::disarm();
     }
 }
 
@@ -404,10 +432,9 @@ impl Session {
         self.region.is_some() && self.auto_copy.load(SeqCst)
     }
 
-    #[cfg(windows)]
     pub fn watch_click(&self, shown: u64, proxy: &EventLoopProxy<Message>) {
         if self.pinned.load(SeqCst) {
-            super::windows::click::disarm();
+            click::disarm();
             return;
         }
         let Some(keys) = self.click_keys.clone() else {
@@ -417,7 +444,7 @@ impl Session {
         let generation = self.generation.clone();
         let pinned = self.pinned.clone();
         let proxy = proxy.clone();
-        super::windows::click::arm(move || {
+        let pin = move || {
             if generation.load(SeqCst) != shown || !keys.background() || pinned.swap(true, SeqCst) {
                 return false;
             }
@@ -429,7 +456,11 @@ impl Session {
                 return false;
             }
             true
-        });
+        };
+        #[cfg(windows)]
+        click::arm(pin);
+        #[cfg(target_os = "macos")]
+        self.intercept_click.store(click::arm(pin), SeqCst);
     }
 
     pub fn copy_area(&self, window: &tao::window::Window) {
@@ -483,6 +514,8 @@ impl Session {
         let stopped = Arc::new(AtomicBool::new(false));
         let generation = Arc::new(AtomicU64::new(0));
         let pinned = Arc::new(AtomicBool::new(false));
+        #[cfg(target_os = "macos")]
+        let intercept_click = Arc::new(AtomicBool::new(false));
         let auto_copy = Arc::new(AtomicBool::new(keys.auto_copy));
         let copying = auto_copy.clone();
         let pending_copy = Arc::new(AtomicBool::new(false));
@@ -497,8 +530,9 @@ impl Session {
             pending_copy: pending_copy.clone(),
             capture: request.clone(),
             pinned: pinned.clone(),
-            #[cfg(windows)]
-            click_keys: (keys.pin == "Click").then(|| keys.clone()),
+            click_keys: keys.click_pin().then(|| keys.clone()),
+            #[cfg(target_os = "macos")]
+            intercept_click: intercept_click.clone(),
             id,
             generation: generation.clone(),
             stopped: stopped.clone(),
@@ -683,10 +717,13 @@ impl Session {
             let reserved = keys.reserved();
             let mut refresh = None;
             let mut display = None;
-            let mut frame = None;
+            let mut frame: Option<Scan> = None;
             let mut last: Option<HoverWord> = None;
             let mut peeking = false;
-            let mut mouse = is_pressed(&keys.pin);
+            let click_pin = keys.click_pin();
+            let keyboard_pin = keys.keyboard_pin();
+            let mut mouse = left_button();
+            let mut pin_key_down = keyboard_pin.is_some_and(is_pressed);
             let mut ticket = 0;
             let mut cursor = None;
             let mut escape = is_pressed(&keys.dismiss);
@@ -730,14 +767,19 @@ impl Session {
                 }
                 if pinned.load(SeqCst) {
                     peeking = false;
-                    mouse = is_pressed(&keys.pin);
+                    mouse = left_button();
+                    pin_key_down = keyboard_pin.is_some_and(is_pressed);
                     continue;
                 }
-                let down = is_pressed(&keys.pin);
-                let clicked = down && !mouse;
-                #[cfg(windows)]
-                let clicked = navigation.edge(codes(&keys.pin).map(|p| p.0), clicked);
+                let down = left_button();
+                let clicked = click_pin && down && !mouse;
                 mouse = down;
+                let down = keyboard_pin.is_some_and(is_pressed);
+                let key_pinned = down && !pin_key_down;
+                #[cfg(windows)]
+                let key_pinned =
+                    navigation.edge(keyboard_pin.and_then(codes).map(|p| p.0), key_pinned);
+                pin_key_down = down;
                 let hold = keys.background();
                 if automatic && !hold {
                     // Freeze the displayed lookup while the pointer travels to the preview.
@@ -782,11 +824,27 @@ impl Session {
                 let changed = display != Some((screen, regional));
                 // Held Windows clicks belong to the hook, including sub-frame taps.
                 #[cfg(windows)]
-                let clicked = clicked && (regional || keys.pin != "Click");
-                // Pin what was visible at the click, even when a refresh just arrived.
-                if !changed && clicked && cursor == Some(point) && last.is_some() {
+                let clicked = clicked && regional;
+                #[cfg(target_os = "macos")]
+                let clicked = clicked && (regional || !intercept_click.load(SeqCst));
+                // Pin what was visible even if a refresh just reset the cursor cache.
+                let at_word = cursor == Some(point);
+                #[cfg(target_os = "macos")]
+                let at_word = at_word
+                    || frame
+                        .as_ref()
+                        .zip(last.as_ref())
+                        .is_some_and(|(scan, word)| {
+                            let [x, y] = if regional {
+                                local.unwrap()
+                            } else {
+                                screen.pixel(point, scan.size)
+                            };
+                            contains_word_point(word.bounds, f64::from(x), f64::from(y))
+                        });
+                if !changed && (clicked || key_pinned) && at_word && last.is_some() {
                     pinned.store(true, SeqCst);
-                    let focus = cfg!(windows) && keys.pin == "Click";
+                    let focus = clicked || cfg!(target_os = "macos");
                     if !send(Event::Pin { focus }) {
                         break;
                     }

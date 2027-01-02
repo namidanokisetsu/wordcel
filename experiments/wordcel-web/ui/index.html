@@ -10,7 +10,8 @@
 <p id="status" role="status"></p>
 <footer id="actions" hidden>
 <button id="back" title="Back" aria-label="Back" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
-
+<button id="popup-settings" type="button" title="Settings" aria-label="Settings" hidden>⚙</button>
+<button id="popup-close" type="button" title="Close popup" aria-label="Close popup" hidden>×</button>
 </footer>
 <div id="read-menu" aria-label="Audio and text actions" hidden>
 <button id="read-play">Read aloud</button>
@@ -112,7 +113,7 @@
 <dialog id="key-editor" aria-label="Shortcuts">
 <h3>Screen scan</h3>
 <div class="shortcut-row"><span>Hold to scan</span><button id="hold-key" aria-label="Record hold-to-scan key"></button><button id="add-hold" title="Add another hold key" aria-label="Add another hold key">+</button></div>
-<div class="shortcut-row"><span>Pin</span><button id="pin-key" aria-label="Record pin key"></button></div>
+<div class="shortcut-row"><span>Pin</span><button id="pin-key" aria-label="Record pin key"></button><button id="add-pin" title="Add another pin binding" aria-label="Add another pin binding">+</button></div>
 <div class="shortcut-row"><span>Dismiss</span><button id="dismiss-key" aria-label="Record dismiss key"></button></div>
 <details id="scan-key-options" hidden><summary>Windows scan options</summary>
 <label><input type="checkbox" id="reserve-keys" title="Applies to standalone function keys only. Games using raw input may still receive them."> Keep scan function keys from reaching fullscreen apps</label>

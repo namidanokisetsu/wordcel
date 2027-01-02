@@ -3,7 +3,10 @@ use indexmap::IndexSet;
 use regex::Regex;
 use std::sync::LazyLock;
 
-pub(super) fn frequency<'a>(entries: impl Iterator<Item = &'a Entry> + Clone) -> Option<String> {
+pub(super) fn frequency<'a>(
+    entries: impl Iterator<Item = &'a Entry> + Clone,
+    bars: bool,
+) -> Option<String> {
     let rank = crate::lookup::harmonic_rank(entries.clone())?;
     let mut detail = IndexSet::new();
     for frequency in entries.flat_map(|e| &e.frequencies) {
@@ -29,6 +32,21 @@ pub(super) fn frequency<'a>(entries: impl Iterator<Item = &'a Entry> + Clone) ->
             number.push(',')
         }
         number.push(c);
+    }
+    if bars {
+        let (tier, label) = match rank {
+            r if r <= 1500. => (1, "Very common"),
+            r if r <= 6000. => (2, "Common"),
+            r if r <= 20000. => (3, "Less common"),
+            _ => (4, "Rare in corpus"),
+        };
+        let filled = r#"<i class="on"></i>"#.repeat(5 - tier);
+        let empty = "<i></i>".repeat(tier - 1);
+        let detail = detail.into_iter().collect::<Vec<_>>().join("; ");
+        return Some(format!(
+            r#"<span class="freq-dots tier-{tier}" role="img" aria-label="{label}" title="{label} · #{number} · {}">{filled}{empty}</span>"#,
+            escape(&detail)
+        ));
     }
     Some(format!(
         "<span class=\"frequency\" title=\"{}\">#{number}</span>",

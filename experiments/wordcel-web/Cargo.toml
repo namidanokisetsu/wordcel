@@ -48,7 +48,7 @@ windows-registry = "0.6"
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSRange", "NSString", "NSEnumerator"] }
-objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["CFCGTypes","CFString"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["CFCGTypes", "CFMachPort", "CFRunLoop", "CFString"] }
 objc2-vision = { version = "0.3.2", default-features = false, features = ["std", "VNRequest", "VNRequestHandler", "VNRecognizeTextRequest", "VNObservation", "VNTypes", "objc2-core-foundation"] }
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGImage", "CGColorSpace", "CGBitmapContext", "CGContext", "CGEvent", "CGEventSource", "CGEventTypes", "CGRemoteOperation", "CGDirectDisplay", "CGError", "CGWindow"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSWindow", "NSGraphics", "NSTextField", "NSControl", "NSEvent", "NSScreen", "NSStatusItem", "NSStatusBarButton", "NSView"] }

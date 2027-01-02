@@ -85,7 +85,7 @@ def macos(output, stage, revision):
         bundle_paddle(contents, Path(models), Path(os.environ["WORDCEL_PADDLE_RUNTIME"]))
     info = dict(CFBundleIdentifier="org.wordcel.rust-dev", CFBundleName=NAME, CFBundleDisplayName=NAME,
                 CFBundleExecutable="wordcel", CFBundlePackageType="APPL", CFBundleVersion=VERSION,
-                CFBundleShortVersionString=VERSION, NSHighResolutionCapable=True)
+                CFBundleShortVersionString=VERSION, NSHighResolutionCapable=True, LSUIElement=True)
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
     sign_macos_app(app, info["CFBundleIdentifier"])
     (image / "Applications").symlink_to("/Applications", target_is_directory=True)

@@ -111,6 +111,11 @@ function content(html, images = {}) {
         if (node.className && typeof node.className === "string") result.className = node.className;
         if (tag === "span" && (["frequency","tr-grammar-tag","usage"].includes(node.className) ||
             node.classList.contains("inline-pos"))) result.title = node.title;
+        if (node.classList.contains("freq-dots")) {
+            result.title = node.title;
+            result.setAttribute("role", "img");
+            result.setAttribute("aria-label", node.getAttribute("aria-label") || "");
+        }
         if (tag === "details") result.open = node.open;
         if (tag === "ol" && node.hasAttribute("start")) result.start = node.start;
         for (const key of styles) {
@@ -179,8 +184,14 @@ function syncFooter(footer, page, showBack = false) {
         previous?.remove();
         if (tabs) footer.append(tabs);
     }
-    footer.hidden = !tabs && !showBack;
+    const popupControls = window.wordcelMacOS && !window.wordcelSettings && !page?.preview;
+    element("popup-settings").hidden = !popupControls;
+    element("popup-close").hidden = !popupControls;
+    footer.hidden = !tabs && !showBack && !popupControls;
 }
+
+element("popup-settings").onclick = () => navigation.open();
+element("popup-close").onclick = () => send("close");
 
 function displayMode(root, page) {
     root.classList.toggle("preview", Boolean(page?.preview));
@@ -194,7 +205,8 @@ async function fit(placeAtSource = false) {
     if (preview) await document.fonts.ready;
     if (page !== current || page.preview !== preview || page.data !== data || !page.fromHover) return;
     const chrome = document.body.getBoundingClientRect().height - pages.getBoundingClientRect().height;
-    const height = Math.ceil(page.article.firstElementChild.getBoundingClientRect().height + chrome);
+    const layout = page.article.firstElementChild;
+    const height = Math.ceil(Math.max(layout.getBoundingClientRect().height, layout.scrollHeight) + chrome);
     const anchor = page.data.anchor;
     send("fit", {height: Math.min(anchor?.area[3] ?? screen.availHeight, Math.max(page.preview ? 72 : 190, height)),
         anchor: placeAtSource && page.preview ? anchor : null, generation: page.data.generation || undefined});
@@ -412,7 +424,7 @@ pages.addEventListener("click", event => {
 function markPreviewMeanings(block) {
     let index = 0;
     for (const item of block.querySelectorAll("li,.sense")) {
-        if (item.closest(".related,.example,.grammar,details:not(.dictionary > details)")) continue;
+        if (item.closest(".related,.example,.example-item,.grammar,details:not(.dictionary > details)")) continue;
         if (item.parentElement.closest("li,.sense") || item.matches(":has(> details:only-child, > .meaning > details:only-child)")) continue;
         const group = item.closest(".entry-senses");
         const order = String(++index);
@@ -565,9 +577,16 @@ function groupExamples(block) {
         examples.classList.add("examples-section");
     }
     for (const section of block.querySelectorAll("details.examples-section")) {
-        section.open = true;
-        for (const item of section.children)
-            if (!item.matches("summary")) item.classList.add("example-item");
+        const summary = section.querySelector(":scope > summary");
+        const items = [...section.children].filter(item => item !== summary);
+        if (items.length && (items.length === 1 || /^\d+ examples?$/i.test(summary?.textContent.trim()))) {
+            for (const item of items) item.classList.add("example-item");
+            summary?.remove();
+            section.replaceWith(...section.childNodes);
+        } else {
+            section.open = true;
+            for (const item of items) item.classList.add("example-item");
+        }
     }
     for (const item of block.querySelectorAll(".example-card,.example-pair"))
         if (!item.closest(".example-item")) item.classList.add("example-item");
@@ -1198,7 +1217,7 @@ element("delete-profile").onclick = event => {
 };
 element("duplicate-profile").onclick = () => changeProfile("duplicate");
 const keyEditor = element("key-editor");
-const standardKeys = {hold:"Shift,Middle", pin:"Click", dismiss:"Escape"};
+const standardKeys = {hold:"Shift,Middle", pin:window.wordcelMacOS ? "Click,KeyC" : "Click", dismiss:"Escape"};
 let scanKeys = {}, draftKeys, recording, hoverStartup = false;
 const keyNames = {Control:"Ctrl", Meta:"Cmd", Middle:"Middle click"};
 const keyLabel = code => code.split(",").map(group => group.split("+").map(key =>
@@ -1282,13 +1301,15 @@ element("keys").onclick = () => {
     showKeys(scanKeys[language.value] || standardKeys);
     navigation.present(keyEditor);
 };
-element("add-hold").onclick = () => {
-    showKeys(draftKeys, "hold");
-    alternative = true;
-    element("hold-key").focus();
-};
+for (const name of ["hold", "pin"]) {
+    element("add-" + name).onclick = () => {
+        showKeys(draftKeys, name);
+        alternative = true;
+        element(name + "-key").focus();
+    };
+}
 function captureKey(code) {
-    const value = alternative ? [...new Set([...draftKeys.hold.split(","), code])].join(",") : code;
+    const value = alternative ? [...new Set([...draftKeys[recording].split(","), code])].join(",") : code;
     saveKeys({...draftKeys, [recording]:value});
 }
 keyEditor.onmousedown = event => {
@@ -1760,6 +1781,7 @@ function togglePin(focus = true) {
         current.preview = !pinned;
     }
     send("pin", {pinned, focus});
+    if (pinned && focus && current.fromHover) article.focus({preventScroll:true});
     if (trace && pinned) send("trace", {phase:"pinned",text:current.data.text});
     controls();
     if (top !== null && anchor.isConnected && anchor.getClientRects().length)
@@ -1812,7 +1834,7 @@ window.toggleSearch = () => {
             return;
         }
     }
-    if (!lookupSelection() && !beforeScan) send("close");
+    if (!lookupSelection()) send("close");
 };
 pages.onmouseup = event => {
     if (event.button === 0 && current?.data.source === "ja" && current.data.selectionLookup && !event.target.closest("button,summary,a[data-lookup-term]"))

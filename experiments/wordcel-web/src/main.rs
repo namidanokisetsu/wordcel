@@ -426,13 +426,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     };
     let mut owner = Some(owner);
-    let event_loop = EventLoopBuilder::<Message>::with_user_event().build();
     let background = options.background;
     let hover = options.hover || options.scan || background;
     #[cfg(any(windows, target_os = "macos"))]
     let enable_tray = options.report.is_none() && !options.exit_on_close;
     #[cfg(not(any(windows, target_os = "macos")))]
     let enable_tray = false;
+    let event_loop = EventLoopBuilder::<Message>::with_user_event().build();
+    #[cfg(target_os = "macos")]
+    let event_loop = {
+        use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
+        let mut event_loop = event_loop;
+        if enable_tray {
+            event_loop.set_activation_policy(ActivationPolicy::Accessory);
+            event_loop.set_activate_ignoring_other_apps(false);
+        }
+        event_loop
+    };
     let initial_search = enable_tray && !hover;
     let mut corner_size = [480u32, 340u32];
     let builder = WindowBuilder::new();
@@ -916,7 +926,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     "hide" => {
                         let _ = view.evaluate_script("window.stopPlayback()");
-                        if let Some(session) = &live {
+                        if let Some(session) = &mut live {
+                            session.restore_search = false;
                             let _ = activation.send_event(Message::Live(
                                 session.id,
                                 scan::live::Event::End(None),
@@ -1137,12 +1148,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         scan::live::focusable(&window, true);
                         #[cfg(target_os = "macos")]
                         window.set_focusable(true);
-                        if focus && !window.is_focused() {
+                        if focus {
                             #[cfg(windows)]
-                            scan::live::focus_overlay(&window);
+                            if !window.is_focused() {
+                                scan::live::focus_overlay(&window);
+                                let _ = view.focus();
+                            }
                             #[cfg(target_os = "macos")]
-                            window.set_focus();
-                            let _ = view.focus();
+                            {
+                                window.set_focus();
+                                let _ = view.focus();
+                            }
                         }
                     }
                     if !pinned {
@@ -1189,7 +1205,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if reveal {
                         scan::live::visible(&window, true);
                     }
-                    #[cfg(windows)]
+                    #[cfg(any(windows, target_os = "macos"))]
                     session.watch_click(shown, &live_proxy);
                     return;
                 }
@@ -1201,7 +1217,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if matches!(data["type"].as_str(), Some("import" | "bundle" | "setup")) {
                     if data["busy"] == true {
                         transfers = Some(data.clone());
-                    } else if transfers.as_ref().is_some_and(|job| job["type"] == data["type"]) {
+                    } else if transfers
+                        .as_ref()
+                        .is_some_and(|job| job["type"] == data["type"])
+                    {
                         transfers = None;
                     }
                 }
@@ -1354,7 +1373,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             {
                                 corner_size = [w.max(340), h.max(190)];
                             }
-                            if initial_search && data["startScan"] != true {
+                            let open_search = !cfg!(target_os = "macos")
+                                || data["quickSetup"] == true
+                                || data["importing"] == true
+                                || data["initial"]
+                                    .as_str()
+                                    .is_some_and(|text| !text.is_empty());
+                            if initial_search && open_search && data["startScan"] != true {
                                 icon.place(&window, corner_size);
                                 window.set_visible(true);
                                 window.set_focus();

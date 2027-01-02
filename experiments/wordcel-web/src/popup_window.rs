@@ -119,9 +119,16 @@ fn cursor_geometry(window: &Window) -> Option<([f64; 2], [f64; 2], [f64; 2], f64
     let (point, origin, units) = {
         let point = window.cursor_position().ok()?;
         let origin = window.outer_position().ok()?;
-        ([point.x, point.y], [f64::from(origin.x), f64::from(origin.y)], scale)
+        (
+            [point.x, point.y],
+            [f64::from(origin.x), f64::from(origin.y)],
+            scale,
+        )
     };
-    let size = [f64::from(size.width) / scale * units, f64::from(size.height) / scale * units];
+    let size = [
+        f64::from(size.width) / scale * units,
+        f64::from(size.height) / scale * units,
+    ];
     Some((point, origin, size, units))
 }
 
@@ -245,7 +252,10 @@ impl PopupWindow {
     #[cfg(target_os = "macos")]
     pub fn move_preview(&mut self, window: &Window, anchor: HoverAnchor) {
         if self.peek.is_some() {
-            let height = window.inner_size().to_logical::<u32>(window.scale_factor()).height;
+            let height = window
+                .inner_size()
+                .to_logical::<u32>(window.scale_factor())
+                .height;
             self.fit(window, Some(height), Some(anchor));
         }
     }
@@ -275,7 +285,22 @@ impl PopupWindow {
             anchor
                 .placement()
                 .geometry(requested, expanded)
-                .map(|rect| (anchor, rect))
+                .map(|rect| {
+                    #[cfg(target_os = "macos")]
+                    let rect = if anchor.vertical {
+                        rect
+                    } else {
+                        let [left, _, area_width, _] = anchor.area;
+                        let [_, y, w, h] = rect;
+                        [
+                            (anchor.point[0] - w / 2).clamp(left, left + area_width - w),
+                            y,
+                            w,
+                            h,
+                        ]
+                    };
+                    (anchor, rect)
+                })
         } else {
             self.peek.take().and_then(|(anchor, previous)| {
                 // Respect a manual move between opening the preview and clicking Pin.
@@ -305,7 +330,8 @@ impl PopupWindow {
                 if window.outer_position().ok() != Some(position.to_physical(scale)) {
                     window.set_outer_position(position);
                 }
-                let size = LogicalSize::new((w - frame_w).max(1) as f64, (h - frame_h).max(1) as f64);
+                let size =
+                    LogicalSize::new((w - frame_w).max(1) as f64, (h - frame_h).max(1) as f64);
                 if window.inner_size() != size.to_physical(scale) {
                     window.set_inner_size(size);
                 }

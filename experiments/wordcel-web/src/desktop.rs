@@ -719,7 +719,11 @@ pub fn serve(
                 let resolve = || -> Result<Value> {
                     let selected = selection?;
                     let mut hit = selected.hit();
-                    let result = hit.resolve(&app.search, 25, hit.language == "tr")?;
+                    let mut result = hit.resolve(&app.search, 25, hit.language == "tr")?;
+                    if hit.language == "tr" && !result.entries.is_empty() {
+                        result.suggestions.clear();
+                        result.suggestion_glosses.clear();
+                    }
                     if generation != 0 && result.entries.is_empty() && result.kanji.is_empty() {
                         return Ok(json!({"miss":true}));
                     }
