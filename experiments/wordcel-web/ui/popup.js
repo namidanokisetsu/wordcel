@@ -457,7 +457,8 @@ function groupEntryLabels(block) {
 
 function enhancedEntries(block) {
     block.classList.add("turkdict");
-    block.classList.toggle("numbered", Boolean(block.querySelector(".sense-number")));
+    const numbered = Boolean(block.querySelector(".sense-number"));
+    block.classList.toggle("numbered", numbered);
     for (const gloss of block.querySelectorAll(".gloss")) {
         for (const node of gloss.childNodes) {
             if (node.nodeType === Node.TEXT_NODE && node.data.includes(" · "))
@@ -487,6 +488,19 @@ function enhancedEntries(block) {
                 chunk.before(card);
             }
             card.append(chunk);
+        }
+    }
+    if (!numbered) {
+        for (const card of block.querySelectorAll(":scope > details > .sense-card")) {
+            const senses = card.querySelectorAll(":scope > .entry-senses > .sense:not(.continued):has(.gloss)");
+            if (senses.length < 2) continue;
+            block.classList.add("numbered");
+            senses.forEach((sense, index) => {
+                const number = document.createElement("span");
+                number.className = "sense-number";
+                number.textContent = (index + 1) + ".";
+                sense.prepend(number);
+            });
         }
     }
 }

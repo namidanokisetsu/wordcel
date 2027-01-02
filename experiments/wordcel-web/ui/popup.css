@@ -243,13 +243,6 @@ article:not(:lang(ja)) .entry-senses div.related:not(.related .related, :has(.in
 article :is(.turkdict,[data-dictionary^="wty-tr-"]) .usage {
   display:inline; color:var(--muted); font-size:.86em; font-weight:400
 }
-.turkdict:not(.numbered) > details > .sense-card:has(> .entry-senses + .entry-senses) {
-  counter-reset:list-item
-}
-.turkdict:not(.numbered) > details > .sense-card:has(> .entry-senses + .entry-senses)
-  > .entry-senses:has(> .sense:not(.continued) .gloss) {
-  display:list-item; list-style:decimal outside; margin-inline-start:1.55em
-}
 article .inline-pos { font-size:.86em; font-weight:400; text-transform:none; white-space:nowrap }
 :is(.turkdict,[data-dictionary^="wty-tr-"]) .example-card {
   margin-block-start:.3em; padding:.16em .4em; border-inline-start:.175em solid;
