@@ -52,6 +52,16 @@ pub fn candidates(text: &str) -> IndexSet<String> {
         .to_lowercase()
         .replace('’', "'");
     let mut result = IndexSet::new();
+    // In these greetings the final particle is pronounced wa and written は.
+    match text.as_str() {
+        "konnichiwa" => {
+            result.insert("こんにちは".into());
+        }
+        "konbanwa" => {
+            result.insert("こんばんは".into());
+        }
+        _ => {}
+    }
     if !text
         .chars()
         .any(|c| c.is_ascii_lowercase() || "āīūēōâîûêô".contains(c))
@@ -90,4 +100,22 @@ pub fn candidates(text: &str) -> IndexSet<String> {
         }
     }
     result
+}
+
+pub fn typo_candidates(text: &str) -> IndexSet<String> {
+    let word = text.as_bytes();
+    if !(5..=20).contains(&word.len()) || !word.iter().all(u8::is_ascii_alphabetic) {
+        return IndexSet::new();
+    }
+    let mut alternatives = IndexSet::new();
+    for (i, pair) in word.windows(2).enumerate() {
+        let mut alternative = word.to_vec();
+        if pair[0].eq_ignore_ascii_case(&pair[1]) {
+            alternative.remove(i);
+        } else {
+            alternative.swap(i, i + 1);
+        }
+        alternatives.extend(candidates(std::str::from_utf8(&alternative).unwrap()));
+    }
+    alternatives
 }

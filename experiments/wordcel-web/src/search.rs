@@ -397,26 +397,22 @@ impl Search {
         }
         if use_romaji && foreign == "ja" && (explicit.is_none() || source == "ja") {
             let mut converted = Vec::new();
+            let mut full_reading = false;
             for kana in romaji::candidates(text) {
-                if exact_only {
-                    converted.extend(self.library.lookup(&kana, "ja", None, Some(60), true)?)
+                let (found, matched) = if exact_only {
+                    let found = self.library.lookup(&kana, "ja", None, Some(60), true)?;
+                    (found, kana.chars().count())
                 } else {
-                    converted.extend(
-                        japanese::search(
-                            &self.library,
-                            &self.rules,
-                            &kana,
-                            max_length,
-                            true,
-                            false,
-                        )?
-                        .0,
-                    )
-                }
+                    japanese::search(&self.library, &self.rules, &kana, max_length, true, false)?
+                };
+                full_reading |= !found.is_empty() && matched == kana.chars().count();
+                converted.extend(found);
             }
             if !converted.is_empty() {
-                if source == "ja" && matched_length < length {
-                    entries.clear()
+                if (source == "ja" && matched_length < length)
+                    || (full_reading && entries.iter().all(|entry| entry.route == "English gloss"))
+                {
+                    entries.clear();
                 }
                 if entries.is_empty() {
                     source = "ja";
@@ -426,6 +422,21 @@ impl Search {
                 entries.extend(converted.into_iter().filter(|e| seen.insert(e.id.clone())));
                 suggestions.clear();
                 matched_length = length;
+            } else if entries.is_empty() && !exact_only {
+                let mut corrections = IndexSet::new();
+                for kana in romaji::typo_candidates(text) {
+                    for entry in self.library.lookup(&kana, "ja", None, Some(4), false)? {
+                        corrections.insert(entry.term);
+                    }
+                    if corrections.len() >= 4 {
+                        break;
+                    }
+                }
+                if !corrections.is_empty() {
+                    source = "ja";
+                    target = partner;
+                    suggestions = corrections.into_iter().take(4).collect();
+                }
             }
         }
         let mut kanji = vec![];
