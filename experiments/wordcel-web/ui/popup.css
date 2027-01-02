@@ -13,7 +13,9 @@ body, .sample-body { margin: 0; height: 100vh; display: flex; flex-direction: co
   background: var(--background, black); color: var(--foreground, white);
   font: 15px Wordcel, Japanese, Arabic, sans-serif }
 .macos body, .macos .sample-body { border:0 }
-.macos-popup body { padding-inline:6px; border:0; border-radius:10px }
+.macos-popup body { padding-inline:6px; border:0; border-radius:10px;
+  box-shadow:inset 0 1px 0 color-mix(in srgb, var(--background, black) 78%, var(--foreground, white)),
+    inset 0 0 0 1px color-mix(in srgb, var(--background, black) 86%, var(--foreground, white)) }
 .macos-popup :is(body,#pages,article):focus-visible { outline:none }
 article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Wordcel, Japanese, Arabic, sans-serif }
 .grip { position:fixed; z-index:2; inset:0; margin:auto; user-select:none }
@@ -364,7 +366,7 @@ article .turkish-matches .suggestion + .suggestion { border-top:1px solid var(--
 article .turkish-matches .suggestion:hover { background:var(--hover) }
 article .turkish-matches .match-gloss { margin-top:.12em; color:var(--muted); font-size:.8em }
 article .turkish-matches .match-heading {
-  display:flex; align-items:baseline; gap:.75em; width:100%;
+  display:flex; align-items:end; gap:.75em; width:100%;
 }
 .turkdict .sense-card + .sense-card { margin-block-start:.72em }
 .turkdict .sense-card .entry-senses + .entry-senses { margin-block-start:.44em }

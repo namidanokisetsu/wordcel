@@ -619,7 +619,10 @@ function turkishMatches(body, reverse = false) {
         }
         const bars = group.querySelector(".headword .freq-dots");
         const title = row.querySelector(":scope > strong");
-        if (bars && title) {
+        const otherBars = row.querySelector(".match-heading .freq-dots");
+        if (bars && otherBars) {
+            otherBars.replaceWith(bars);
+        } else if (bars && title) {
             const heading = document.createElement("span");
             heading.className = "match-heading";
             title.before(heading);

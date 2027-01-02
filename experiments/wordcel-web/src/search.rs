@@ -3,7 +3,7 @@ use crate::{
     inventory::Library,
     japanese,
     language::{alphanumeric, unspaced, word_spans},
-    lookup::Entry,
+    lookup::{Entry, Frequency},
     romaji,
     suggestions::TurkishSuggestions,
     Result,
@@ -36,6 +36,11 @@ pub struct Query<'a> {
     pub context: Option<(&'a str, usize, usize)>,
 }
 
+pub struct SuggestionPreview {
+    pub glosses: Vec<String>,
+    pub frequencies: Vec<Frequency>,
+}
+
 #[derive(Serialize)]
 pub struct SearchResult {
     pub text: String,
@@ -44,7 +49,7 @@ pub struct SearchResult {
     pub entries: Vec<Entry>,
     pub suggestions: Vec<String>,
     #[serde(skip_serializing)]
-    pub suggestion_glosses: Vec<Vec<String>>,
+    pub suggestion_previews: Vec<SuggestionPreview>,
     pub message: String,
     pub kanji: Vec<Value>,
     pub matched_length: usize,
@@ -509,8 +514,8 @@ impl Search {
         } else {
             ""
         };
-        let suggestion_glosses = if foreign == "tr" {
-            self.turkish_preview_glosses(&suggestions)?
+        let suggestion_previews = if foreign == "tr" {
+            self.turkish_suggestion_previews(&suggestions)?
         } else {
             Vec::new()
         };
@@ -520,7 +525,7 @@ impl Search {
             target: target.into(),
             entries,
             suggestions,
-            suggestion_glosses,
+            suggestion_previews,
             message: message.into(),
             kanji,
             matched_length,
@@ -533,23 +538,22 @@ impl Search {
             Some(prepared) => prepared.related_entries(&self.library, primary)?.into_iter().take(8).collect(),
             None => Vec::new(),
         };
-        result.suggestion_glosses = self.turkish_preview_glosses(&result.suggestions)?;
+        result.suggestion_previews = self.turkish_suggestion_previews(&result.suggestions)?;
         Ok(())
     }
 
-    fn turkish_preview_glosses(&self, words: &[String]) -> Result<Vec<Vec<String>>> {
-        let mut previews = Vec::new();
-        for word in words {
-            let mut glosses = Vec::new();
-            for entry in self.library.lookup(word, "tr", None, Some(1), false)? {
+    fn turkish_suggestion_previews(&self, words: &[String]) -> Result<Vec<SuggestionPreview>> {
+        words.iter().map(|word| {
+            let mut preview = SuggestionPreview { glosses: Vec::new(), frequencies: Vec::new() };
+            if let Some(entry) = self.library.lookup(word, "tr", None, Some(1), false)?.into_iter().next() {
                 for definition in &entry.definitions {
-                    collect_glosses(definition, &mut glosses);
+                    collect_glosses(definition, &mut preview.glosses);
                 }
+                preview.glosses.truncate(4);
+                preview.frequencies = entry.frequencies;
             }
-            glosses.truncate(4);
-            previews.push(glosses);
-        }
-        Ok(previews)
+            Ok(preview)
+        }).collect()
     }
 
 }

@@ -519,7 +519,7 @@ pub fn render<'a>(
             html.push_str(&escape(word));
         }
         let turkish = first.language == "tr";
-        let frequency = metadata::frequency(sources.values().flatten().copied(), turkish);
+        let frequency = metadata::frequency(sources.values().flatten().flat_map(|entry| &entry.frequencies), turkish);
         if turkish {
             if let Some(bars) = &frequency {
                 html.push_str(bars);
@@ -631,21 +631,19 @@ pub fn render<'a>(
     if !result.suggestions.is_empty() {
         html.push_str("<div class=\"suggestions\">");
         for (i, s) in result.suggestions.iter().enumerate() {
-            write!(
-                html,
-                "<a href=\"suggest:{i}\"><strong>{}</strong>",
-                escape(s)
-            )
-            .unwrap();
-            if let Some(glosses) = result
-                .suggestion_glosses
-                .get(i)
-                .filter(|glosses| !glosses.is_empty())
-            {
+            write!(html, r#"<a href="suggest:{i}">"#).unwrap();
+            let preview = result.suggestion_previews.get(i);
+            let frequency = preview.and_then(|preview| metadata::frequency(preview.frequencies.iter(), true));
+            if let Some(bars) = frequency {
+                write!(html, r#"<span class="match-heading"><strong>{}</strong>{bars}</span>"#, escape(s)).unwrap();
+            } else {
+                write!(html, "<strong>{}</strong>", escape(s)).unwrap();
+            }
+            if let Some(preview) = preview.filter(|preview| !preview.glosses.is_empty()) {
                 write!(
                     html,
                     "<span class=\"match-gloss\">{}</span>",
-                    escape(&glosses.join("; "))
+                    escape(&preview.glosses.join("; "))
                 )
                 .unwrap();
             }
@@ -753,7 +751,7 @@ fn unmatched_passage_keeps_selectable_source_and_suggestions() {
         entries: vec![],
         kanji: vec![],
         suggestions: vec!["emmek".into()],
-        suggestion_glosses: vec![],
+        suggestion_previews: vec![],
         message: "No entry found.".into(),
         matched_length: 0,
         analyses: vec![],

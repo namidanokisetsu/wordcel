@@ -1,15 +1,16 @@
 use super::{escape, Entry};
+use crate::lookup::Frequency;
 use indexmap::IndexSet;
 use regex::Regex;
 use std::sync::LazyLock;
 
 pub(super) fn frequency<'a>(
-    entries: impl Iterator<Item = &'a Entry> + Clone,
+    frequencies: impl Iterator<Item = &'a Frequency> + Clone,
     bars: bool,
 ) -> Option<String> {
-    let rank = crate::lookup::harmonic_rank(entries.clone())?;
+    let rank = crate::lookup::harmonic_frequency_rank(frequencies.clone())?;
     let mut detail = IndexSet::new();
-    for frequency in entries.flat_map(|e| &e.frequencies) {
+    for frequency in frequencies {
         let mut label = frequency.label.clone();
         if let Some(n) = frequency.rank {
             if label.is_empty() {

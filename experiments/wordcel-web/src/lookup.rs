@@ -389,18 +389,20 @@ impl Library {
 }
 
 pub(crate) fn harmonic_rank<'a>(entries: impl Iterator<Item = &'a Entry>) -> Option<f64> {
+    harmonic_frequency_rank(entries.flat_map(|entry| &entry.frequencies))
+}
+
+pub(crate) fn harmonic_frequency_rank<'a>(frequencies: impl Iterator<Item = &'a Frequency>) -> Option<f64> {
     let mut ranks: IndexMap<&str, f64> = IndexMap::new();
-    for entry in entries {
-        for frequency in &entry.frequencies {
-            if frequency.mode != "rank-based" {
-                continue;
-            }
-            if let Some(rank) = frequency.rank.filter(|r| r.is_finite() && *r > 0.) {
-                ranks
-                    .entry(&frequency.source)
-                    .and_modify(|v| *v = v.min(rank))
-                    .or_insert(rank);
-            }
+    for frequency in frequencies {
+        if frequency.mode != "rank-based" {
+            continue;
+        }
+        if let Some(rank) = frequency.rank.filter(|r| r.is_finite() && *r > 0.) {
+            ranks
+                .entry(&frequency.source)
+                .and_modify(|v| *v = v.min(rank))
+                .or_insert(rank);
         }
     }
     let min = ranks.values().copied().reduce(f64::min)?;
