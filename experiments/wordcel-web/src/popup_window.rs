@@ -223,7 +223,11 @@ impl PopupWindow {
     pub fn begin_scan(&mut self, window: &Window) {
         window.set_visible(false);
         self.remember_search(window);
-        window.set_inner_size(LogicalSize::new(480., 340.));
+        #[cfg(target_os = "macos")]
+        let width = crate::scan::macos::DEFAULT_POPUP_WIDTH;
+        #[cfg(windows)]
+        let width = 480;
+        window.set_inner_size(LogicalSize::new(width, 340));
         window.set_focusable(false);
         #[cfg(target_os = "macos")]
         {
@@ -247,6 +251,11 @@ impl PopupWindow {
         }
         window.set_focusable(true);
         self.fit(window, None, None);
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn clear_preview_geometry(&mut self) {
+        self.peek = None;
     }
 
     #[cfg(target_os = "macos")]

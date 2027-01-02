@@ -1,5 +1,8 @@
 "use strict";
-if (window.wordcelMacOS) document.documentElement.classList.add("macos");
+if (window.wordcelMacOS) {
+    document.documentElement.classList.add("macos");
+    if (!window.wordcelSettings) document.documentElement.classList.add("macos-popup");
+}
 const element = id => document.getElementById(id);
 const query = element("query"), language = element("language");
 const pages = element("pages"), back = element("back"), statusText = element("status");
@@ -185,7 +188,7 @@ function syncFooter(footer, page, showBack = false) {
         if (tabs) footer.append(tabs);
     }
     const popupControls = window.wordcelMacOS && !window.wordcelSettings && !page?.preview;
-    element("popup-settings").hidden = !popupControls;
+    element("popup-settings").hidden = !popupControls || !page?.fromHover;
     element("popup-close").hidden = !popupControls;
     footer.hidden = !tabs && !showBack && !popupControls;
 }
@@ -493,13 +496,14 @@ function turkishMatches(body, reverse = false) {
     const suggestions = body.querySelector(":scope > .suggestions");
     const list = suggestions || document.createElement("div");
     list.classList.add("turkish-matches");
-    const seen = new Set([...list.querySelectorAll("[data-lookup-term]")].map(row => row.dataset.lookupTerm));
+    const seen = new Map([...list.querySelectorAll("[data-lookup-term]")].map(row => [row.dataset.lookupTerm, row]));
     const rows = [];
     for (const group of groups.slice(reverse ? 0 : 1)) {
         const term = group.querySelector(".headword h2")?.textContent.trim();
         if (!term) continue;
-        if (!seen.has(term)) {
-            const row = document.createElement("button");
+        let row = seen.get(term);
+        if (!row) {
+            row = document.createElement("button");
             row.className = "suggestion";
             row.dataset.lookupTerm = term;
             const title = document.createElement("strong");
@@ -514,7 +518,15 @@ function turkishMatches(body, reverse = false) {
                 row.append(gloss);
             }
             rows.push(row);
-            seen.add(term);
+            seen.set(term, row);
+        }
+        const bars = group.querySelector(".headword .freq-dots");
+        const title = row.querySelector(":scope > strong");
+        if (bars && title) {
+            const heading = document.createElement("span");
+            heading.className = "match-heading";
+            title.before(heading);
+            heading.append(title, bars);
         }
         group.remove();
     }
@@ -1265,6 +1277,7 @@ function shortcutRows(active = null) {
     shortcutKey = active;
     for (const [name, {record,clear,label}] of shortcutButtons) {
         record.textContent = active === name ? "Press keys" : keyLabel(draftShortcuts[name] || "Off");
+        record.toggleAttribute("data-unbound", active !== name && !draftShortcuts[name]);
         record.setAttribute("aria-label", label + " shortcut, " + record.textContent);
         record.setAttribute("aria-pressed", String(active === name));
         clear.hidden = !draftShortcuts[name];

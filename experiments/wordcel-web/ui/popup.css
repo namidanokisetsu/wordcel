@@ -13,6 +13,7 @@ body, .sample-body { margin: 0; height: 100vh; display: flex; flex-direction: co
   background: var(--background, black); color: var(--foreground, white);
   font: 15px Wordcel, Japanese, Arabic, sans-serif }
 .macos body, .macos .sample-body { border:0 }
+.macos-popup body { padding-inline:8px; border:1px solid var(--border); border-radius:10px }
 article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Wordcel, Japanese, Arabic, sans-serif }
 .grip { position:fixed; z-index:2; inset:0; margin:auto; user-select:none }
 .preview .grip, body:has(dialog[open]) .grip { display:none }
@@ -22,6 +23,7 @@ article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Word
 .grip[data-edge*=e] { left:auto; width:5px }
 .grip[data-edge=se] { width:10px; height:10px; clip-path:polygon(100% 0,100% 100%,0 100%);
   background:radial-gradient(var(--muted) 1px,transparent 1px) 0 0/3px 3px }
+.macos .grip[data-edge=se] { background:none }
 #search { display:flex; border-bottom:1px solid var(--border) }
 #matches:not([hidden]) { display:flex; gap:.3em; padding-block:.2em; overflow-x:auto; flex:none }
 #matches button { font-size:.86em; white-space:nowrap; border-radius:4px; background:transparent }
@@ -50,6 +52,8 @@ article { font-size:var(--body-size,15px); font-family:var(--font,Wordcel), Word
 #actions button:hover { background:var(--hover) }
 #popup-settings, #popup-close { order:1; font-size:17px }
 #popup-settings { margin-inline-start:auto }
+#popup-settings[hidden] + #popup-close { margin-inline-start:auto }
+.macos #actions > :is(#popup-settings, #popup-close):not(:hover) { background:transparent; color:var(--muted) }
 #actions svg { width:100%; height:100%; stroke:currentColor; stroke-width:1.5;
   stroke-linecap:round; stroke-linejoin:round; fill:none; display:block; pointer-events:none }
 #query:focus-visible { outline:none }
@@ -82,6 +86,11 @@ article:focus-visible { outline:none }
 :where(article:lang(tr) .dictionaries:not(:has(> .dictionary + .dictionary)) > .dictionary > details > summary.source) { display:none }
 article { height:100%; overflow-x:hidden; overflow-y:auto; overscroll-behavior:none;
   overflow-wrap:anywhere; scrollbar-gutter:stable }
+.macos-popup #pages article { padding-inline:.45em .8em; line-height:1.42 }
+.macos-popup #query { padding-inline:.45em }
+.macos-popup article:lang(tr) .headword h2 { font-weight:500; margin-block-end:.24em }
+.macos-popup .preview article:lang(tr) .headword h2 { font-size:1.2em; line-height:1.32 }
+.macos-popup .turkdict .example-card { padding:.3em .55em }
 .from-hover #search { display:none }
 .from-hover #pages { margin:0 }
 .from-hover #actions { margin-inline-end:var(--scrollbar) }
@@ -259,6 +268,7 @@ article .frequency { font-size: .93em }
 .freq-dots {
   --freq-color:#79b9a2; display:inline-flex; flex:none; align-items:flex-end; gap:.14em; margin-inline-start:auto; user-select:none
 }
+.macos .freq-dots { font-size:.65em }
 .freq-dots.tier-2 { --freq-color:#83b5bc }
 .freq-dots.tier-3 { --freq-color:#d3aa70 }
 .freq-dots.tier-4 { --freq-color:#d47c80 }
@@ -347,5 +357,8 @@ article .turkish-matches .suggestion {
 article .turkish-matches .suggestion + .suggestion { border-top:1px solid var(--border) }
 article .turkish-matches .suggestion:hover { background:var(--hover) }
 article .turkish-matches .match-gloss { margin-top:.12em; color:var(--muted); font-size:.8em }
+article .turkish-matches .match-heading {
+  display:flex; align-items:baseline; gap:.75em; width:100%;
+}
 .turkdict .sense-card + .sense-card { margin-block-start:.72em }
 .turkdict .sense-card .entry-senses + .entry-senses { margin-block-start:.44em }

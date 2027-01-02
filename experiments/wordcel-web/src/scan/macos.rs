@@ -9,10 +9,16 @@ use objc2_screen_capture_kit::{
     SCContentFilter, SCScreenshotManager, SCShareableContent, SCStreamConfiguration,
 };
 use serde_json::{json, Value};
-use tao::{platform::macos::WindowExtMacOS, window::Window};
+use tao::{
+    platform::macos::WindowExtMacOS,
+    window::{ResizeDirection, Window},
+};
 use wordcel_web::Result;
 
 pub(super) mod click;
+
+pub const DEFAULT_POPUP_WIDTH: u32 = 360;
+pub const MINIMUM_POPUP_WIDTH: u32 = 240;
 
 const STATE: CGEventSourceStateID = CGEventSourceStateID::CombinedSessionState;
 pub fn pressed(_win: u16, mac: u16) -> bool {
@@ -110,6 +116,78 @@ fn primary_top() -> f64 {
     // Core Graphics cursor coordinates and AppKit frames both use points.
     // The flip is around the primary screen height in points, even on Retina.
     CGDisplayBounds(CGMainDisplayID()).size.height
+}
+
+pub struct PopupResize {
+    frame: [f64; 4],
+    pointer: [f64; 2],
+    edges: [i8; 2],
+    minimum_height: u32,
+}
+
+impl PopupResize {
+    pub fn new(window: &Window, direction: ResizeDirection, minimum_height: u32) -> Self {
+        use ResizeDirection::*;
+        let edges = match direction {
+            North => [0, -1],
+            South => [0, 1],
+            West => [-1, 0],
+            East => [1, 0],
+            NorthWest => [-1, -1],
+            NorthEast => [1, -1],
+            SouthWest => [-1, 1],
+            SouthEast => [1, 1],
+        };
+        let [x, y] = popup_origin(window);
+        let size = native(window).frame().size;
+        Self {
+            frame: [x, y, size.width, size.height],
+            pointer: popup_pointer(),
+            edges,
+            minimum_height,
+        }
+    }
+
+    fn frame_at(&self, cursor: [f64; 2]) -> [f64; 4] {
+        let mut frame = self.frame;
+        for (axis, minimum) in [MINIMUM_POPUP_WIDTH, self.minimum_height]
+            .into_iter()
+            .enumerate()
+        {
+            let edge = self.edges[axis];
+            if edge == 0 {
+                continue;
+            }
+            let delta = cursor[axis] - self.pointer[axis];
+            let length = (self.frame[axis + 2] + f64::from(edge) * delta).max(f64::from(minimum));
+            if edge < 0 {
+                frame[axis] += self.frame[axis + 2] - length;
+            }
+            frame[axis + 2] = length;
+        }
+        frame
+    }
+
+    pub fn update(&self, window: &Window) {
+        let [x, y, w, h] = self.frame_at(popup_pointer());
+        let window = native(window);
+        let frame = CGRect::new(CGPoint::new(x, primary_top() - y - h), CGSize::new(w, h));
+        if window.frame() != frame {
+            window.setFrame_display(frame, true);
+        }
+    }
+}
+
+#[test]
+fn narrow_popup_resize_keeps_the_opposite_edge_fixed() {
+    let drag = PopupResize {
+        frame: [120., 50., 360., 340.],
+        pointer: [120., 50.],
+        edges: [-1, -1],
+        minimum_height: 190,
+    };
+    assert_eq!(drag.frame_at([160., 70.]), [160., 70., 320., 320.]);
+    assert_eq!(drag.frame_at([400., 300.]), [240., 200., 240., 190.]);
 }
 
 pub fn popup_origin(window: &Window) -> [f64; 2] {

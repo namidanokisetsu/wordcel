@@ -70,6 +70,27 @@
 #preview-heading div { display:flex; gap:.25em }
 #tools #preview-heading button[aria-pressed=true] { background:var(--hover); color:white }
 #sample { border-radius:5px; overflow:hidden }
+.macos #tools {
+  font:13px system-ui,Wordcel,Japanese,Arabic,sans-serif;
+  grid-template-columns:9.5rem minmax(0,1fr);
+}
+.macos #tools nav { padding:.75rem .6rem }
+.macos #scope { gap:.3em; margin-bottom:.65em }
+.macos #tools nav button[data-page]:not([hidden],#manage-profile) { padding:.35em .5em }
+.macos #settings-content { padding:.85rem 1rem 0 }
+.macos #settings-title { font-size:1.3em; margin-bottom:.5em }
+.macos #settings-footer { margin:.5em 1rem .65em }
+.macos #settings-page > #key-editor { max-inline-size:none }
+.macos #key-editor h3 { margin:.75em 0 .25em; color:var(--secondary) }
+.macos #key-editor > h3:first-child { margin-block-start:0 }
+.macos #key-editor .shortcut-row { grid-template-columns:minmax(0,1fr) minmax(6em,10em) 1.8em; margin:0 }
+.macos #key-editor .shortcut-row + .shortcut-row { border-block-start:1px solid var(--border) }
+.macos #key-editor .shortcut-row > button {
+  margin-block:.16em; padding:.22em .4em; font-size:.95em;
+}
+.macos #key-editor .shortcut-row > button:nth-child(2) { width:fit-content; justify-self:end }
+.macos #key-editor .shortcut-row > button[data-unbound] { color:var(--secondary); background:transparent; border-color:transparent }
+.macos #settings-page label:not([hidden]) { margin-block:.35em }
 @media (max-width:650px) {
   #settings-body { flex-direction:column; overflow:auto }
   #settings-page { flex:none }

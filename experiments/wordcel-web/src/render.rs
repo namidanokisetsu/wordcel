@@ -436,9 +436,9 @@ pub fn render<'a>(
         } else {
             html.push_str(&escape(word));
         }
-        let frequency =
-            metadata::frequency(sources.values().flatten().copied(), result.source == "tr");
-        if result.source == "tr" {
+        let turkish = first.language == "tr";
+        let frequency = metadata::frequency(sources.values().flatten().copied(), turkish);
+        if turkish {
             if let Some(bars) = &frequency {
                 html.push_str(bars);
             }
@@ -467,7 +467,7 @@ pub fn render<'a>(
             });
         }
         metadata.extend(pitches.into_iter().filter_map(pitch::notation));
-        if result.source != "tr" {
+        if !turkish {
             metadata.extend(frequency);
         }
         if !metadata.is_empty() {

@@ -301,7 +301,9 @@ fn build_view(
         view.with_browser_accelerator_keys(!settings)
     };
     #[cfg(target_os = "macos")]
-    let view = view.with_initialization_script("window.wordcelMacOS=true");
+    let view = view
+        .with_transparent(!settings)
+        .with_initialization_script("window.wordcelMacOS=true");
     view.with_autoplay(true)
         .with_initialization_script(if settings {
             "window.wordcelSettings=true"
@@ -444,8 +446,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         event_loop
     };
     let initial_search = enable_tray && !hover;
-    let mut corner_size = [480u32, 340u32];
+    #[cfg(target_os = "macos")]
+    let minimum_search_width = scan::macos::MINIMUM_POPUP_WIDTH;
+    #[cfg(not(target_os = "macos"))]
+    let minimum_search_width = 340;
+    #[cfg(target_os = "macos")]
+    let default_width = scan::macos::DEFAULT_POPUP_WIDTH;
+    #[cfg(not(target_os = "macos"))]
+    let default_width = 480;
+    let mut corner_size = [default_width, 340];
     let builder = WindowBuilder::new();
+    #[cfg(target_os = "macos")]
+    let builder = builder.with_transparent(true);
     #[cfg(windows)]
     let builder = {
         use tao::platform::windows::WindowBuilderExtWindows;
@@ -459,7 +471,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_visible(!options.scan && !background && !initial_search)
         .with_title("Wordcel Rust Dev · Search")
         .with_focused(!hover)
-        .with_inner_size(LogicalSize::new(480, 340))
+        .with_inner_size(LogicalSize::new(default_width, 340))
         .build(&event_loop)?;
     #[cfg(any(windows, target_os = "macos"))]
     scan::disable_transitions(&window);
@@ -510,6 +522,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut cursor_margin = None;
     #[cfg(any(windows, target_os = "macos"))]
     let mut resized = false;
+    #[cfg(target_os = "macos")]
+    let mut resize: Option<scan::macos::PopupResize> = None;
     #[cfg(any(windows, target_os = "macos"))]
     let mut area = scan::area::Area::default();
     #[cfg(any(windows, target_os = "macos"))]
@@ -524,6 +538,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut indicator = indicator::Indicator::default();
     event_loop.run(move |event, target, control| {
         *control = ControlFlow::Wait;
+        #[cfg(target_os = "macos")]
+        if let Some(drag) = &resize {
+            if window.is_visible() && scan::left_button() {
+                if matches!(event, Event::NewEvents(_)) {
+                    drag.update(&window);
+                }
+                *control = ControlFlow::WaitUntil(
+                    std::time::Instant::now() + std::time::Duration::from_millis(16),
+                );
+            } else {
+                resize = None;
+            }
+        }
         #[cfg(any(windows, target_os = "macos"))]
         let focused_settings = settings_window
             .as_ref()
@@ -903,7 +930,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 {
                     let actual = window.inner_size().to_logical::<u32>(window.scale_factor());
                     let size = [actual.width, actual.height];
-                    if size != corner_size && actual.width >= 340 && actual.height >= 190 {
+                    if size != corner_size
+                        && actual.width >= minimum_search_width
+                        && actual.height >= 190
+                    {
                         corner_size = size;
                         let _ = commands.send(Action::RememberSize(size));
                     }
@@ -1096,6 +1126,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 {
                     resized = live.is_some();
                 }
+                #[cfg(target_os = "macos")]
+                {
+                    let minimum_height = if live.is_some() { 72 } else { 190 };
+                    resize = Some(scan::macos::PopupResize::new(
+                        &window,
+                        direction,
+                        minimum_height,
+                    ));
+                    popup.clear_preview_geometry();
+                }
+                #[cfg(not(target_os = "macos"))]
                 let _ = window.drag_resize_window(direction);
             }
             Event::UserEvent(Message::Settings(open)) => {
@@ -1108,7 +1149,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let mut create = || -> Result<_, Box<dyn std::error::Error>> {
                         let panel = WindowBuilder::new()
                             .with_title("Wordcel Settings")
-                            .with_inner_size(LogicalSize::new(800., 560.))
+                            .with_inner_size(LogicalSize::new(
+                                if cfg!(target_os = "macos") { 680 } else { 800 },
+                                if cfg!(target_os = "macos") { 500 } else { 560 },
+                            ))
                             .with_visible(false)
                             .build(target)?;
                         let page = build_view(
@@ -1371,7 +1415,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             if let Ok([w, h]) =
                                 serde_json::from_value::<[u32; 2]>(data["cornerSize"].clone())
                             {
-                                corner_size = [w.max(340), h.max(190)];
+                                corner_size = [w.max(minimum_search_width), h.max(190)];
                             }
                             let open_search = !cfg!(target_os = "macos")
                                 || data["quickSetup"] == true
