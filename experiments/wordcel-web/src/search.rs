@@ -509,17 +509,11 @@ impl Search {
         } else {
             ""
         };
-        let mut suggestion_glosses = Vec::new();
-        if foreign == "tr" {
-            for suggestion in &suggestions {
-                let mut glosses = Vec::new();
-                for entry in self.library.lookup(suggestion, "tr", None, Some(1), false)? {
-                    for definition in &entry.definitions { collect_glosses(definition, &mut glosses); }
-                }
-                glosses.truncate(4);
-                suggestion_glosses.push(glosses);
-            }
-        }
+        let suggestion_glosses = if foreign == "tr" {
+            self.turkish_preview_glosses(&suggestions)?
+        } else {
+            Vec::new()
+        };
         Ok(SearchResult {
             text: text.into(),
             source: source.into(),
@@ -533,6 +527,31 @@ impl Search {
             analyses,
         })
     }
+    pub fn set_ocr_related_entries(&self, result: &mut SearchResult) -> Result<()> {
+        let primary = result.entries.first().map(|entry| entry.term.as_str());
+        result.suggestions = match &self.turkish_suggestions {
+            Some(prepared) => prepared.related_entries(&self.library, primary)?.into_iter().take(8).collect(),
+            None => Vec::new(),
+        };
+        result.suggestion_glosses = self.turkish_preview_glosses(&result.suggestions)?;
+        Ok(())
+    }
+
+    fn turkish_preview_glosses(&self, words: &[String]) -> Result<Vec<Vec<String>>> {
+        let mut previews = Vec::new();
+        for word in words {
+            let mut glosses = Vec::new();
+            for entry in self.library.lookup(word, "tr", None, Some(1), false)? {
+                for definition in &entry.definitions {
+                    collect_glosses(definition, &mut glosses);
+                }
+            }
+            glosses.truncate(4);
+            previews.push(glosses);
+        }
+        Ok(previews)
+    }
+
 }
 
 impl Library {
@@ -556,6 +575,7 @@ impl Library {
 
         Ok(kanji)
     }
+
 }
 
 #[cfg(test)]

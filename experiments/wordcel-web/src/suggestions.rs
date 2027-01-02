@@ -144,21 +144,36 @@ impl TurkishSuggestions {
             .iter()
             .filter(|entry| entry.language == "tr")
             .map(|entry| entry.term.clone());
-        let mut found = IndexSet::new();
-        if let Some(primary) = primary {
-            if let Some(group) = self.related.as_ref().and_then(|data| data.get(primary)) {
-                for field in ["cross_references", "fixed_expressions", "derived_words"] {
-                    for word in group[field].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
-                        if word != primary && !dictionary.headwords(Key::Exact, &key(word), false)?.is_empty() {
-                            found.insert(word.to_owned());
-                        }
-                    }
-                }
-            }
-        }
+        let mut found = self.related_entries(library, primary)?;
         found.extend(self.index.find(&dictionary, text, primary, alternatives, completions, limit)?);
         Ok(found.into_iter().take(limit).collect())
     }
+    pub(crate) fn related_entries(
+        &self,
+        library: &Library,
+        primary: Option<&str>,
+    ) -> Result<IndexSet<String>> {
+        let mut found = IndexSet::new();
+        let Some((primary, group)) = primary.and_then(|word| {
+            self.related.as_ref()?.get(word).map(|group| (word, group))
+        }) else {
+            return Ok(found);
+        };
+        let dictionary = DesktopDictionary {
+            library,
+            packs: library.active("tr", None),
+            analyzer: None,
+        };
+        for field in ["cross_references", "fixed_expressions", "derived_words"] {
+            for word in group[field].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
+                if word != primary && !dictionary.headwords(Key::Exact, &key(word), false)?.is_empty() {
+                    found.insert(word.to_owned());
+                }
+            }
+        }
+        Ok(found)
+    }
+
 }
 
 struct DesktopDictionary<'a> {

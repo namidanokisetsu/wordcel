@@ -453,6 +453,11 @@ function showKanji(heading, character, page = current, opener = null) {
 pages.addEventListener("click", event => {
     if (!beforeScan || !current?.preview || event.button !== 0) return;
     if (event.target.closest(".form-link")) return;
+    if (event.target.closest(".turkish-matches") && followReference(event)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+    }
     event.preventDefault();
     event.stopImmediatePropagation();
     togglePin();
@@ -895,7 +900,7 @@ function display(article, html, page = current) {
             }
         }
     }
-    if (!page.sample && !page.fromHover && (page.data.source === "tr" || page.data.target === "tr")) {
+    if (!page.sample && (page.data.source === "tr" || !page.fromHover && page.data.target === "tr")) {
         turkishMatches(body, page.data.source === "en");
     }
     linkEnglishForm(body, page);

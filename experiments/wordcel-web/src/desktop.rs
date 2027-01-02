@@ -730,8 +730,7 @@ pub fn serve(
                     let mut hit = selected.hit();
                     let mut result = hit.resolve(&app.search, 25, hit.language == "tr")?;
                     if hit.language == "tr" && !result.entries.is_empty() {
-                        result.suggestions.clear();
-                        result.suggestion_glosses.clear();
+                        app.search.set_ocr_related_entries(&mut result)?;
                     }
                     if generation != 0 && result.entries.is_empty() && result.kanji.is_empty() {
                         return Ok(json!({"miss":true}));
