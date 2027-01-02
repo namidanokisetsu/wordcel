@@ -246,7 +246,6 @@ function kanjiLine(body, label, values, examples = false) {
 function kanjiCards(body, rows, characters, page) {
     const grid = document.createElement("div");
     grid.className = "kanji-cards";
-    grid.style.setProperty("--columns",Math.min(3,characters.size));
     for (const char of characters) {
         const group = rows.filter(r => r.character === char);
         const card = document.createElement("div"), info = document.createElement("div");
@@ -618,6 +617,25 @@ function groupExamples(block) {
         if (!item.closest(".example-item")) item.classList.add("example-item");
 }
 
+function inlineJMdictGlosses(block) {
+    for (const list of block.querySelectorAll(".entry-senses ul.glossary")) {
+        const items = [...list.children];
+        if (!items.length || items.some(item =>
+            !item.matches("li") || item.querySelector("ul,ol,div,p,details,table,br"))) continue;
+        const line = document.createElement("div");
+        line.className = list.className;
+        line.lang = list.lang;
+        items.forEach((item, index) => {
+            if (index) line.append(", ");
+            line.append(...item.childNodes);
+        });
+        if (list.parentElement.matches(".entry-senses > div")) {
+            list.parentElement.classList.add("sense");
+        }
+        list.replaceWith(line);
+    }
+}
+
 function inlineRelatedWords(block) {
     for (const list of block.querySelectorAll(".related > ul")) {
         const items = [...list.children];
@@ -774,6 +792,7 @@ function display(article, html, page = current) {
         const enhanced = /^turkdict(?:$| (?:Modern|Enhanced) - )/i.test(name) &&
             block.querySelector(".reading-heading, .overview, .gloss, .example-card");
         if (enhanced) enhancedEntries(block);
+        if (page.data.source === "ja" && /^JMdict(?:\s|$)/i.test(name)) inlineJMdictGlosses(block);
         groupExamples(block);
         markPreviewMeanings(block);
         if (enhanced && page.data.source === "tr") turkdictPreview(block);
@@ -812,6 +831,15 @@ function display(article, html, page = current) {
         kanjiCards(body, page.data.kanji, characters, page);
     }
     if (!page.sample && !page.fromHover) {
+        if (page.data.noResults || page.data.otherProfilesEmpty) {
+            const passage = body.querySelector(":scope > .lookup-text");
+            if (passage && !/\s/.test(passage.textContent.trim())) passage.remove();
+            const message = document.createElement("p");
+            message.className = "lookup-empty";
+            message.setAttribute("role", "status");
+            message.textContent = page.data.otherProfilesEmpty ? "No results in other profiles." : "No results.";
+            body.append(message);
+        }
         if (page.data.offerOtherProfiles) {
             const button = document.createElement("button");
             button.className = "search-other-profiles";
@@ -821,11 +849,6 @@ function display(article, html, page = current) {
                     lookup(page.data.context, {otherProfiles:true, nested:true});
             };
             body.append(button);
-        } else if (page.data.otherProfilesEmpty) {
-            const message = document.createElement("p");
-            message.setAttribute("role", "status");
-            message.textContent = "No matches in other profiles.";
-            body.append(message);
         }
     }
     page.passage = body.querySelector(".lookup-text");
@@ -1760,12 +1783,13 @@ window.receive = data => {
         dispatch();
     }
 };
-window.activateSearch = (text, passive = false) => {
+window.activateSearch = (text, passive = false, notice = null) => {
     if (document.querySelector("dialog[open]")) return;
     if (pinned) togglePin();
     if (current?.fromHover) openSearch();
     query.value = text;
     edited();
+    if (notice) statusText.textContent = notice;
     if (pending && text) pending.selection = true;
     if (passive) return;
     query.focus();
@@ -1891,16 +1915,27 @@ window.stopPlayback = () => recordings.stop();
 function chordModifiers(event) {
     return modifierNames.filter(key => event.getModifierState(key));
 }
-document.onkeydown = event => {
-    if (event.isComposing || document.querySelector("dialog[open]")) return;
-    if (event.key === "Escape") {
-        if (!beforeScan) send("close");
-        else if (scanKeys[activeProfile]?.dismiss && scanKeys[activeProfile].dismiss !== "Escape") {
-            if (pinned) togglePin();
-            else send("close");
+document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || event.isComposing || document.querySelector("dialog[open]")) return;
+    if (!beforeScan) {
+        event.preventDefault();
+        if (event.repeat) return;
+        if (query.value) {
+            query.value = "";
+            edited();
+            query.focus();
+        } else {
+            send("close");
         }
-        return;
+    } else if (scanKeys[activeProfile]?.dismiss && scanKeys[activeProfile].dismiss !== "Escape") {
+        event.preventDefault();
+        if (event.repeat) return;
+        if (pinned) togglePin();
+        else send("close");
     }
+}, true);
+document.onkeydown = event => {
+    if (event.isComposing || event.defaultPrevented || document.querySelector("dialog[open]")) return;
     if (event.code === "Comma" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
         event.preventDefault();
         navigation.open();

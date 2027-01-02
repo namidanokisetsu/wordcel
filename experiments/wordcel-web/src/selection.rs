@@ -18,8 +18,17 @@ impl Capture {
     pub fn start(&mut self, _window: &tao::window::Window, proxy: EventLoopProxy<Message>) {
         self.generation += 1;
         let id = self.generation;
+        #[cfg(target_os = "macos")]
+        if !unsafe { AXIsProcessTrusted() } {
+            let _ = proxy.send_event(Message::Selected(
+                id,
+                String::new(),
+                Some("Allow Wordcel in System Settings → Privacy & Security → Accessibility to look up selected text."),
+            ));
+            return;
+        }
         if self.busy.swap(true, Ordering::SeqCst) {
-            let _ = proxy.send_event(Message::Selected(id, String::new()));
+            let _ = proxy.send_event(Message::Selected(id, String::new(), None));
             return;
         }
         let (tx, rx) = mpsc::channel();
@@ -54,6 +63,7 @@ impl Capture {
             let _ = proxy.send_event(Message::Selected(
                 id,
                 text.trim().chars().take(2000).collect(),
+                None,
             ));
         });
     }
@@ -179,23 +189,33 @@ fn selected() -> Option<String> {
         Some(CFRetained::from_raw(NonNull::new(out)?))
     }
     unsafe {
-        if !AXIsProcessTrusted() {
-            return None;
-        }
         let system = CFRetained::from_raw(NonNull::new(AXUIElementCreateSystemWide())?);
-        let focused = attribute(&system, "AXFocusedUIElement")?;
-        if CFGetTypeID(&*focused) != AXUIElementGetTypeID() {
-            return None;
+        let mut element = attribute(&system, "AXFocusedUIElement")?;
+        // A web view may expose the selection on its container rather than the focused leaf.
+        for _ in 0..8 {
+            if CFGetTypeID(&*element) != AXUIElementGetTypeID() {
+                return None;
+            }
+            let text_attribute = |key| {
+                attribute(&element, key)
+                    .and_then(|value| value.downcast_ref::<CFString>().map(ToString::to_string))
+            };
+            if text_attribute("AXSubrole").as_deref() == Some("AXSecureTextField")
+                || matches!(
+                    text_attribute("AXRole").as_deref(),
+                    Some("AXWindow" | "AXApplication")
+                )
+            {
+                return None;
+            }
+            if let Some(text) =
+                text_attribute("AXSelectedText").filter(|text| !text.trim().is_empty())
+            {
+                return Some(text);
+            }
+            element = attribute(&element, "AXParent")?;
         }
-        if attribute(&focused, "AXSubrole")
-            .and_then(|v| v.downcast_ref::<CFString>().map(ToString::to_string))
-            .as_deref()
-            == Some("AXSecureTextField")
-        {
-            return None;
-        }
-        let text = attribute(&focused, "AXSelectedText")?;
-        Some(text.downcast_ref::<CFString>()?.to_string())
+        None
     }
 }
 

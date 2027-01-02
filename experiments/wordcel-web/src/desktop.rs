@@ -419,6 +419,12 @@ impl Desktop {
         let mut uris = Default::default();
         let display = self.display_prefs(owner);
         let (full, recordings) = render::render(&result, &mut uris, true);
+        let no_results = !preview
+            && !result.text.trim().is_empty()
+            && result.entries.is_empty()
+            && result.kanji.is_empty()
+            && result.suggestions.is_empty()
+            && result.analyses.is_empty();
         let images = self.images.resolve(&self.search.library, uris);
         let definition_languages: std::collections::BTreeMap<_, _> = self
             .search
@@ -436,6 +442,9 @@ impl Desktop {
             "display":display,"context":text,"span":[start,end],"entries":result.entries,"kanji":result.kanji,"full":full,"images":images,"definitionLanguages":definition_languages,
             "owner":owner,"selectionLookup":self.settings["profiles"][owner]["selection"]==true});
         data["recordings"] = json!(recordings);
+        if no_results {
+            data["noResults"] = true.into();
+        }
         if owner != self.active {
             data["otherAudio"] = self.recordings_for(owner);
         }
@@ -1080,8 +1089,10 @@ mod tests {
         let mut app = Desktop::open(&options)?;
         let local = app.lookup(1, "casa", "reader", false, 0, false, None, false, false)?;
         assert_eq!(local["entries"][0]["source"], "Spanish");
+        assert!(local.get("noResults").is_none());
         let isolated = app.lookup(2, "house", "reader", false, 0, false, None, false, false)?;
         assert_eq!(isolated["entries"], json!([]));
+        assert_eq!(isolated["noResults"], true);
         assert_eq!(isolated["offerOtherProfiles"], true);
 
         let other = app.lookup(3, "house", "reader", false, 0, false, None, true, false)?;

@@ -212,6 +212,7 @@ fn content(
                 "spelling-reference" => "spelling-reference",
                 "gloss" => "gloss",
                 "glosses" => "glosses",
+                "glossary" => "glossary",
                 "example-keyword" | "bold-text" => "example-keyword",
                 "example-translation" | "example-sentence-b" => "example-translation",
                 "example-sentence-a" => "example-original",

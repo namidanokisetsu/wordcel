@@ -259,9 +259,9 @@ enum Message {
     Resize(tao::window::ResizeDirection),
     Blur,
     Settings(bool),
-    Activate(instance::Launch),
+    Activate(instance::Launch, Option<&'static str>),
     #[cfg(any(windows, target_os = "macos"))]
-    Selected(u64, String),
+    Selected(u64, String, Option<&'static str>),
     #[cfg(any(windows, target_os = "macos"))]
     Shortcut(u32),
     #[cfg(any(windows, target_os = "macos"))]
@@ -857,10 +857,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let _ = activation.send_event(Message::Tray("search".into()));
             }
             #[cfg(any(windows, target_os = "macos"))]
-            Event::UserEvent(Message::Selected(id, text)) => {
+            Event::UserEvent(Message::Selected(id, text, notice)) => {
                 if selection.generation == id && !window.is_focused() {
-                    let _ = activation
-                        .send_event(Message::Activate(instance::Launch { text, scan: false }));
+                    let _ = activation.send_event(Message::Activate(
+                        instance::Launch { text, scan: false },
+                        notice,
+                    ));
                 }
             }
             #[cfg(any(windows, target_os = "macos"))]
@@ -1008,7 +1010,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             text: String::new(),
                             scan: action == "scan",
                         };
-                        let _ = activation.send_event(Message::Activate(request));
+                        let _ = activation.send_event(Message::Activate(request, None));
                     }
                     "more" => {
                         let _ = activation.send_event(Message::Settings(true));
@@ -1016,7 +1018,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     _ => {}
                 }
             }
-            Event::UserEvent(Message::Activate(request)) => {
+            Event::UserEvent(Message::Activate(request, notice)) => {
                 #[cfg(any(windows, target_os = "macos"))]
                 area.cancel(&window);
                 #[cfg(any(windows, target_os = "macos"))]
@@ -1028,7 +1030,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if !request.scan {
                         let _ = live_proxy
                             .send_event(Message::Live(session.id, scan::live::Event::End(None)));
-                        let _ = live_proxy.send_event(Message::Activate(request));
+                        let _ = live_proxy.send_event(Message::Activate(request, notice));
                     }
                     return;
                 }
@@ -1045,8 +1047,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     window.set_visible(true);
                     window.set_focus();
                     let _ = view.evaluate_script(&format!(
-                        "window.activateSearch({})",
-                        serde_json::json!(request.text)
+                        "window.activateSearch({}, false, {})",
+                        serde_json::json!(request.text),
+                        serde_json::json!(notice)
                     ));
                 }
             }
@@ -1450,7 +1453,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let proxy = activation.clone();
                         std::thread::spawn(move || loop {
                             if let Ok(request) = server.next() {
-                                if proxy.send_event(Message::Activate(request)).is_err() {
+                                if proxy.send_event(Message::Activate(request, None)).is_err() {
                                     break;
                                 }
                             }
